@@ -168,7 +168,12 @@ async def simulate_incoming_order(payload: Dict[str, Any] = Body(default={})):
 # ЭНДПОИНТЫ АВТОРИЗАЦИИ АККАУНТОВ (TELETHON)
 # ==========================================
 
-from services.telegram_auth import telegram_auth
+from services.telegram_auth import (
+    telegram_auth,
+    save_api_credentials_to_env,
+    reset_api_credentials_in_env
+)
+from config import settings
 from services.channel_manager import channel_manager
 from database.models import ForwardDiscoveryRule, DiscoveredChannel, AccountDialog
 
@@ -333,3 +338,108 @@ async def simulate_forward_event(payload: Dict[str, Any] = Body(default={})):
         fwd_channel_title=fwd_channel
     )
     return res or {"message": "Канал уже в базе или не обнаружен"}
+
+
+# ==========================================
+# НАСТРОЙКИ TELEGRAM API (API_ID / API_HASH)
+# ==========================================
+
+@api_router.get("/settings/telegram")
+async def get_telegram_settings():
+    """Возвращает текущие настройки Telegram API."""
+    is_custom = bool(settings.telegram_api_id and settings.telegram_api_id != 2040)
+    api_hash_val = settings.telegram_api_hash or ""
+    masked_hash = f"{api_hash_val[:4]}••••••••••••••••••••••••{api_hash_val[-4:]}" if len(api_hash_val) >= 8 else api_hash_val
+
+    return {
+        "api_id": settings.telegram_api_id,
+        "api_hash": api_hash_val,
+        "api_hash_masked": masked_hash,
+        "is_custom": is_custom,
+        "status": "CUSTOM" if is_custom else "DEFAULT",
+        "description": "Пользовательские ключи (my.telegram.org)" if is_custom else "Системные ключи по умолчанию (Telegram Desktop 2040)"
+    }
+
+
+@api_router.post("/settings/telegram")
+async def save_telegram_settings(payload: Dict[str, Any] = Body(...)):
+    """Сохраняет пользовательские API ID и API Hash в .env и конфигурацию."""
+    api_id_raw = payload.get("api_id")
+    api_hash = (payload.get("api_hash") or "").strip()
+
+    if not api_id_raw or not api_hash:
+        raise HTTPException(status_code=400, detail="Укажите оба поля: API ID и API Hash")
+
+    try:
+        api_id = int(str(api_id_raw).strip())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="API ID должен быть целым числом")
+
+    if len(api_hash) < 16:
+        raise HTTPException(status_code=400, detail="API Hash должен быть не менее 16 символов")
+
+    save_api_credentials_to_env(api_id, api_hash)
+    return {
+        "success": True,
+        "message": "Ключи Telegram API успешно сохранены в .env и активированы!",
+        "api_id": settings.telegram_api_id,
+        "is_custom": True
+    }
+
+
+@api_router.post("/settings/telegram/reset")
+async def reset_telegram_settings():
+    """Сбрасывает ключи Telegram API к системным значениям по умолчанию."""
+    reset_api_credentials_in_env()
+    return {
+        "success": True,
+        "message": "Ключи сброшены к системным значениям по умолчанию (Telegram Desktop 2040)",
+        "api_id": settings.telegram_api_id,
+        "is_custom": False
+    }
+
+
+@api_router.post("/settings/telegram/test")
+async def test_telegram_settings(payload: Dict[str, Any] = Body(default={})):
+    """Тестирует валидность пары API ID / API Hash через MTProto."""
+    api_id_raw = payload.get("api_id") or settings.telegram_api_id
+    api_hash = (payload.get("api_hash") or settings.telegram_api_hash or "").strip()
+
+    if not api_id_raw or not api_hash:
+        return {"success": False, "error": "API ID и API Hash не указаны"}
+
+    try:
+        api_id = int(str(api_id_raw).strip())
+    except ValueError:
+        return {"success": False, "error": "API ID должен быть целым числом"}
+
+    from telethon import TelegramClient
+    from telethon.sessions import StringSession
+    from telethon.errors import ApiIdInvalidError, ApiIdPublishedFloodError
+
+    client = TelegramClient(StringSession(), api_id, api_hash)
+    try:
+        await client.connect()
+        try:
+            await client.qr_login()
+            return {
+                "success": True,
+                "message": f"Ключи валидны! Соединение с дата-центром Telegram MTProto DC #{client.session.dc_id} успешно проверено."
+            }
+        except (ApiIdInvalidError, ApiIdPublishedFloodError):
+            return {
+                "success": False,
+                "error": "Telegram отклонил ключи: The api_id/api_hash combination is invalid. Проверьте данные на my.telegram.org"
+            }
+        except Exception as e:
+            if "ApiId" in type(e).__name__:
+                return {"success": False, "error": f"Ошибка ключей Telegram: {e}"}
+            return {
+                "success": True,
+                "message": f"MTProto подключение к DC #{client.session.dc_id} установлено."
+            }
+    except Exception as e:
+        return {"success": False, "error": f"Ошибка связи с серверами Telegram: {str(e)}"}
+    finally:
+        await client.disconnect()
+

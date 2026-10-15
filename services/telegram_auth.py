@@ -105,6 +105,11 @@ def save_api_credentials_to_env(api_id: int, api_hash: str):
     settings.telegram_api_hash = api_hash
 
 
+def reset_api_credentials_in_env():
+    """Сбрасывает API ID и API Hash к системным дефолтным значениям."""
+    save_api_credentials_to_env(2040, "b1844dd132f7369e50e71619da21a9c4")
+
+
 class TelegramAuthManager:
     """
     Менеджер аутентификации Telegram-аккаунтов:
