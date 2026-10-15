@@ -4,7 +4,7 @@ from typing import Dict, Any, Optional
 from sqlalchemy import select
 from database.connection import get_db_session
 from database.models import Order, ChannelStat
-from services.scoring import evaluate_order
+from services.ai_service import ai_service
 from services.approval_notifier import notifier
 
 
@@ -17,12 +17,12 @@ async def process_incoming_message(
 ) -> Dict[str, Any]:
     """
     Единый конвейер обработки входящего поста из Telegram:
-    - Скоринг привлекательности (0-100)
+    - Скоринг привлекательности (0-100) (с ИИ или по правилам)
     - Выделение неадекватных лоукост-заказов («аналог ТГ за 5к»)
     - Сохранение в БД
     - Мгновенное оповещение фаундера (SLA 5 минут)
     """
-    eval_result = evaluate_order(raw_text, source_channel=source_channel)
+    eval_result = await ai_service.analyze_and_pitch(raw_text, source_channel=source_channel)
     
     async with get_db_session() as session:
         # Сохраняем заказ в БД

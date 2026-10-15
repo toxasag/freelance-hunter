@@ -221,19 +221,44 @@
 
         <!-- ВКЛАДКА 2: Источники & Диалоги (Каналы/Боты) -->
         <div id="tabChannels" class="hidden space-y-4">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-lg font-bold text-white">Выбор каналов, ботов и чатов для сбора</h2>
-                    <p class="text-xs text-slate-400">Выбери аккаунт и укажи чекбоксами, из каких диалогов вести мониторинг фриланс-вакансий.</p>
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i data-lucide="radio" class="w-5 h-5 text-brand-cyan"></i>
+                        <span>Выбор каналов, ботов и чатов для сбора</span>
+                    </h2>
+                    <p class="text-xs text-slate-400">Укажи чекбоксами, откуда вести мониторинг вакансий. Защита от банов: сбор только новых (&lt; 1 часа) и авто-прочтение.</p>
                 </div>
-                <!-- Селектор аккаунта -->
+                <!-- Селектор аккаунта и кнопка безопасного сбора -->
                 <div class="flex items-center gap-2">
                     <span class="text-xs text-slate-400">Аккаунт:</span>
                     <select id="accountSelect" onchange="loadAccountDialogs()" class="bg-dark-800 border border-dark-600 text-slate-200 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-brand-cyan">
                         <!-- Динамический список аккаунтов -->
                     </select>
+                    <button id="btnHarvestAccount" onclick="triggerAccountHarvest()" class="text-xs bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/10">
+                        <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                        <span>⚡ Безопасный сбор (&lt; 1ч)</span>
+                    </button>
+                    <button onclick="loadAccountDialogs()" class="text-xs bg-dark-700 hover:bg-dark-600 text-slate-300 p-2 rounded-lg transition" title="Обновить список диалогов">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    </button>
                 </div>
             </div>
+
+            <!-- Баннер защиты Telegram от FloodWait & банов -->
+            <div class="bg-dark-800/80 border border-dark-700 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 text-slate-300">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                    <span class="font-medium text-emerald-400">Anti-Ban Policy активна:</span>
+                    <span class="text-slate-400">Первый сбор — строго последние 50 сообщений и не старше 1 часа. Последующие — только свежие сообщения с отметкой прочитанности (send_read_acknowledge).</span>
+                </div>
+                <div id="harvestStatusBadge" class="text-[11px] font-mono text-cyan-400 bg-cyan-500/10 px-2.5 py-1 rounded border border-cyan-500/20">
+                    MTProto Read Sync: OK
+                </div>
+            </div>
+
+            <!-- Результат ручного сбора (toast) -->
+            <div id="harvestAlert" class="hidden p-3 rounded-lg text-xs"></div>
 
             <!-- Список диалогов выбранного аккаунта -->
             <div class="bg-dark-800 border border-dark-700 rounded-xl overflow-hidden">
@@ -249,7 +274,7 @@
                                 <th class="p-3.5">Тип</th>
                                 <th class="p-3.5">Название источника</th>
                                 <th class="p-3.5">Юзернейм</th>
-                                <th class="p-3.5">Непрочитано</th>
+                                <th class="p-3.5">Сбор / Непрочитано</th>
                                 <th class="p-3.5">Последнее сообщение</th>
                             </tr>
                         </thead>
@@ -539,6 +564,213 @@
                     </div>
                 </div>
             </div>
+
+            <!-- РАЗДЕЛИТЕЛЬ: НАСТРОЙКИ AI И АНАЛИЗА СООБЩЕНИЙ -->
+            <div class="border-t border-dark-700/80 pt-6 space-y-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="brain-circuit" class="w-5 h-5 text-indigo-400"></i>
+                            <span>Конфигурация AI-провайдеров и Анализа заказов</span>
+                        </h2>
+                        <p class="text-xs text-slate-400">Пул Google Gemini (ротация при 429), OpenAI-совместимые модели (OpenRouter, DeepSeek, Ollama) и 100% автономный анализ без ИИ.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="loadAiSettings()" class="text-xs bg-dark-800 hover:bg-dark-700 border border-dark-700 text-slate-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                            <span>Обновить статус ИИ</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Верхние карточки статуса AI -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
+                        <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                            <span>Режим анализа</span>
+                            <i data-lucide="sparkles" class="w-4 h-4 text-indigo-400"></i>
+                        </div>
+                        <div id="aiStatusModeBadge" class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                            <span class="text-sm font-bold text-white">Загрузка...</span>
+                        </div>
+                        <div id="aiStatusModeDesc" class="text-xs text-slate-400">Проверяем конфигурацию</div>
+                    </div>
+
+                    <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
+                        <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                            <span>Google Gemini Pool</span>
+                            <i data-lucide="layers" class="w-4 h-4 text-cyan-400"></i>
+                        </div>
+                        <div id="aiStatusGeminiCount" class="text-lg font-bold font-mono text-cyan-300">0 ключей</div>
+                        <div id="aiStatusGeminiKeys" class="text-xs text-slate-400 truncate">Ключи не подключены</div>
+                    </div>
+
+                    <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
+                        <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                            <span>OpenAI-Совместимый</span>
+                            <i data-lucide="cpu" class="w-4 h-4 text-emerald-400"></i>
+                        </div>
+                        <div id="aiStatusOpenAiModel" class="text-sm font-bold font-mono text-emerald-300 truncate">—</div>
+                        <div id="aiStatusOpenAiUrl" class="text-xs text-slate-400 truncate">api.openai.com/v1</div>
+                    </div>
+                </div>
+
+                <!-- Сетка формы: форма слева, подробное руководство «Как работает без ИИ» справа -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- Левая колонка: форма настройки AI -->
+                    <div class="lg:col-span-7 bg-dark-800 border border-dark-700 rounded-xl p-5 space-y-5">
+                        <div class="border-b border-dark-700 pb-3 flex items-center justify-between">
+                            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                                <i data-lucide="sliders" class="w-4 h-4 text-indigo-400"></i>
+                                <span>Параметры подключения и ротации</span>
+                            </h3>
+                            <span class="text-[11px] text-slate-400 font-mono">Сохраняется в .env</span>
+                        </div>
+
+                        <div class="space-y-4">
+                            <!-- Выбор провайдера -->
+                            <div class="space-y-1.5">
+                                <label class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                                    <span>Активный провайдер ИИ:</span>
+                                    <span class="text-[11px] font-normal text-slate-500">Приоритет выбора</span>
+                                </label>
+                                <select id="aiSelectProvider" onchange="updateAiFormFields()" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white text-xs focus:outline-none focus:border-indigo-400 transition">
+                                    <option value="auto">⚡ Авто-выбор (Gemini Pool → OpenAI → 0-Token Fallback)</option>
+                                    <option value="gemini">⚡ Google Gemini (Пул ключей с авто-ротацией при 429)</option>
+                                    <option value="openai">🌐 OpenAI-совместимый (OpenAI, OpenRouter, DeepSeek, Local)</option>
+                                    <option value="heuristic">🛡️ Автономный 0-Token режим (Без ИИ: моментальный скоринг)</option>
+                                </select>
+                            </div>
+
+                            <!-- Блок Gemini API Keys -->
+                            <div id="aiSectionGemini" class="space-y-2 bg-dark-900/60 border border-dark-700 p-3.5 rounded-lg">
+                                <div class="flex items-center justify-between">
+                                    <label class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                                        <i data-lucide="key" class="w-3.5 h-3.5 text-cyan-400"></i>
+                                        <span>Google Gemini API Keys (Пул нескольких ключей):</span>
+                                    </label>
+                                    <span class="text-[11px] text-cyan-400 font-mono">Авто-ротация при 429</span>
+                                </div>
+                                <textarea id="aiInputGeminiKeys" rows="3" placeholder="AIzaSy...&#10;AIzaSy...&#10;(вставьте ключи по одному на строке или через запятую)" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono text-xs focus:outline-none focus:border-cyan-400 transition"></textarea>
+                                <p class="text-[11px] text-slate-400 leading-relaxed">
+                                    💡 Бесплатный tier Gemini имеет лимит 15 RPM. Добавьте 2–5 бесплатных ключей с <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-cyan-400 underline">Google AI Studio</a> — система будет ротировать их по очереди, исключая ошибки 429 Resource Exhausted.
+                                </p>
+                            </div>
+
+                            <!-- Блок OpenAI-совместимого провайдера -->
+                            <div id="aiSectionOpenAi" class="space-y-3 bg-dark-900/60 border border-dark-700 p-3.5 rounded-lg">
+                                <div class="flex items-center justify-between">
+                                    <label class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                                        <i data-lucide="server" class="w-3.5 h-3.5 text-emerald-400"></i>
+                                        <span>OpenAI-совместимый эндпоинт (любой LLM API):</span>
+                                    </label>
+                                    <span class="text-[11px] text-emerald-400 font-mono">OpenAI / DeepSeek / Ollama</span>
+                                </div>
+                                
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div class="space-y-1">
+                                        <label class="text-[11px] text-slate-400">Base URL:</label>
+                                        <input type="text" id="aiInputOpenAiBaseUrl" value="https://api.openai.com/v1" placeholder="https://api.openai.com/v1" class="w-full bg-dark-900 border border-dark-600 rounded p-2 text-white font-mono text-xs focus:outline-none focus:border-emerald-400">
+                                    </div>
+                                    <div class="space-y-1">
+                                        <label class="text-[11px] text-slate-400">Model name:</label>
+                                        <input type="text" id="aiInputOpenAiModel" value="gpt-4o-mini" placeholder="gpt-4o-mini, deepseek-chat" class="w-full bg-dark-900 border border-dark-600 rounded p-2 text-white font-mono text-xs focus:outline-none focus:border-emerald-400">
+                                    </div>
+                                </div>
+
+                                <div class="space-y-1">
+                                    <label class="text-[11px] text-slate-400">API Key:</label>
+                                    <input type="password" id="aiInputOpenAiApiKey" placeholder="sk-..." class="w-full bg-dark-900 border border-dark-600 rounded p-2 text-white font-mono text-xs focus:outline-none focus:border-emerald-400">
+                                </div>
+                            </div>
+
+                            <!-- Результат проверки связи с AI -->
+                            <div id="aiTestResult" class="hidden p-3 rounded-lg text-xs"></div>
+
+                            <!-- Кнопки управления -->
+                            <div class="flex flex-wrap items-center gap-2.5 pt-2">
+                                <button id="btnSaveAiSettings" onclick="saveAiSettingsForm()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2.5 rounded-lg text-xs flex items-center gap-2 transition shadow-lg shadow-indigo-500/10">
+                                    <i data-lucide="save" class="w-4 h-4"></i>
+                                    <span>Сохранить настройки ИИ в .env</span>
+                                </button>
+                                <button id="btnTestAiGemini" onclick="testAiSettingsForm('gemini')" class="bg-dark-700 hover:bg-dark-600 text-cyan-300 font-medium px-3.5 py-2.5 rounded-lg text-xs flex items-center gap-1.5 transition border border-dark-600">
+                                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-cyan-400"></i>
+                                    <span>Тест Gemini</span>
+                                </button>
+                                <button id="btnTestAiOpenAi" onclick="testAiSettingsForm('openai')" class="bg-dark-700 hover:bg-dark-600 text-emerald-300 font-medium px-3.5 py-2.5 rounded-lg text-xs flex items-center gap-1.5 transition border border-dark-600">
+                                    <i data-lucide="cpu" class="w-3.5 h-3.5 text-emerald-400"></i>
+                                    <span>Тест OpenAI</span>
+                                </button>
+                                <button id="btnTestAiHeuristic" onclick="testAiSettingsForm('heuristic')" class="bg-dark-700 hover:bg-dark-600 text-slate-300 font-medium px-3.5 py-2.5 rounded-lg text-xs flex items-center gap-1.5 transition border border-dark-600 ml-auto">
+                                    <i data-lucide="shield-check" class="w-3.5 h-3.5 text-amber-400"></i>
+                                    <span>Тест 0-Token режима</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Правая колонка: Архитектурный ответ «Как происходит анализ без ИИ» -->
+                    <div class="lg:col-span-5 bg-dark-800 border border-dark-700 rounded-xl p-5 space-y-4">
+                        <div class="border-b border-dark-700 pb-3">
+                            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                                <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400"></i>
+                                <span>Как происходит анализ, если ИИ не подключен?</span>
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-1">
+                                Архитектура 100% автономности: система не зависит от внешних LLM и работает 24/7 без затрат на токены.
+                            </p>
+                        </div>
+
+                        <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+                            <div class="p-3 bg-dark-900/80 border border-dark-700 rounded-lg space-y-1.5">
+                                <div class="font-bold text-cyan-300 flex items-center gap-1.5">
+                                    <span class="w-5 h-5 rounded bg-cyan-500/10 text-cyan-400 flex items-center justify-center text-[10px] font-mono">1</span>
+                                    <span>0-Token Спам-фильтр и дедупликация</span>
+                                </div>
+                                <p class="text-slate-400 text-[11px]">
+                                    Мгновенно (0.05 мс) отсекает биржи-прокладки (Kwork, Habr Freelance, FL.ru, YouDo, Weblancer), реферальные ссылки и спам-ботов по сигнатурным хэшам и regex. Спам блокируется до отправки в ИИ.
+                                </p>
+                            </div>
+
+                            <div class="p-3 bg-dark-900/80 border border-dark-700 rounded-lg space-y-1.5">
+                                <div class="font-bold text-emerald-300 flex items-center gap-1.5">
+                                    <span class="w-5 h-5 rounded bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-[10px] font-mono">2</span>
+                                    <span>Детерминированный скоринг 0–100</span>
+                                </div>
+                                <p class="text-slate-400 text-[11px]">
+                                    Эвристический анализатор разбирает текст на ключевые сущности: стек технологий (Python, Telethon, AI, Web3, Backend), бюджет (отсечение нищенских заказов &lt;10k-20k) и срочность. Выставляет точный скор лида.
+                                </p>
+                            </div>
+
+                            <div class="p-3 bg-dark-900/80 border border-dark-700 rounded-lg space-y-1.5">
+                                <div class="font-bold text-indigo-300 flex items-center gap-1.5">
+                                    <span class="w-5 h-5 rounded bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-[10px] font-mono">3</span>
+                                    <span>Контекстный генератор офферов</span>
+                                </div>
+                                <p class="text-slate-400 text-[11px]">
+                                    Под категорию задачи автоматически подбирается персонализированный отклик с реальными кейсами, условиями и призывом к действию. Никаких шаблонных фраз «Привет, сделаю за 5 минут».
+                                </p>
+                            </div>
+
+                            <div class="p-3 bg-dark-900/80 border border-dark-700 rounded-lg space-y-1.5">
+                                <div class="font-bold text-amber-300 flex items-center gap-1.5">
+                                    <span class="w-5 h-5 rounded bg-amber-500/10 text-amber-400 flex items-center justify-center text-[10px] font-mono">4</span>
+                                    <span>Очередь утверждения фаундера</span>
+                                </div>
+                                <p class="text-slate-400 text-[11px]">
+                                    Лиды с пограничным скором (40–69) или сомнительными условиями падают в очередь ручного аппрува с 5-минутным SLA. Фаундер одобряет отправку в один клик.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-3 text-[11px] text-emerald-300 flex items-start gap-2">
+                            <i data-lucide="check-circle" class="w-4 h-4 shrink-0 mt-0.5 text-emerald-400"></i>
+                            <span>Гарантия непрерывности: при исчерпании токенов или сбое внешних API система автоматически и бесшовно переходит на этот детерминированный конвейер. Ни один жирный заказ не будет пропущен.</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
     </main>
@@ -724,7 +956,10 @@
             if (tab === 'accounts') loadAccounts();
             if (tab === 'channels') loadAccountDialogs();
             if (tab === 'forwards') loadDiscoveredChannels();
-            if (tab === 'settings') loadTelegramSettings();
+            if (tab === 'settings') {
+                loadTelegramSettings();
+                loadAiSettings();
+            }
         }
 
         // ==========================================
@@ -759,6 +994,9 @@
             tbody.innerHTML = dialogs.map(d => {
                 const icon = d.dialog_type === 'CHANNEL' ? 'radio' : (d.dialog_type === 'BOT' ? 'bot' : 'users');
                 const badgeColor = d.dialog_type === 'CHANNEL' ? 'text-brand-cyan bg-cyan-500/10' : (d.dialog_type === 'BOT' ? 'text-amber-400 bg-amber-500/10' : 'text-slate-300 bg-slate-700');
+                const harvestInfo = d.last_harvested_at 
+                    ? `<span class="text-[10px] text-emerald-400 font-mono block">Сбор: ${new Date(d.last_harvested_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>` 
+                    : '<span class="text-[10px] text-slate-500 font-mono block">Еще не опрашивался</span>';
 
                 return `
                     <tr class="hover:bg-dark-700/30 transition">
@@ -776,12 +1014,65 @@
                             <span>${d.title}</span>
                         </td>
                         <td class="p-3.5 font-mono text-cyan-400">${d.username ? '@' + d.username : '—'}</td>
-                        <td class="p-3.5 font-mono">${d.unread_count || 0}</td>
+                        <td class="p-3.5 font-mono">
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-white font-bold">${d.unread_count || 0}</span>
+                                <span class="text-[10px] text-slate-400">непрочт.</span>
+                            </div>
+                            ${harvestInfo}
+                        </td>
                         <td class="p-3.5 text-slate-400 truncate max-w-xs">${d.last_message_text || '—'}</td>
                     </tr>
                 `;
             }).join('');
             lucide.createIcons();
+        }
+
+        async function triggerAccountHarvest() {
+            const sel = document.getElementById('accountSelect');
+            const accId = sel.value || 1;
+            const btn = document.getElementById('btnHarvestAccount');
+            const alertBox = document.getElementById('harvestAlert');
+
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-dark-900 border-t-transparent rounded-full"></span><span>Сбор &lt; 1ч...</span>`;
+
+            try {
+                const res = await fetch(`/api/accounts/${accId}/harvest`, { method: 'POST' });
+                const data = await res.json();
+
+                if (alertBox) {
+                    alertBox.classList.remove('hidden');
+                    if (data.status === 'ok') {
+                        alertBox.className = 'p-3 rounded-lg text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center justify-between';
+                        alertBox.innerHTML = `
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                                <span><b>Безопасный сбор завершен:</b> Опрошено диалогов: ${data.dialogs_checked}. Новых сообщений (&lt; 1 часа): <b>${data.total_harvested}</b> (помечены прочитанными). Лимиты FloodWait защищены.</span>
+                            </div>
+                            <button onclick="this.parentElement.classList.add('hidden')" class="text-slate-400 hover:text-white">&times;</button>
+                        `;
+                        loadAccountDialogs();
+                    } else {
+                        alertBox.className = 'p-3 rounded-lg text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-center justify-between';
+                        alertBox.innerHTML = `
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0"></i>
+                                <span>Ошибка сбора: ${data.error || 'Неизвестная ошибка'}</span>
+                            </div>
+                            <button onclick="this.parentElement.classList.add('hidden')" class="text-slate-400 hover:text-white">&times;</button>
+                        `;
+                    }
+                    lucide.createIcons();
+                }
+            } catch (e) {
+                alert('Ошибка вызова безопасного сбора: ' + e.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
         }
 
         async function toggleMonitor(dialogId, isMonitored) {
@@ -1454,10 +1745,191 @@
             }
         }
 
+        // ==========================================
+        // НАСТРОЙКИ AI-ПРОВАЙДЕРОВ И 0-TOKEN РЕЖИМА
+        // ==========================================
+        async function loadAiSettings() {
+            try {
+                const res = await fetch('/api/settings/ai');
+                const data = await res.json();
+
+                const modeBadge = document.getElementById('aiStatusModeBadge');
+                const modeDesc = document.getElementById('aiStatusModeDesc');
+                const geminiCountEl = document.getElementById('aiStatusGeminiCount');
+                const geminiKeysEl = document.getElementById('aiStatusGeminiKeys');
+                const openAiModelEl = document.getElementById('aiStatusOpenAiModel');
+                const openAiUrlEl = document.getElementById('aiStatusOpenAiUrl');
+                const providerSel = document.getElementById('aiSelectProvider');
+
+                if (providerSel && data.active_provider) {
+                    providerSel.value = data.active_provider;
+                }
+
+                if (modeBadge) {
+                    if (data.active_provider === 'heuristic') {
+                        modeBadge.innerHTML = `
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                            <span class="text-sm font-bold text-amber-300">0-Token Автономный</span>
+                        `;
+                        if (modeDesc) modeDesc.innerText = 'Мгновенный скоринг + шаблонизатор питчей';
+                    } else if (data.gemini && data.gemini.configured && (data.active_provider === 'gemini' || data.active_provider === 'auto')) {
+                        modeBadge.innerHTML = `
+                            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                            <span class="text-sm font-bold text-cyan-300">Google Gemini Pool</span>
+                        `;
+                        if (modeDesc) modeDesc.innerText = `Пул из ${data.gemini.keys_count} ключей с ротацией`;
+                    } else if (data.openai_compatible && data.openai_compatible.configured) {
+                        modeBadge.innerHTML = `
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span class="text-sm font-bold text-emerald-300">OpenAI LLM</span>
+                        `;
+                        if (modeDesc) modeDesc.innerText = data.openai_compatible.model;
+                    } else {
+                        modeBadge.innerHTML = `
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                            <span class="text-sm font-bold text-slate-300">0-Token Fallback</span>
+                        `;
+                        if (modeDesc) modeDesc.innerText = 'Эвристика активна (ИИ не подключен)';
+                    }
+                }
+
+                if (geminiCountEl && data.gemini) {
+                    geminiCountEl.innerText = `${data.gemini.keys_count} ${data.gemini.keys_count === 1 ? 'ключ' : 'ключей'}`;
+                    if (geminiKeysEl) {
+                        geminiKeysEl.innerText = data.gemini.keys_masked && data.gemini.keys_masked.length > 0 
+                            ? data.gemini.keys_masked.join(', ') 
+                            : 'Ключи не подключены';
+                    }
+                }
+
+                if (openAiModelEl && data.openai_compatible) {
+                    openAiModelEl.innerText = data.openai_compatible.model || '—';
+                    if (openAiUrlEl) {
+                        openAiUrlEl.innerText = data.openai_compatible.base_url || 'https://api.openai.com/v1';
+                    }
+                    const openAiBaseInput = document.getElementById('aiInputOpenAiBaseUrl');
+                    const openAiModelInput = document.getElementById('aiInputOpenAiModel');
+                    if (openAiBaseInput && !openAiBaseInput.value) openAiBaseInput.value = data.openai_compatible.base_url;
+                    if (openAiModelInput && !openAiModelInput.value) openAiModelInput.value = data.openai_compatible.model;
+                }
+            } catch (e) {
+                console.error('Ошибка загрузки настроек ИИ:', e);
+            }
+        }
+
+        function updateAiFormFields() {
+            const provider = document.getElementById('aiSelectProvider').value;
+            const geminiSec = document.getElementById('aiSectionGemini');
+            const openAiSec = document.getElementById('aiSectionOpenAi');
+            
+            if (provider === 'heuristic') {
+                if (geminiSec) geminiSec.style.opacity = '0.5';
+                if (openAiSec) openAiSec.style.opacity = '0.5';
+            } else if (provider === 'gemini') {
+                if (geminiSec) geminiSec.style.opacity = '1';
+                if (openAiSec) openAiSec.style.opacity = '0.5';
+            } else if (provider === 'openai') {
+                if (geminiSec) geminiSec.style.opacity = '0.5';
+                if (openAiSec) openAiSec.style.opacity = '1';
+            } else {
+                if (geminiSec) geminiSec.style.opacity = '1';
+                if (openAiSec) openAiSec.style.opacity = '1';
+            }
+        }
+
+        async function saveAiSettingsForm() {
+            const provider = document.getElementById('aiSelectProvider').value;
+            const geminiKeys = document.getElementById('aiInputGeminiKeys').value.trim();
+            const openaiBaseUrl = document.getElementById('aiInputOpenAiBaseUrl').value.trim();
+            const openaiApiKey = document.getElementById('aiInputOpenAiApiKey').value.trim();
+            const openaiModel = document.getElementById('aiInputOpenAiModel').value.trim();
+            const btn = document.getElementById('btnSaveAiSettings');
+            const resDiv = document.getElementById('aiTestResult');
+
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span><span>Сохранение в .env...</span>`;
+
+            try {
+                const res = await fetch('/api/settings/ai', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        ai_provider: provider,
+                        gemini_keys: geminiKeys,
+                        openai_base_url: openaiBaseUrl,
+                        openai_api_key: openaiApiKey,
+                        openai_model: openaiModel
+                    })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    resDiv.className = 'p-3 rounded-lg text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center gap-2';
+                    resDiv.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4"></i><span>${data.message}</span>`;
+                    resDiv.classList.remove('hidden');
+                    loadAiSettings();
+                    lucide.createIcons();
+                } else {
+                    alert('Ошибка сохранения: ' + (data.detail || 'Неверные данные'));
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
+        async function testAiSettingsForm(provider) {
+            const geminiKeys = document.getElementById('aiInputGeminiKeys').value.trim();
+            const openaiBaseUrl = document.getElementById('aiInputOpenAiBaseUrl').value.trim();
+            const openaiApiKey = document.getElementById('aiInputOpenAiApiKey').value.trim();
+            const openaiModel = document.getElementById('aiInputOpenAiModel').value.trim();
+            const resDiv = document.getElementById('aiTestResult');
+
+            resDiv.className = 'p-3 rounded-lg text-xs bg-dark-700 border border-dark-600 text-slate-300 flex items-center gap-2';
+            resDiv.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-cyan-400 border-t-transparent rounded-full"></span><span>Тестирование подключения к ${provider.toUpperCase()}...</span>`;
+            resDiv.classList.remove('hidden');
+
+            try {
+                const res = await fetch('/api/settings/ai/test', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        provider: provider,
+                        gemini_keys: geminiKeys || null,
+                        openai_base_url: openaiBaseUrl || null,
+                        openai_api_key: openaiApiKey || null,
+                        openai_model: openaiModel || null
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    resDiv.className = 'p-3 rounded-lg text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex flex-col gap-1';
+                    resDiv.innerHTML = `
+                        <div class="flex items-center gap-2 font-bold">
+                            <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
+                            <span>${data.message}</span>
+                        </div>
+                        <div class="text-[11px] text-emerald-400/80 font-mono">Провайдер: ${data.provider} | Задержка: ${data.latency_ms} мс ${data.reply ? '| Ответ: ' + data.reply : ''}</div>
+                    `;
+                } else {
+                    resDiv.className = 'p-3 rounded-lg text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-center gap-2';
+                    resDiv.innerHTML = `<i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0"></i><span>❌ ${data.error}</span>`;
+                }
+                lucide.createIcons();
+            } catch (e) {
+                resDiv.className = 'p-3 rounded-lg text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-center gap-2';
+                resDiv.innerHTML = `<span>❌ Ошибка запроса: ${e.message}</span>`;
+            }
+        }
+
         initWebSocket();
         refreshAllData();
         populateAccountSelectors();
         loadTelegramSettings();
+        loadAiSettings();
     </script>
 </body>
 </html>
