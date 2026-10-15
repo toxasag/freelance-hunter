@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Freelance Hunter | Панель управления & SLA</title>
+    <title>Freelance Hunter | Радар заказов, Каналы & SLA</title>
     <!-- Tailwind CSS Standalone CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Chart.js для аналитики и отчетности -->
@@ -63,33 +63,39 @@
             <div>
                 <div class="flex items-center gap-2">
                     <span class="font-bold text-base tracking-wide text-white">FREELANCE HUNTER</span>
-                    <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-brand-cyan border border-cyan-500/20">Telethon Core</span>
+                    <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-brand-cyan border border-cyan-500/20">Telethon Multi-Account</span>
                     <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-brand-emerald border border-emerald-500/20">SLA 5 MIN</span>
                 </div>
-                <p class="text-xs text-slate-400">Автономный радар заказов & воронка ручного утверждения</p>
+                <p class="text-xs text-slate-400">Сбор заказов, каналы источников, форварды & воронка утверждения</p>
             </div>
         </div>
 
-        <!-- Статус стрима и быстрые действия -->
+        <!-- Статус стрима, быстрое подключение и действия -->
         <div class="flex items-center gap-4">
             <div id="wsStatus" class="flex items-center gap-2 text-xs font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-md">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                 <span>WebSocket Live</span>
             </div>
 
+            <!-- Кнопка подключения аккаунта -->
+            <button onclick="openAuthModal()" class="text-xs bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold px-3.5 py-1.5 rounded-md flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/10">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                <span>Подключить аккаунт</span>
+            </button>
+
             <!-- Кнопки симуляции для живой проверки -->
-            <div class="flex items-center gap-2">
-                <button onclick="simulateOrder('underpriced')" class="text-xs bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 px-3 py-1.5 rounded-md flex items-center gap-1.5 transition">
+            <div class="flex items-center gap-2 border-l border-dark-700 pl-4">
+                <button onclick="simulateOrder('underpriced')" class="text-xs bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 px-2.5 py-1.5 rounded-md flex items-center gap-1 transition" title="Проверка скоринга 25/100 и ручного аппрува">
                     <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
-                    <span>Тест: Аналог ТГ за 5к</span>
+                    <span>Аналог ТГ 5к</span>
                 </button>
-                <button onclick="simulateOrder('telethon_scraping')" class="text-xs bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 px-3 py-1.5 rounded-md flex items-center gap-1.5 transition">
+                <button onclick="simulateOrder('telethon_scraping')" class="text-xs bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 px-2.5 py-1.5 rounded-md flex items-center gap-1 transition">
                     <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-                    <span>Тест: Telethon 45к</span>
+                    <span>Telethon 45к</span>
                 </button>
-                <button onclick="simulateOrder('scam')" class="text-xs bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 px-3 py-1.5 rounded-md flex items-center gap-1.5 transition">
-                    <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
-                    <span>Тест: Спам-биржа</span>
+                <button onclick="simulateForward()" class="text-xs bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 px-2.5 py-1.5 rounded-md flex items-center gap-1 transition" title="Тест детекта пересланного канала и автоподписки">
+                    <i data-lucide="corner-up-right" class="w-3.5 h-3.5"></i>
+                    <span>Тест форварда</span>
                 </button>
             </div>
         </div>
@@ -160,6 +166,15 @@
                 <span>Очередь утверждения (SLA 5:00)</span>
                 <span id="badgePendingCount" class="bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded text-xs font-mono">0</span>
             </button>
+            <button onclick="switchTab('channels')" id="tabBtnChannels" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+                <i data-lucide="radio" class="w-4 h-4"></i>
+                <span>Источники & Диалоги (Каналы/Боты)</span>
+            </button>
+            <button onclick="switchTab('forwards')" id="tabBtnForwards" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+                <i data-lucide="git-pull-request" class="w-4 h-4"></i>
+                <span>Форварды & Подписки</span>
+                <span id="badgeDiscoveredCount" class="bg-cyan-500/20 text-cyan-300 px-1.5 py-0.5 rounded text-xs font-mono">0</span>
+            </button>
             <button onclick="switchTab('reports')" id="tabBtnReports" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
                 <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
                 <span>Сквозная Отчетность</span>
@@ -171,6 +186,10 @@
             <button onclick="switchTab('accounts')" id="tabBtnAccounts" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
                 <i data-lucide="users" class="w-4 h-4"></i>
                 <span>Пул аккаунтов (Telegram)</span>
+            </button>
+            <button onclick="switchTab('settings')" id="tabBtnSettings" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+                <i data-lucide="settings" class="w-4 h-4"></i>
+                <span>Настройки Telegram API</span>
             </button>
         </div>
 
@@ -192,7 +211,6 @@
 
             <!-- Список карточек -->
             <div id="pendingList" class="space-y-3">
-                <!-- Сюда динамически рендерятся карточки -->
                 <div class="bg-dark-800 border border-dark-700 rounded-xl p-8 text-center text-slate-500">
                     <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
                     <p class="text-sm">Очередь чиста. Все входящие заказы обработаны или отправлены.</p>
@@ -201,7 +219,110 @@
             </div>
         </div>
 
-        <!-- ВКЛАДКА 2: Сквозная отчетность -->
+        <!-- ВКЛАДКА 2: Источники & Диалоги (Каналы/Боты) -->
+        <div id="tabChannels" class="hidden space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-bold text-white">Выбор каналов, ботов и чатов для сбора</h2>
+                    <p class="text-xs text-slate-400">Выбери аккаунт и укажи чекбоксами, из каких диалогов вести мониторинг фриланс-вакансий.</p>
+                </div>
+                <!-- Селектор аккаунта -->
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-400">Аккаунт:</span>
+                    <select id="accountSelect" onchange="loadAccountDialogs()" class="bg-dark-800 border border-dark-600 text-slate-200 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-brand-cyan">
+                        <!-- Динамический список аккаунтов -->
+                    </select>
+                </div>
+            </div>
+
+            <!-- Список диалогов выбранного аккаунта -->
+            <div class="bg-dark-800 border border-dark-700 rounded-xl overflow-hidden">
+                <div class="px-5 py-3 border-b border-dark-700 flex items-center justify-between text-xs text-slate-400">
+                    <span>Всего диалогов на аккаунте: <b id="dialogsCount" class="text-white">0</b></span>
+                    <span class="text-[11px] text-cyan-400 font-mono">● Зеленый тумблер = ведется активный сбор</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="text-slate-400 border-b border-dark-700/60 bg-dark-900/50">
+                            <tr>
+                                <th class="p-3.5">Сбор</th>
+                                <th class="p-3.5">Тип</th>
+                                <th class="p-3.5">Название источника</th>
+                                <th class="p-3.5">Юзернейм</th>
+                                <th class="p-3.5">Непрочитано</th>
+                                <th class="p-3.5">Последнее сообщение</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dialogsTableBody" class="divide-y divide-dark-700/40 text-slate-300">
+                            <tr><td colspan="6" class="p-4 text-center text-slate-500">Загрузка диалогов...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ВКЛАДКА 3: Форварды & Подписки -->
+        <div id="tabForwards" class="hidden space-y-6">
+            <!-- Блок настройки правила подписки -->
+            <div class="bg-dark-800 border border-dark-700 rounded-xl p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i data-lucide="git-merge" class="w-4 h-4 text-brand-cyan"></i>
+                            <span>Правило авто-подписки на пересылаемые каналы</span>
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            Когда в боте или канале одного аккаунта появляется пересланное сообщение из другого канала — какой аккаунт должен подписаться?
+                        </p>
+                    </div>
+                    <button onclick="saveForwardRule()" class="text-xs bg-emerald-500 hover:bg-emerald-400 text-dark-900 font-bold px-3.5 py-1.5 rounded-lg transition">
+                        Сохранить правило
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    <div class="space-y-1">
+                        <label class="text-slate-400">Какой аккаунт подписывать на найденные каналы:</label>
+                        <select id="ruleTargetAccount" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2 text-slate-200">
+                            <!-- Список аккаунтов -->
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-3 pt-4">
+                        <input type="checkbox" id="ruleAutoSub" class="w-4 h-4 rounded bg-dark-900 border-dark-600 text-brand-cyan focus:ring-0" checked>
+                        <label for="ruleAutoSub" class="text-slate-300 font-medium">Автоматически подписываться без ручного подтверждения</label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Таблица обнаруженных каналов -->
+            <div class="bg-dark-800 border border-dark-700 rounded-xl overflow-hidden space-y-3 p-5">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-white">Обнаруженные каналы из пересылок (форвардов)</h3>
+                    <button onclick="loadDiscoveredChannels()" class="text-xs text-slate-400 hover:text-white flex items-center gap-1">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Обновить список</span>
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="text-slate-400 border-b border-dark-700 bg-dark-900/50">
+                            <tr>
+                                <th class="p-3">Канал</th>
+                                <th class="p-3">Где обнаружен (Бот/Канал)</th>
+                                <th class="p-3">Пойман на аккаунте</th>
+                                <th class="p-3">Статус</th>
+                                <th class="p-3">Действие</th>
+                            </tr>
+                        </thead>
+                        <tbody id="discoveredTableBody" class="divide-y divide-dark-700/50 text-slate-300 font-mono">
+                            <tr><td colspan="5" class="p-4 text-center text-slate-500">Обнаруженных каналов пока нет.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ВКЛАДКА 4: Сквозная отчетность -->
         <div id="tabReports" class="hidden space-y-6">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <!-- График воронки конверсии -->
@@ -241,7 +362,7 @@
             </div>
         </div>
 
-        <!-- ВКЛАДКА 3: Все заказы -->
+        <!-- ВКЛАДКА 5: Все заказы -->
         <div id="tabAllOrders" class="hidden space-y-4">
             <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold text-white">Лента всех событий и классификации</h3>
@@ -257,18 +378,299 @@
             </div>
         </div>
 
-        <!-- ВКЛАДКА 4: Пул аккаунтов -->
+        <!-- ВКЛАДКА 6: Пул аккаунтов -->
         <div id="tabAccounts" class="hidden space-y-4">
-            <div>
-                <h3 class="text-sm font-bold text-white">Парк Telegram-аккаунтов (Антибан & Лимиты)</h3>
-                <p class="text-xs text-slate-400">Строгий лимит: не более 10 сообщений не-контактам в день на 1 аккаунт. Персональный мобильный прокси на каждую сессию.</p>
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-sm font-bold text-white">Парк Telegram-аккаунтов (Антибан & Лимиты)</h3>
+                    <p class="text-xs text-slate-400">Строгий лимит: не более 10 сообщений не-контактам в день на 1 аккаунт. Персональный мобильный прокси на каждую сессию.</p>
+                </div>
+                <button onclick="openAuthModal()" class="text-xs bg-dark-700 hover:bg-dark-600 text-slate-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    <span>Добавить аккаунт</span>
+                </button>
             </div>
             <div id="accountsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <!-- Карточки аккаунтов -->
             </div>
         </div>
 
+        <!-- ВКЛАДКА 7: Настройки Telegram API (API ID / API Hash) -->
+        <div id="tabSettings" class="hidden space-y-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i data-lucide="settings" class="w-5 h-5 text-brand-cyan"></i>
+                        <span>Настройки Telegram API (MTProto)</span>
+                    </h2>
+                    <p class="text-xs text-slate-400">Управление ключами API ID и API Hash для отправки СМС/кодов и стабильной авторизации через Telethon.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="loadTelegramSettings()" class="text-xs bg-dark-800 hover:bg-dark-700 border border-dark-700 text-slate-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Обновить статус</span>
+                    </button>
+                    <button onclick="openAuthModal()" class="text-xs bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/10">
+                        <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                        <span>Подключить аккаунт</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Верхний статус-баннер -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
+                    <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                        <span>Текущий статус</span>
+                        <i data-lucide="activity" class="w-4 h-4 text-brand-cyan"></i>
+                    </div>
+                    <div id="settingsStatusBadge" class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                        <span class="text-sm font-bold text-white">Загрузка...</span>
+                    </div>
+                    <div id="settingsStatusDesc" class="text-xs text-slate-400">Проверяем конфигурацию</div>
+                </div>
+
+                <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
+                    <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                        <span>Активный API ID</span>
+                        <i data-lucide="key" class="w-4 h-4 text-cyan-400"></i>
+                    </div>
+                    <div id="settingsActiveApiId" class="text-lg font-bold font-mono text-brand-cyan">—</div>
+                    <div class="text-xs text-slate-400">Используется для отправки кодов в Telegram</div>
+                </div>
+
+                <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
+                    <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                        <span>Активный API Hash</span>
+                        <i data-lucide="hash" class="w-4 h-4 text-emerald-400"></i>
+                    </div>
+                    <div id="settingsActiveApiHash" class="text-sm font-mono text-slate-300 truncate">—</div>
+                    <div class="text-xs text-slate-400">Секретный хэш клиента Telethon</div>
+                </div>
+            </div>
+
+            <!-- Основной блок: форма редактирования и инструкция -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Левая колонка: форма ввода -->
+                <div class="lg:col-span-7 bg-dark-800 border border-dark-700 rounded-xl p-5 space-y-5">
+                    <div class="border-b border-dark-700 pb-3">
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i data-lucide="edit-3" class="w-4 h-4 text-cyan-400"></i>
+                            <span>Конфигурация ключей my.telegram.org</span>
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-1">
+                            Введенные ключи автоматически записываются в файл <code class="bg-dark-900 px-1 py-0.5 rounded text-cyan-300 font-mono">.env</code> и применяются на лету для всех аккаунтов.
+                        </p>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="space-y-1.5">
+                            <label class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                                <span>Telegram App API ID:</span>
+                                <span class="text-[11px] font-normal text-slate-500">Целое число (например, 2948192)</span>
+                            </label>
+                            <input type="number" id="settingsInputApiId" placeholder="Введите API ID с my.telegram.org" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono text-sm focus:outline-none focus:border-brand-cyan transition">
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <label class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                                <span>Telegram App API Hash:</span>
+                                <span class="text-[11px] font-normal text-slate-500">32-значная hex-строка</span>
+                            </label>
+                            <input type="text" id="settingsInputApiHash" placeholder="Введите API Hash с my.telegram.org" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono text-sm focus:outline-none focus:border-brand-cyan transition">
+                        </div>
+
+                        <!-- Результат проверки MTProto соединения -->
+                        <div id="settingsTestResult" class="hidden p-3 rounded-lg text-xs"></div>
+
+                        <!-- Кнопки действий -->
+                        <div class="flex flex-wrap items-center gap-3 pt-2">
+                            <button id="btnSaveTelegramSettings" onclick="saveTelegramSettingsForm()" class="bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold px-4 py-2.5 rounded-lg text-xs flex items-center gap-2 transition shadow-lg shadow-cyan-500/10">
+                                <i data-lucide="save" class="w-4 h-4"></i>
+                                <span>Сохранить ключи в .env</span>
+                            </button>
+                            <button id="btnTestTelegramSettings" onclick="testTelegramSettingsForm()" class="bg-dark-700 hover:bg-dark-600 text-slate-200 font-medium px-4 py-2.5 rounded-lg text-xs flex items-center gap-2 transition border border-dark-600">
+                                <i data-lucide="plug-zap" class="w-4 h-4 text-cyan-400"></i>
+                                <span>Проверить MTProto пинг</span>
+                            </button>
+                            <button onclick="resetTelegramSettingsForm()" class="text-xs text-rose-400 hover:text-rose-300 hover:underline ml-auto flex items-center gap-1 transition">
+                                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                                <span>Сбросить к дефолту (2040)</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Правая колонка: инструкция как получить за 1 минуту -->
+                <div class="lg:col-span-5 bg-dark-800 border border-dark-700 rounded-xl p-5 space-y-4">
+                    <div class="border-b border-dark-700 pb-3">
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i data-lucide="help-circle" class="w-4 h-4 text-amber-400"></i>
+                            <span>Где взять ключи бесплатно</span>
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-1">Официальная процедура регистрации клиента Telegram:</p>
+                    </div>
+
+                    <ol class="space-y-3 text-xs text-slate-300 list-decimal list-inside leading-relaxed">
+                        <li class="pl-1">
+                            Перейдите на официальный портал: <a href="https://my.telegram.org" target="_blank" class="text-brand-cyan underline font-medium hover:text-cyan-300">my.telegram.org</a>
+                        </li>
+                        <li class="pl-1">
+                            Авторизуйтесь по номеру своего телефона (Telegram пришлет код подтверждения в приложение).
+                        </li>
+                        <li class="pl-1">
+                            Нажмите на раздел <b>«API development tools»</b>.
+                        </li>
+                        <li class="pl-1">
+                            Заполните <b>App title</b> (например, <code class="text-slate-400 font-mono">FreelanceHunter</code>) и <b>Short name</b> (например, <code class="text-slate-400 font-mono">hunterapp</code>), платформу оставьте <i>Desktop</i>.
+                        </li>
+                        <li class="pl-1">
+                            Скопируйте полученные <b>App api_id</b> (число) и <b>App api_hash</b> (строка) в форму слева.
+                        </li>
+                        <li class="pl-1 text-emerald-400 font-medium">
+                            Нажмите «Сохранить ключи». Теперь все аккаунты смогут мгновенно получать реальные коды в Telegram!
+                        </li>
+                    </ol>
+
+                    <div class="bg-cyan-500/10 border border-cyan-500/20 rounded-lg p-3 text-[11px] text-cyan-300 flex items-start gap-2">
+                        <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                        <span>Ключи создаются один раз на любом вашем личном аккаунте Telegram и подходят для подключения неограниченного числа аккаунтов-источников и аутрич-воркеров.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </main>
+
+    <!-- МОДАЛЬНОЕ ОКНО ПОДКЛЮЧЕНИЯ АККАУНТА TELEGRAM -->
+    <div id="authModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-dark-800 border border-dark-700 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-cyan-500/10 text-brand-cyan flex items-center justify-center">
+                        <i data-lucide="shield" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-sm text-white">Подключение Telegram аккаунта</h3>
+                        <p class="text-[11px] text-slate-400">Источник сбора или аутрич-аккаунт</p>
+                    </div>
+                </div>
+                <button onclick="closeAuthModal()" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Табы способа входа -->
+            <div class="flex border-b border-dark-700 text-xs">
+                <button id="authTabBtnQr" onclick="switchAuthMethod('qr')" class="flex-1 pb-2.5 border-b-2 border-brand-cyan text-brand-cyan font-bold flex items-center justify-center gap-1.5">
+                    <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+                    <span>По QR-коду</span>
+                </button>
+                <button id="authTabBtnPhone" onclick="switchAuthMethod('phone')" class="flex-1 pb-2.5 border-b-2 border-transparent text-slate-400 hover:text-white flex items-center justify-center gap-1.5">
+                    <i data-lucide="phone" class="w-3.5 h-3.5"></i>
+                    <span>По номеру телефона</span>
+                </button>
+            </div>
+
+            <!-- ВАРИАНТ 1: ВХОД ПО QR-КОДУ -->
+            <div id="authSectionQr" class="space-y-4 text-center">
+                <p class="text-xs text-slate-300">Открой Telegram на телефоне: <b>Настройки → Устройства → Подключить устройство</b> и отсканируй этот код:</p>
+                
+                <div class="w-52 h-52 mx-auto bg-dark-900 border border-dark-700 rounded-xl p-2 flex items-center justify-center relative">
+                    <img id="qrImage" src="" alt="QR Code" class="w-full h-full object-contain rounded-lg">
+                    <div id="qrLoader" class="absolute inset-0 bg-dark-900/90 flex flex-col items-center justify-center gap-2">
+                        <i data-lucide="loader-2" class="w-6 h-6 animate-spin text-brand-cyan"></i>
+                        <span class="text-xs text-slate-400 font-mono">Генерация QR...</span>
+                    </div>
+                </div>
+
+                <!-- 2FA Пароль для QR (если требуется) -->
+                <div id="qr2faSection" class="hidden space-y-2 text-left bg-dark-900 p-3 rounded-lg border border-amber-500/30">
+                    <label class="text-[11px] text-amber-300 font-medium">QR отсканирован! Введите облачный пароль (2FA):</label>
+                    <input type="password" id="qr2faPassword" placeholder="Облачный пароль" class="w-full bg-dark-800 border border-dark-600 rounded p-2 text-xs text-white">
+                    <button onclick="submitQr2fa()" class="w-full bg-amber-500 text-dark-900 font-bold py-1.5 rounded text-xs">Подтвердить пароль</button>
+                </div>
+
+                <div class="text-[11px] text-slate-500 font-mono">Обновляется автоматически через Telethon API</div>
+            </div>
+
+            <!-- ВАРИАНТ 2: ВХОД ПО НОМЕРУ ТЕЛЕФОНА -->
+            <div id="authSectionPhone" class="hidden space-y-4 text-xs">
+                <!-- Шаг 1: ввод номера -->
+                <div id="phoneStep1" class="space-y-3">
+                    <div class="space-y-1">
+                        <label class="text-slate-400">Номер телефона (в международном формате):</label>
+                        <input type="text" id="phoneInput" placeholder="+7 999 123-45-67" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono focus:outline-none focus:border-brand-cyan">
+                        <p class="text-[11px] text-slate-500">Код авторизации придет напрямую в ваше приложение Telegram</p>
+                    </div>
+
+                    <!-- Спойлер расширенных настроек -->
+                    <div class="pt-1">
+                        <button type="button" onclick="toggleApiSettings()" class="text-[11px] text-brand-cyan hover:underline flex items-center gap-1">
+                            <i data-lucide="settings" class="w-3 h-3"></i>
+                            <span>Свои API ID и API Hash (опционально)</span>
+                        </button>
+                        <div id="apiSettingsBlock" class="hidden mt-2 p-3 bg-dark-900/80 border border-dark-700 rounded-lg space-y-2">
+                            <p class="text-[10px] text-slate-400">По умолчанию используется встроенный официальный клиент. Если у вас есть ключи с <a href="https://my.telegram.org" target="_blank" class="text-brand-cyan underline">my.telegram.org</a>, можете указать их:</p>
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="number" id="customApiId" placeholder="API ID (число)" class="bg-dark-800 border border-dark-600 rounded p-1.5 text-xs text-white font-mono">
+                                <input type="text" id="customApiHash" placeholder="API Hash (строка)" class="bg-dark-800 border border-dark-600 rounded p-1.5 text-xs text-white font-mono">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-slate-400">Прокси (socks5, опционально):</label>
+                        <input type="text" id="phoneProxyInput" placeholder="socks5://user:pass@host:port" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono focus:outline-none focus:border-brand-cyan">
+                    </div>
+
+                    <button id="btnSendPhoneCode" onclick="startPhoneAuth()" class="w-full bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold py-2.5 rounded-lg transition flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/10">
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                        <span>Отправить код в Telegram</span>
+                    </button>
+                </div>
+
+                <!-- Шаг 2: ввод кода и пароля -->
+                <div id="phoneStep2" class="hidden space-y-3.5">
+                    <div class="bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 p-3 rounded-lg text-xs space-y-1">
+                        <div class="font-bold flex items-center gap-1.5" id="phoneCodeSentMsg">Код отправлен</div>
+                        <div class="text-[11px] text-slate-400 leading-relaxed">
+                            Откройте официальное приложение Telegram на смартфоне или компьютере — код придет в чат <b>«Служебные уведомления Telegram»</b> (service notifications).
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-slate-400">Код подтверждения из Telegram:</label>
+                        <input type="text" id="phoneCodeInput" placeholder="Введи код из Telegram" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono text-center tracking-widest text-base focus:outline-none focus:border-brand-cyan">
+                    </div>
+
+                    <!-- Поле 2FA пароля (показывается если на аккаунте включен облачный пароль) -->
+                    <div id="phone2faSection" class="hidden space-y-1 bg-dark-900 p-3 rounded-lg border border-amber-500/30">
+                        <label class="text-amber-300 font-medium">Облачный пароль двухфакторной аутентификации (2FA):</label>
+                        <input type="password" id="phonePasswordInput" placeholder="Ваш 2FA пароль" class="w-full bg-dark-800 border border-dark-600 rounded-lg p-2.5 text-white focus:outline-none focus:border-amber-400">
+                    </div>
+
+                    <button id="btnConfirmPhone" onclick="completePhoneAuth()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-dark-900 font-bold py-2.5 rounded-lg transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/10">
+                        <i data-lucide="check-circle" class="w-4 h-4"></i>
+                        <span>Подтвердить и подключить аккаунт</span>
+                    </button>
+
+                    <div class="flex items-center justify-between pt-1 text-[11px]">
+                        <button onclick="backToPhoneStep1()" class="text-slate-400 hover:text-white flex items-center gap-1">
+                            <i data-lucide="arrow-left" class="w-3 h-3"></i>
+                            <span>Изменить номер</span>
+                        </button>
+                        <button onclick="switchAuthMethod('qr')" class="text-brand-cyan hover:underline flex items-center gap-1">
+                            <i data-lucide="qr-code" class="w-3 h-3"></i>
+                            <span>Войти по QR-коду быстрее</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
 
     <script>
         // Инициализация WebSocket
@@ -287,8 +689,10 @@
 
             ws.onmessage = (event) => {
                 const msg = JSON.parse(event.data);
-                if (msg.event === 'NEW_PENDING_ORDER' || msg.event === 'ORDER_APPROVED' || msg.event === 'ORDER_REJECTED' || msg.event === 'ORDER_EXPIRED') {
+                if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED'].includes(msg.event)) {
                     refreshAllData();
+                } else if (msg.event === 'NEW_DISCOVERED_CHANNEL' || msg.event === 'CHANNEL_SUBSCRIBED') {
+                    loadDiscoveredChannels();
                 }
             };
 
@@ -303,22 +707,384 @@
 
         // Переключение табов
         function switchTab(tab) {
-            ['approval', 'reports', 'allOrders', 'accounts'].forEach(t => {
-                document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1)).classList.add('hidden');
-                document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1)).className = 
-                    'pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2';
+            ['approval', 'channels', 'forwards', 'reports', 'allOrders', 'accounts', 'settings'].forEach(t => {
+                const el = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+                const btn = document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1));
+                if (el) el.classList.add('hidden');
+                if (btn) btn.className = 'pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2';
             });
 
-            document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.remove('hidden');
-            document.getElementById('tabBtn' + tab.charAt(0).toUpperCase() + tab.slice(1)).className = 
-                'pb-3 border-b-2 border-brand-cyan text-brand-cyan flex items-center gap-2 font-medium';
+            const activeEl = document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1));
+            const activeBtn = document.getElementById('tabBtn' + tab.charAt(0).toUpperCase() + tab.slice(1));
+            if (activeEl) activeEl.classList.remove('hidden');
+            if (activeBtn) activeBtn.className = 'pb-3 border-b-2 border-brand-cyan text-brand-cyan flex items-center gap-2 font-medium';
 
             if (tab === 'reports') renderFunnelChart();
             if (tab === 'allOrders') loadAllOrders();
             if (tab === 'accounts') loadAccounts();
+            if (tab === 'channels') loadAccountDialogs();
+            if (tab === 'forwards') loadDiscoveredChannels();
+            if (tab === 'settings') loadTelegramSettings();
         }
 
-        // Загрузка очереди утверждения
+        // ==========================================
+        // ДИАЛОГИ И ВЫБОР ИСТОЧНИКОВ СБОРА
+        // ==========================================
+        async function populateAccountSelectors() {
+            const res = await fetch('/api/accounts');
+            const accounts = await res.json();
+            
+            const sel = document.getElementById('accountSelect');
+            const ruleSel = document.getElementById('ruleTargetAccount');
+            
+            const options = accounts.map(a => `<option value="${a.id}">${a.phone} (${a.username || a.role})</option>`).join('');
+            if (sel) sel.innerHTML = options;
+            if (ruleSel) ruleSel.innerHTML = options;
+            
+            if (accounts.length > 1 && ruleSel) {
+                // По умолчанию правило ставит второй аккаунт на подписку
+                ruleSel.value = accounts[1].id;
+            }
+        }
+
+        async function loadAccountDialogs() {
+            const sel = document.getElementById('accountSelect');
+            const accId = sel.value || 1;
+            const res = await fetch(`/api/accounts/${accId}/dialogs`);
+            const dialogs = await res.json();
+            
+            document.getElementById('dialogsCount').innerText = dialogs.length;
+            const tbody = document.getElementById('dialogsTableBody');
+            
+            tbody.innerHTML = dialogs.map(d => {
+                const icon = d.dialog_type === 'CHANNEL' ? 'radio' : (d.dialog_type === 'BOT' ? 'bot' : 'users');
+                const badgeColor = d.dialog_type === 'CHANNEL' ? 'text-brand-cyan bg-cyan-500/10' : (d.dialog_type === 'BOT' ? 'text-amber-400 bg-amber-500/10' : 'text-slate-300 bg-slate-700');
+
+                return `
+                    <tr class="hover:bg-dark-700/30 transition">
+                        <td class="p-3.5">
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" onchange="toggleMonitor(${d.id}, this.checked)" ${d.is_monitored ? 'checked' : ''} class="sr-only peer">
+                                <div class="w-9 h-5 bg-dark-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                            </label>
+                        </td>
+                        <td class="p-3.5">
+                            <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded ${badgeColor}">${d.dialog_type}</span>
+                        </td>
+                        <td class="p-3.5 font-bold text-white flex items-center gap-2">
+                            <i data-lucide="${icon}" class="w-3.5 h-3.5 text-slate-400"></i>
+                            <span>${d.title}</span>
+                        </td>
+                        <td class="p-3.5 font-mono text-cyan-400">${d.username ? '@' + d.username : '—'}</td>
+                        <td class="p-3.5 font-mono">${d.unread_count || 0}</td>
+                        <td class="p-3.5 text-slate-400 truncate max-w-xs">${d.last_message_text || '—'}</td>
+                    </tr>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        async function toggleMonitor(dialogId, isMonitored) {
+            await fetch(`/api/dialogs/${dialogId}/toggle-monitor`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ is_monitored: isMonitored })
+            });
+        }
+
+        // ==========================================
+        // ФОРВАРДЫ И АВТОПОДПИСКА
+        // ==========================================
+        async function loadDiscoveredChannels() {
+            const res = await fetch('/api/forwards/discovered');
+            const channels = await res.json();
+            
+            document.getElementById('badgeDiscoveredCount').innerText = channels.length;
+            const tbody = document.getElementById('discoveredTableBody');
+            
+            if (channels.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-500">Пока нет обнаруженных каналов из пересылок. Нажми «Тест форварда» сверху!</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = channels.map(c => `
+                <tr class="hover:bg-dark-700/30 transition">
+                    <td class="p-3 font-bold text-white">@${c.channel_username}</td>
+                    <td class="p-3 text-slate-400">${c.found_in_dialog_title}</td>
+                    <td class="p-3 text-cyan-400">Аккаунт #${c.found_in_account_id}</td>
+                    <td class="p-3">
+                        <span class="px-2 py-0.5 rounded text-[10px] ${c.status === 'SUBSCRIBED' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-300'}">
+                            ${c.status === 'SUBSCRIBED' ? 'ПОДПИСАН' : 'ОБНАРУЖЕН'}
+                        </span>
+                    </td>
+                    <td class="p-3">
+                        ${c.status !== 'SUBSCRIBED' ? `
+                            <button onclick="manualSubscribe(${c.id})" class="text-xs bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold px-2.5 py-1 rounded transition">
+                                Подписать
+                            </button>
+                        ` : '<span class="text-xs text-slate-500">В мониторинге</span>'}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        async function manualSubscribe(discoveredId) {
+            const targetAccId = document.getElementById('ruleTargetAccount').value || 2;
+            const res = await fetch('/api/forwards/subscribe', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ discovered_id: discoveredId, target_account_id: targetAccId })
+            });
+            if (res.ok) {
+                loadDiscoveredChannels();
+            } else {
+                alert('Ошибка подписки');
+            }
+        }
+
+        async function saveForwardRule() {
+            const targetAccId = document.getElementById('ruleTargetAccount').value;
+            const autoSub = document.getElementById('ruleAutoSub').checked;
+            await fetch('/api/forwards/rules', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ target_account_id: targetAccId, auto_subscribe: autoSub })
+            });
+            alert('Правило авто-подписки сохранено!');
+        }
+
+        async function simulateForward() {
+            await fetch('/api/forwards/simulate', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    fwd_channel: 'new_gigs_' + Math.floor(Math.random() * 1000),
+                    dialog_title: 'Агрегатор Фриланса Бот'
+                })
+            });
+            switchTab('forwards');
+        }
+
+        // ==========================================
+        // МОДАЛКА АВТОРИЗАЦИИ TELETHON (QR / PHONE)
+        // ==========================================
+        let currentAuthId = null;
+        let qrPollInterval = null;
+
+        function openAuthModal() {
+            document.getElementById('authModal').classList.remove('hidden');
+            switchAuthMethod('qr');
+        }
+
+        function closeAuthModal() {
+            document.getElementById('authModal').classList.add('hidden');
+            if (qrPollInterval) clearInterval(qrPollInterval);
+        }
+
+        function switchAuthMethod(method) {
+            if (method === 'qr') {
+                document.getElementById('authSectionQr').classList.remove('hidden');
+                document.getElementById('authSectionPhone').classList.add('hidden');
+                document.getElementById('authTabBtnQr').className = 'flex-1 pb-2.5 border-b-2 border-brand-cyan text-brand-cyan font-bold flex items-center justify-center gap-1.5';
+                document.getElementById('authTabBtnPhone').className = 'flex-1 pb-2.5 border-b-2 border-transparent text-slate-400 hover:text-white flex items-center justify-center gap-1.5';
+                startQrAuth();
+            } else {
+                document.getElementById('authSectionQr').classList.add('hidden');
+                document.getElementById('authSectionPhone').classList.remove('hidden');
+                document.getElementById('authTabBtnPhone').className = 'flex-1 pb-2.5 border-b-2 border-brand-cyan text-brand-cyan font-bold flex items-center justify-center gap-1.5';
+                document.getElementById('authTabBtnQr').className = 'flex-1 pb-2.5 border-b-2 border-transparent text-slate-400 hover:text-white flex items-center justify-center gap-1.5';
+                if (qrPollInterval) clearInterval(qrPollInterval);
+            }
+        }
+
+        function toggleApiSettings() {
+            const el = document.getElementById('apiSettingsBlock');
+            if (el) el.classList.toggle('hidden');
+        }
+
+        function backToPhoneStep1() {
+            document.getElementById('phoneStep1').classList.remove('hidden');
+            document.getElementById('phoneStep2').classList.add('hidden');
+            document.getElementById('phone2faSection').classList.add('hidden');
+            const btn = document.getElementById('btnSendPhoneCode');
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i><span>Отправить код в Telegram</span>`;
+                lucide.createIcons();
+            }
+        }
+
+        async function startQrAuth() {
+            const loader = document.getElementById('qrLoader');
+            if (loader) loader.classList.remove('hidden');
+            const apiIdVal = document.getElementById('customApiId')?.value;
+            const apiHashVal = document.getElementById('customApiHash')?.value;
+
+            const res = await fetch('/api/auth/qr/start', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    api_id: apiIdVal ? parseInt(apiIdVal) : null,
+                    api_hash: apiHashVal ? apiHashVal.trim() : null
+                })
+            });
+            const data = await res.json();
+            currentAuthId = data.auth_id;
+            
+            const qrImg = document.getElementById('qrImage');
+            if (qrImg) qrImg.src = data.qr_image;
+            if (loader) loader.classList.add('hidden');
+
+            if (qrPollInterval) clearInterval(qrPollInterval);
+            qrPollInterval = setInterval(async () => {
+                if (!currentAuthId) return;
+                const statusRes = await fetch('/api/auth/qr/status', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ auth_id: currentAuthId })
+                });
+                const s = await statusRes.json();
+                if (s.status === 'SUCCESS') {
+                    clearInterval(qrPollInterval);
+                    alert('Аккаунт успешно подключен!');
+                    closeAuthModal();
+                    loadAccounts();
+                    populateAccountSelectors();
+                } else if (s.status === 'NEEDS_2FA') {
+                    document.getElementById('qr2faSection').classList.remove('hidden');
+                }
+            }, 3000);
+        }
+
+        async function submitQr2fa() {
+            const pwd = document.getElementById('qr2faPassword').value;
+            const res = await fetch('/api/auth/qr/status', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ auth_id: currentAuthId, password: pwd })
+            });
+            const s = await res.json();
+            if (s.status === 'SUCCESS') {
+                alert('Аккаунт успешно подключен!');
+                closeAuthModal();
+                loadAccounts();
+                populateAccountSelectors();
+            } else {
+                alert('Ошибка 2FA: ' + (s.error || 'Неверный пароль'));
+            }
+        }
+
+        async function startPhoneAuth() {
+            const phoneInput = document.getElementById('phoneInput');
+            const phone = (phoneInput?.value || '').trim();
+            const proxy = (document.getElementById('phoneProxyInput')?.value || '').trim();
+            const apiIdVal = (document.getElementById('customApiId')?.value || '').trim();
+            const apiHashVal = (document.getElementById('customApiHash')?.value || '').trim();
+
+            if (!phone) {
+                alert('Укажите номер телефона в международном формате (например, +79991234567)');
+                phoneInput?.focus();
+                return;
+            }
+
+            const btn = document.getElementById('btnSendPhoneCode');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-dark-900 border-t-transparent rounded-full"></span><span>Отправка MTProto запроса...</span>`;
+            }
+
+            try {
+                const res = await fetch('/api/auth/phone/start', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        phone: phone,
+                        proxy: proxy || null,
+                        api_id: apiIdVal ? parseInt(apiIdVal) : null,
+                        api_hash: apiHashVal || null
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'CODE_SENT') {
+                    currentAuthId = data.auth_id;
+                    document.getElementById('phoneStep1').classList.add('hidden');
+                    document.getElementById('phoneStep2').classList.remove('hidden');
+                    const msgEl = document.getElementById('phoneCodeSentMsg');
+                    if (msgEl) msgEl.innerText = data.message || `Код отправлен на ${phone}`;
+                    setTimeout(() => document.getElementById('phoneCodeInput')?.focus(), 100);
+                } else {
+                    if (data.error && (data.error.includes('API ID') || data.error.includes('my.telegram.org'))) {
+                        document.getElementById('apiSettingsBlock')?.classList.remove('hidden');
+                        setTimeout(() => document.getElementById('customApiId')?.focus(), 150);
+                    }
+                    alert(data.error || 'Не удалось отправить запрос в Telegram');
+                }
+            } catch (err) {
+                alert('Сетевая ошибка при запросе к серверу: ' + err.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        async function completePhoneAuth() {
+            const codeInput = document.getElementById('phoneCodeInput');
+            const code = (codeInput?.value || '').trim();
+            const pwd = (document.getElementById('phonePasswordInput')?.value || '').trim();
+
+            if (!code) {
+                alert('Пожалуйста, введите код подтверждения из Telegram');
+                codeInput?.focus();
+                return;
+            }
+
+            const btn = document.getElementById('btnConfirmPhone');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-dark-900 border-t-transparent rounded-full"></span><span>Проверка авторизации...</span>`;
+            }
+
+            try {
+                const res = await fetch('/api/auth/phone/complete', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ auth_id: currentAuthId, code: code, password: pwd || null })
+                });
+                const data = await res.json();
+                if (data.status === 'SUCCESS') {
+                    alert('Телеграм-аккаунт успешно авторизован и подключен!');
+                    closeAuthModal();
+                    loadAccounts();
+                    populateAccountSelectors();
+                } else if (data.status === 'NEEDS_2FA') {
+                    const sec = document.getElementById('phone2faSection');
+                    if (sec) {
+                        sec.classList.remove('hidden');
+                        setTimeout(() => document.getElementById('phonePasswordInput')?.focus(), 100);
+                    }
+                    alert(data.message || 'На аккаунте включен 2FA пароль. Введите его в появившемся поле.');
+                } else {
+                    alert('Ошибка авторизации:\n' + (data.error || 'Неверный код или ошибка сессии'));
+                }
+            } catch (err) {
+                alert('Сетевая ошибка при проверке кода: ' + err.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        // ==========================================
+        // ЗАКАЗЫ И УТВЕРЖДЕНИЕ
+        // ==========================================
         async function loadPendingOrders() {
             try {
                 const res = await fetch('/api/orders?status=PENDING_APPROVAL');
@@ -410,7 +1176,6 @@
             }
         }
 
-        // Одобрение заказа
         async function approveOrder(id) {
             const customPitch = document.getElementById('pitch_' + id)?.value;
             const res = await fetch(`/api/orders/${id}/approve`, {
@@ -418,22 +1183,14 @@
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ pitch: customPitch })
             });
-            if (res.ok) {
-                refreshAllData();
-            } else {
-                alert('Ошибка при одобрении заказа');
-            }
+            if (res.ok) refreshAllData();
         }
 
-        // Отклонение заказа
         async function rejectOrder(id) {
             const res = await fetch(`/api/orders/${id}/reject`, { method: 'POST' });
-            if (res.ok) {
-                refreshAllData();
-            }
+            if (res.ok) refreshAllData();
         }
 
-        // Симуляция входящего заказа
         async function simulateOrder(scenario) {
             await fetch('/api/simulate', {
                 method: 'POST',
@@ -443,7 +1200,6 @@
             refreshAllData();
         }
 
-        // Загрузка всех заказов
         async function loadAllOrders(statusFilter = '') {
             const url = statusFilter ? `/api/orders?status=${statusFilter}` : '/api/orders';
             const res = await fetch(url);
@@ -471,7 +1227,6 @@
             `).join('');
         }
 
-        // Загрузка аккаунтов
         async function loadAccounts() {
             const res = await fetch('/api/accounts');
             const accounts = await res.json();
@@ -498,7 +1253,6 @@
             `).join('');
         }
 
-        // Рендер воронки
         let chartInstance = null;
         async function renderFunnelChart() {
             const res = await fetch('/api/reports/funnel');
@@ -536,7 +1290,6 @@
                 }
             });
 
-            // Загрузка таблицы каналов
             const resCh = await fetch('/api/reports/channels');
             const channels = await resCh.json();
             const tbody = document.getElementById('channelsTableBody');
@@ -551,7 +1304,6 @@
             `).join('');
         }
 
-        // Общее обновление метрик
         async function refreshAllData() {
             loadPendingOrders();
             try {
@@ -564,14 +1316,148 @@
             } catch (e) {}
         }
 
-        // Таймер обратного отсчета каждую секунду
         setInterval(() => {
             loadPendingOrders();
         }, 1000);
 
-        // Старт
+        // ==========================================
+        // НАСТРОЙКИ TELEGRAM API (API ID / API HASH)
+        // ==========================================
+        async function loadTelegramSettings() {
+            try {
+                const res = await fetch('/api/settings/telegram');
+                const data = await res.json();
+
+                const statusBadge = document.getElementById('settingsStatusBadge');
+                const statusDesc = document.getElementById('settingsStatusDesc');
+                const activeIdEl = document.getElementById('settingsActiveApiId');
+                const activeHashEl = document.getElementById('settingsActiveApiHash');
+                const inputId = document.getElementById('settingsInputApiId');
+                const inputHash = document.getElementById('settingsInputApiHash');
+
+                if (data.is_custom) {
+                    if (statusBadge) {
+                        statusBadge.innerHTML = `
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span class="text-sm font-bold text-emerald-400">Свои ключи активны</span>
+                        `;
+                    }
+                    if (statusDesc) statusDesc.innerText = 'Используются ваши ключи с my.telegram.org';
+                    if (activeIdEl) activeIdEl.innerText = data.api_id;
+                    if (activeHashEl) activeHashEl.innerText = data.api_hash_masked;
+                    if (inputId && !inputId.value) inputId.value = data.api_id;
+                    if (inputHash && !inputHash.value) inputHash.value = data.api_hash;
+                } else {
+                    if (statusBadge) {
+                        statusBadge.innerHTML = `
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                            <span class="text-sm font-bold text-amber-300">Системные дефолты (2040)</span>
+                        `;
+                    }
+                    if (statusDesc) statusDesc.innerText = 'Для отправки кода на мобильный укажите свои ключи с my.telegram.org';
+                    if (activeIdEl) activeIdEl.innerText = data.api_id + ' (Дефолт Desktop)';
+                    if (activeHashEl) activeHashEl.innerText = data.api_hash_masked;
+                }
+            } catch (e) {
+                console.error('Ошибка загрузки настроек Telegram:', e);
+            }
+        }
+
+        async function saveTelegramSettingsForm() {
+            const apiId = document.getElementById('settingsInputApiId').value.trim();
+            const apiHash = document.getElementById('settingsInputApiHash').value.trim();
+            const btn = document.getElementById('btnSaveTelegramSettings');
+            const resDiv = document.getElementById('settingsTestResult');
+
+            if (!apiId || !apiHash) {
+                alert('Пожалуйста, укажите оба значения: API ID (число) и API Hash (строка)');
+                return;
+            }
+
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-dark-900 border-t-transparent rounded-full"></span><span>Сохранение в .env...</span>`;
+
+            try {
+                const res = await fetch('/api/settings/telegram', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ api_id: apiId, api_hash: apiHash })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    resDiv.className = 'p-3 rounded-lg text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center gap-2';
+                    resDiv.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4"></i><span>${data.message}</span>`;
+                    resDiv.classList.remove('hidden');
+                    loadTelegramSettings();
+                    const modalApiId = document.getElementById('customApiId');
+                    const modalApiHash = document.getElementById('customApiHash');
+                    if (modalApiId) modalApiId.value = apiId;
+                    if (modalApiHash) modalApiHash.value = apiHash;
+                    lucide.createIcons();
+                } else {
+                    alert('Ошибка сохранения: ' + (data.detail || 'Неверные данные'));
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
+        async function testTelegramSettingsForm() {
+            const apiId = document.getElementById('settingsInputApiId').value.trim();
+            const apiHash = document.getElementById('settingsInputApiHash').value.trim();
+            const btn = document.getElementById('btnTestTelegramSettings');
+            const resDiv = document.getElementById('settingsTestResult');
+
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span><span>Пинг MTProto...</span>`;
+
+            try {
+                const res = await fetch('/api/settings/telegram/test', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ api_id: apiId || null, api_hash: apiHash || null })
+                });
+                const data = await res.json();
+                resDiv.classList.remove('hidden');
+                if (data.success) {
+                    resDiv.className = 'p-3 rounded-lg text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center gap-2';
+                    resDiv.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4"></i><span>✅ ${data.message}</span>`;
+                } else {
+                    resDiv.className = 'p-3 rounded-lg text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-center gap-2';
+                    resDiv.innerHTML = `<i data-lucide="alert-triangle" class="w-4 h-4"></i><span>❌ ${data.error}</span>`;
+                }
+                lucide.createIcons();
+            } catch (e) {
+                alert('Ошибка проверки соединения: ' + e.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
+        async function resetTelegramSettingsForm() {
+            if (!confirm('Сбросить ключи к системным дефолтным (Telegram Desktop 2040)?')) return;
+            const res = await fetch('/api/settings/telegram/reset', { method: 'POST' });
+            if (res.ok) {
+                document.getElementById('settingsInputApiId').value = '';
+                document.getElementById('settingsInputApiHash').value = '';
+                const resDiv = document.getElementById('settingsTestResult');
+                resDiv.classList.add('hidden');
+                loadTelegramSettings();
+            }
+        }
+
         initWebSocket();
         refreshAllData();
+        populateAccountSelectors();
+        loadTelegramSettings();
     </script>
 </body>
 </html>

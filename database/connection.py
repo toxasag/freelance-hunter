@@ -24,6 +24,17 @@ async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
+        def migrate_columns(sync_conn):
+            from sqlalchemy import inspect, text
+            inspector = inspect(sync_conn)
+            if 'telegram_accounts' in inspector.get_table_names():
+                columns = [col['name'] for col in inspector.get_columns('telegram_accounts')]
+                if 'api_id' not in columns:
+                    sync_conn.execute(text("ALTER TABLE telegram_accounts ADD COLUMN api_id INTEGER"))
+                if 'api_hash' not in columns:
+                    sync_conn.execute(text("ALTER TABLE telegram_accounts ADD COLUMN api_hash VARCHAR(64)"))
+        await conn.run_sync(migrate_columns)
+
 
 @asynccontextmanager
 async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
