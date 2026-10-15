@@ -178,9 +178,16 @@ async def start_phone_auth(payload: Dict[str, Any] = Body(...)):
     """Запрос кода на номер телефона."""
     phone = payload.get("phone")
     proxy = payload.get("proxy")
+    api_id = payload.get("api_id")
+    api_hash = payload.get("api_hash")
     if not phone:
         raise HTTPException(status_code=400, detail="Укажите номер телефона")
-    res = await telegram_auth.start_phone_login(phone=phone, proxy=proxy)
+    res = await telegram_auth.start_phone_login(
+        phone=phone,
+        proxy=proxy,
+        api_id=int(api_id) if api_id else None,
+        api_hash=api_hash
+    )
     return res
 
 
@@ -200,7 +207,13 @@ async def complete_phone_auth(payload: Dict[str, Any] = Body(...)):
 async def start_qr_auth(payload: Dict[str, Any] = Body(default={})):
     """Старт авторизации по QR-коду."""
     proxy = payload.get("proxy")
-    res = await telegram_auth.start_qr_login(proxy=proxy)
+    api_id = payload.get("api_id")
+    api_hash = payload.get("api_hash")
+    res = await telegram_auth.start_qr_login(
+        proxy=proxy,
+        api_id=int(api_id) if api_id else None,
+        api_hash=api_hash
+    )
     return res
 
 

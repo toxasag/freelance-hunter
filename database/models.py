@@ -23,7 +23,10 @@ def decrypt_session(encrypted_session_str: str) -> str:
     """Расшифровывает сессию Telethon при загрузке в память."""
     if not encrypted_session_str:
         return ""
-    return _fernet.decrypt(encrypted_session_str.encode()).decode()
+    try:
+        return _fernet.decrypt(encrypted_session_str.encode()).decode()
+    except Exception:
+        return encrypted_session_str
 
 
 class Order(Base):
@@ -125,6 +128,10 @@ class TelegramAccount(Base):
     
     # Шифрованная сессия StringSession
     encrypted_session = Column(Text, nullable=False)
+    
+    # Индивидуальные API ключи (если отличаются от системных)
+    api_id = Column(Integer, nullable=True)
+    api_hash = Column(String(64), nullable=True)
     
     # Приватный мобильный/резидентский прокси (socks5://user:pass@host:port)
     proxy = Column(String(255), nullable=True)

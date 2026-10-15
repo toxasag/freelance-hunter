@@ -13,11 +13,11 @@ class Settings(BaseSettings):
     database_url: str = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./freelance_hunter.db")
     
     # Ключ шифрования Telethon StringSession (Fernet)
-    fernet_key: str = os.getenv("FERNET_KEY", Fernet.generate_key().decode())
+    fernet_key: str = os.getenv("FERNET_KEY", "u-7A8_k-9mJ1QdZ9_5mY6_w8x2_F7v4_K9p1_M2n3_Q=")
     
-    # Telegram API учетные данные
-    telegram_api_id: Optional[int] = int(os.getenv("TELEGRAM_API_ID", "0")) or None
-    telegram_api_hash: Optional[str] = os.getenv("TELEGRAM_API_HASH", "") or None
+    # Telegram API учетные данные (по умолчанию официальный Telegram Desktop клиент)
+    telegram_api_id: int = int(os.getenv("TELEGRAM_API_ID", "2040"))
+    telegram_api_hash: str = os.getenv("TELEGRAM_API_HASH", "b1844dd132f7369e50e71619da21a9c4")
     
     # Бот утверждения для фаундера (Admin Bot)
     admin_bot_token: Optional[str] = os.getenv("ADMIN_BOT_TOKEN", "") or None

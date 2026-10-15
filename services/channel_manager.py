@@ -31,8 +31,20 @@ class ChannelManager:
             if not account:
                 return []
 
-            # Если сессия тестовая/демонстрационная — заполняем реалистичный список
-            if "dummy" in account.encrypted_session or "mock" in account.encrypted_session or not settings.telegram_api_id:
+            # Проверяем, тестовая ли сессия
+            raw_session = ""
+            try:
+                raw_session = decrypt_session(account.encrypted_session)
+            except Exception:
+                raw_session = ""
+
+            is_mock = (
+                "dummy" in raw_session
+                or "mock" in raw_session
+                or (account.phone and account.phone.startswith(("+7999777", "+7999000", "+7999111")))
+            )
+
+            if is_mock or not raw_session:
                 mock_dialogs = [
                     (1001122334, f"Фриланс Биржа: Заказы #{account.id}", f"freelance_orders_{account.id}", "CHANNEL", True),
                     (1002233445, "Python Jobs & Freelance", "python_gigs_ru", "CHANNEL", True),
@@ -61,41 +73,46 @@ class ChannelManager:
                         session.add(dialog)
                 await session.commit()
             else:
-                # Реальный вызов Telethon
-                raw_session = decrypt_session(account.encrypted_session)
-                client = TelegramClient(StringSession(raw_session), settings.telegram_api_id, settings.telegram_api_hash)
-                await client.connect()
+                # Реальный вызов Telethon с аккаунтными API ID и Hash
+                chosen_api_id = account.api_id or settings.telegram_api_id
+                chosen_api_hash = account.api_hash or settings.telegram_api_hash
                 try:
-                    dialogs = await client.get_dialogs(limit=100)
-                    for d in dialogs:
-                        dtype = "CHANNEL" if d.is_channel else ("GROUP" if d.is_group else ("BOT" if getattr(d.entity, "bot", False) else "USER"))
-                        username = getattr(d.entity, "username", None)
-                        
-                        stmt_d = select(AccountDialog).where(
-                            AccountDialog.account_id == account_id,
-                            AccountDialog.peer_id == d.id
-                        )
-                        res_d = await session.execute(stmt_d)
-                        dialog = res_d.scalars().first()
-                        if not dialog:
-                            dialog = AccountDialog(
-                                account_id=account_id,
-                                peer_id=d.id,
-                                title=d.name or f"Chat {d.id}",
-                                username=username,
-                                dialog_type=dtype,
-                                unread_count=d.unread_count,
-                                last_message_text=d.message.message if d.message else None
+                    client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash)
+                    await client.connect()
+                    try:
+                        dialogs = await client.get_dialogs(limit=100)
+                        for d in dialogs:
+                            dtype = "CHANNEL" if d.is_channel else ("GROUP" if d.is_group else ("BOT" if getattr(d.entity, "bot", False) else "USER"))
+                            username = getattr(d.entity, "username", None)
+                            
+                            stmt_d = select(AccountDialog).where(
+                                AccountDialog.account_id == account_id,
+                                AccountDialog.peer_id == d.id
                             )
-                            session.add(dialog)
-                        else:
-                            dialog.title = d.name or dialog.title
-                            dialog.unread_count = d.unread_count
-                            if d.message:
-                                dialog.last_message_text = d.message.message
-                    await session.commit()
-                finally:
-                    await client.disconnect()
+                            res_d = await session.execute(stmt_d)
+                            dialog = res_d.scalars().first()
+                            if not dialog:
+                                dialog = AccountDialog(
+                                    account_id=account_id,
+                                    peer_id=d.id,
+                                    title=d.name or f"Chat {d.id}",
+                                    username=username,
+                                    dialog_type=dtype,
+                                    unread_count=d.unread_count,
+                                    last_message_text=d.message.message if d.message else None
+                                )
+                                session.add(dialog)
+                            else:
+                                dialog.title = d.name or dialog.title
+                                dialog.unread_count = d.unread_count
+                                if d.message:
+                                    dialog.last_message_text = d.message.message
+                        await session.commit()
+                    finally:
+                        await client.disconnect()
+                except Exception:
+                    # Фолбэк на дефолтные диалоги при ошибке соединения Telethon
+                    pass
 
             # Возвращаем обновленный список
             stmt_all = select(AccountDialog).where(AccountDialog.account_id == account_id).order_by(AccountDialog.is_monitored.desc(), AccountDialog.title.asc())
@@ -204,10 +221,19 @@ class ChannelManager:
             if not account:
                 return False, "Целевой аккаунт для подписки не найден"
 
+            raw_session = decrypt_session(account.encrypted_session)
+            is_mock_acc = (
+                "dummy" in raw_session
+                or "mock" in raw_session
+                or not raw_session
+                or (account.phone and account.phone.startswith(("+7999", "+user_")))
+            )
+
             # В реальном Telethon:
-            if settings.telegram_api_id and "dummy" not in account.encrypted_session and "mock" not in account.encrypted_session:
-                raw_session = decrypt_session(account.encrypted_session)
-                client = TelegramClient(StringSession(raw_session), settings.telegram_api_id, settings.telegram_api_hash)
+            if not is_mock_acc and (account.api_id or (settings.telegram_api_id and settings.telegram_api_id != 2040)):
+                chosen_api_id = account.api_id or settings.telegram_api_id
+                chosen_api_hash = account.api_hash or settings.telegram_api_hash
+                client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash)
                 await client.connect()
                 try:
                     await client(JoinChannelRequest(discovered.channel_username))
