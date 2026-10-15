@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Freelance Hunter | Панель управления & SLA</title>
+    <!-- Tailwind CSS Standalone CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js для аналитики и отчетности -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        dark: {
+                            900: '#0B0F17',
+                            800: '#111726',
+                            700: '#1B2234',
+                            600: '#263147'
+                        },
+                        brand: {
+                            cyan: '#00D2FF',
+                            emerald: '#10B981',
+                            amber: '#F59E0B',
+                            rose: '#F43F5E'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0B0F17;
+            color: #E2E8F0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #111726;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #263147;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col custom-scroll">
+
+    <!-- Верхний бар -->
+    <header class="border-b border-dark-700 bg-dark-800/80 backdrop-blur sticky top-0 z-50 px-6 py-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-brand-cyan">
+                <i data-lucide="crosshair" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="font-bold text-base tracking-wide text-white">FREELANCE HUNTER</span>
+                    <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-brand-cyan border border-cyan-500/20">Telethon Core</span>
+                    <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-brand-emerald border border-emerald-500/20">SLA 5 MIN</span>
+                </div>
+                <p class="text-xs text-slate-400">Автономный радар заказов & воронка ручного утверждения</p>
+            </div>
+        </div>
+
+        <!-- Статус стрима и быстрые действия -->
+        <div class="flex items-center gap-4">
+            <div id="wsStatus" class="flex items-center gap-2 text-xs font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-md">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>WebSocket Live</span>
+            </div>
+
+            <!-- Кнопки симуляции для живой проверки -->
+            <div class="flex items-center gap-2">
+                <button onclick="simulateOrder('underpriced')" class="text-xs bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 px-3 py-1.5 rounded-md flex items-center gap-1.5 transition">
+                    <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
+                    <span>Тест: Аналог ТГ за 5к</span>
+                </button>
+                <button onclick="simulateOrder('telethon_scraping')" class="text-xs bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 px-3 py-1.5 rounded-md flex items-center gap-1.5 transition">
+                    <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                    <span>Тест: Telethon 45к</span>
+                </button>
+                <button onclick="simulateOrder('scam')" class="text-xs bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 px-3 py-1.5 rounded-md flex items-center gap-1.5 transition">
+                    <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+                    <span>Тест: Спам-биржа</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Основной контент -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
+
+        <!-- Сводная аналитика (Метрики воронки и SLA) -->
+        <section class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <!-- Карточка 1: На утверждении фаундера -->
+            <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-400 mb-2">
+                    <span class="text-xs uppercase font-mono tracking-wider">На утверждении</span>
+                    <i data-lucide="clock" class="w-4 h-4 text-amber-400"></i>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="statPending" class="text-3xl font-bold text-amber-400">0</span>
+                    <span class="text-xs text-amber-400/80">требуют решения</span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-2">Окно отклика: строго ≤ 5 минут</div>
+            </div>
+
+            <!-- Карточка 2: SLA Compliance -->
+            <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-400 mb-2">
+                    <span class="text-xs uppercase font-mono tracking-wider">SLA Соблюдение</span>
+                    <i data-lucide="timer" class="w-4 h-4 text-brand-cyan"></i>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="statSlaRate" class="text-3xl font-bold text-brand-cyan">100%</span>
+                    <span class="text-xs text-cyan-400/80">&lt; 300 сек</span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-2">Среднее время отклика: <span id="statAvgTime" class="text-white font-mono">18.4с</span></div>
+            </div>
+
+            <!-- Карточка 3: Отправлено питчей -->
+            <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-400 mb-2">
+                    <span class="text-xs uppercase font-mono tracking-wider">Отправлено в ЛС</span>
+                    <i data-lucide="send" class="w-4 h-4 text-emerald-400"></i>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="statSent" class="text-3xl font-bold text-emerald-400">0</span>
+                    <span class="text-xs text-emerald-400/80">первые касания</span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-2">Лимит: до 10 неконтактов/аккаунт</div>
+            </div>
+
+            <!-- Карточка 4: Спам и биржи отсечены -->
+            <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-400 mb-2">
+                    <span class="text-xs uppercase font-mono tracking-wider">Отсечено скама</span>
+                    <i data-lucide="shield-check" class="w-4 h-4 text-rose-400"></i>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="statScam" class="text-3xl font-bold text-rose-400">0</span>
+                    <span class="text-xs text-slate-400">0-token фильтр</span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-2">Биржи-прокладки и рефералки</div>
+            </div>
+        </section>
+
+        <!-- Навигация по вкладкам -->
+        <div class="flex border-b border-dark-700 gap-6 text-sm font-medium">
+            <button onclick="switchTab('approval')" id="tabBtnApproval" class="pb-3 border-b-2 border-brand-cyan text-brand-cyan flex items-center gap-2">
+                <i data-lucide="flame" class="w-4 h-4"></i>
+                <span>Очередь утверждения (SLA 5:00)</span>
+                <span id="badgePendingCount" class="bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded text-xs font-mono">0</span>
+            </button>
+            <button onclick="switchTab('reports')" id="tabBtnReports" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+                <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                <span>Сквозная Отчетность</span>
+            </button>
+            <button onclick="switchTab('allOrders')" id="tabBtnAllOrders" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+                <i data-lucide="list" class="w-4 h-4"></i>
+                <span>Все заказы</span>
+            </button>
+            <button onclick="switchTab('accounts')" id="tabBtnAccounts" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+                <i data-lucide="users" class="w-4 h-4"></i>
+                <span>Пул аккаунтов (Telegram)</span>
+            </button>
+        </div>
+
+        <!-- ВКЛАДКА 1: Очередь ручного утверждения (SLA 5:00) -->
+        <div id="tabApproval" class="space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <span>Заказы на утверждение</span>
+                        <span class="text-xs font-normal text-slate-400">— сомнительные бюджеты и неадекват («аналог ТГ за 5к»)</span>
+                    </h2>
+                    <p class="text-xs text-slate-400">Здесь решение принимает фаундер. Если подходит — отправка в один клик. Таймер считает 5 минут.</p>
+                </div>
+                <button onclick="loadPendingOrders()" class="text-xs text-slate-400 hover:text-white flex items-center gap-1">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    <span>Обновить</span>
+                </button>
+            </div>
+
+            <!-- Список карточек -->
+            <div id="pendingList" class="space-y-3">
+                <!-- Сюда динамически рендерятся карточки -->
+                <div class="bg-dark-800 border border-dark-700 rounded-xl p-8 text-center text-slate-500">
+                    <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
+                    <p class="text-sm">Очередь чиста. Все входящие заказы обработаны или отправлены.</p>
+                    <p class="text-xs text-slate-600 mt-1">Нажми тестовые кнопки сверху, чтобы эмулировать поток.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ВКЛАДКА 2: Сквозная отчетность -->
+        <div id="tabReports" class="hidden space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- График воронки конверсии -->
+                <div class="bg-dark-800 border border-dark-700 rounded-xl p-5">
+                    <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
+                        <i data-lucide="trending-up" class="w-4 h-4 text-brand-cyan"></i>
+                        <span>Конверсионная воронка отбора лидов</span>
+                    </h3>
+                    <div class="h-64">
+                        <canvas id="funnelChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Анализ каналов -->
+                <div class="bg-dark-800 border border-dark-700 rounded-xl p-5">
+                    <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
+                        <i data-lucide="radio" class="w-4 h-4 text-brand-emerald"></i>
+                        <span>Рейтинг эффективности каналов-доноров</span>
+                    </h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="text-slate-400 border-b border-dark-700">
+                                <tr>
+                                    <th class="pb-2">Канал</th>
+                                    <th class="pb-2">Всего постов</th>
+                                    <th class="pb-2">Жирные (75+)</th>
+                                    <th class="pb-2">Спам-биржи</th>
+                                    <th class="pb-2">Конверсия</th>
+                                </tr>
+                            </thead>
+                            <tbody id="channelsTableBody" class="divide-y divide-dark-700/50 text-slate-300 font-mono">
+                                <tr><td colspan="5" class="py-4 text-center text-slate-500">Загрузка данных...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ВКЛАДКА 3: Все заказы -->
+        <div id="tabAllOrders" class="hidden space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">Лента всех событий и классификации</h3>
+                <div class="flex items-center gap-2 text-xs">
+                    <button onclick="loadAllOrders()" class="bg-dark-700 hover:bg-dark-600 px-2.5 py-1 rounded text-slate-300">Все</button>
+                    <button onclick="loadAllOrders('SENT')" class="bg-dark-700 hover:bg-dark-600 px-2.5 py-1 rounded text-emerald-400">Отправленные</button>
+                    <button onclick="loadAllOrders('EXPIRED')" class="bg-dark-700 hover:bg-dark-600 px-2.5 py-1 rounded text-amber-400">Истек SLA</button>
+                    <button onclick="loadAllOrders('SCAM_PROCLADKA')" class="bg-dark-700 hover:bg-dark-600 px-2.5 py-1 rounded text-rose-400">Спам-биржи</button>
+                </div>
+            </div>
+            <div id="allOrdersList" class="space-y-2">
+                <!-- Все заказы -->
+            </div>
+        </div>
+
+        <!-- ВКЛАДКА 4: Пул аккаунтов -->
+        <div id="tabAccounts" class="hidden space-y-4">
+            <div>
+                <h3 class="text-sm font-bold text-white">Парк Telegram-аккаунтов (Антибан & Лимиты)</h3>
+                <p class="text-xs text-slate-400">Строгий лимит: не более 10 сообщений не-контактам в день на 1 аккаунт. Персональный мобильный прокси на каждую сессию.</p>
+            </div>
+            <div id="accountsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- Карточки аккаунтов -->
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // Инициализация WebSocket
+        let ws;
+        function initWebSocket() {
+            const loc = window.location;
+            const wsUri = (loc.protocol === "https:" ? "wss:" : "ws:") + "//" + loc.host + "/ws";
+            ws = new WebSocket(wsUri);
+            
+            ws.onopen = () => {
+                document.getElementById('wsStatus').innerHTML = `
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>WebSocket Live</span>
+                `;
+            };
+
+            ws.onmessage = (event) => {
+                const msg = JSON.parse(event.data);
+                if (msg.event === 'NEW_PENDING_ORDER' || msg.event === 'ORDER_APPROVED' || msg.event === 'ORDER_REJECTED' || msg.event === 'ORDER_EXPIRED') {
+                    refreshAllData();
+                }
+            };
+
+            ws.onclose = () => {
+                document.getElementById('wsStatus').innerHTML = `
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span>Reconnecting...</span>
+                `;
+                setTimeout(initWebSocket, 2000);
+            };
+        }
+
+        // Переключение табов
+        function switchTab(tab) {
+            ['approval', 'reports', 'allOrders', 'accounts'].forEach(t => {
+                document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1)).classList.add('hidden');
+                document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1)).className = 
+                    'pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2';
+            });
+
+            document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.remove('hidden');
+            document.getElementById('tabBtn' + tab.charAt(0).toUpperCase() + tab.slice(1)).className = 
+                'pb-3 border-b-2 border-brand-cyan text-brand-cyan flex items-center gap-2 font-medium';
+
+            if (tab === 'reports') renderFunnelChart();
+            if (tab === 'allOrders') loadAllOrders();
+            if (tab === 'accounts') loadAccounts();
+        }
+
+        // Загрузка очереди утверждения
+        async function loadPendingOrders() {
+            try {
+                const res = await fetch('/api/orders?status=PENDING_APPROVAL');
+                const orders = await res.json();
+                
+                document.getElementById('statPending').innerText = orders.length;
+                document.getElementById('badgePendingCount').innerText = orders.length;
+
+                const container = document.getElementById('pendingList');
+                if (orders.length === 0) {
+                    container.innerHTML = `
+                        <div class="bg-dark-800 border border-dark-700 rounded-xl p-8 text-center text-slate-500">
+                            <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
+                            <p class="text-sm">Очередь чиста. Все заказы обработаны.</p>
+                            <p class="text-xs text-slate-600 mt-1">Используй кнопки тестов сверху, чтобы создать заказ.</p>
+                        </div>
+                    `;
+                    lucide.createIcons();
+                    return;
+                }
+
+                container.innerHTML = orders.map(o => {
+                    const timeLeft = Math.max(0, o.seconds_left_sla || 0);
+                    const minutes = Math.floor(timeLeft / 60);
+                    const seconds = timeLeft % 60;
+                    const timeFormatted = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+                    const isUrgent = timeLeft < 90;
+
+                    return `
+                        <div class="bg-dark-800 border ${isUrgent ? 'border-amber-500/50 ring-1 ring-amber-500/20' : 'border-dark-700'} rounded-xl p-5 space-y-4 transition">
+                            <div class="flex items-start justify-between gap-4">
+                                <div class="space-y-1">
+                                    <div class="flex items-center gap-2.5">
+                                        <span class="font-mono text-xs text-brand-cyan bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded">${o.source_channel}</span>
+                                        <span class="text-xs text-slate-400">Заказчик: <b class="text-slate-200">@${o.author_username || 'unknown'}</b></span>
+                                        <span class="text-xs bg-dark-700 text-slate-300 px-2 py-0.5 rounded font-mono">Бюджет: ${o.budget_raw || 'Не указан'}</span>
+                                    </div>
+                                    <div class="flex items-center gap-2 pt-1">
+                                        <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                                            ⭐️ ${o.score}/100
+                                        </span>
+                                        <span class="text-xs text-amber-400/90 font-medium">${o.score_reason || 'Требует оценки'}</span>
+                                    </div>
+                                </div>
+
+                                <!-- Таймер SLA 5:00 -->
+                                <div class="text-right">
+                                    <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400">SLA Таймер</div>
+                                    <div class="font-mono text-lg font-bold ${isUrgent ? 'text-rose-400 animate-pulse' : 'text-brand-cyan'}">
+                                        ⏳ ${timeFormatted}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Текст заказа -->
+                            <div class="bg-dark-900 border border-dark-700/60 rounded-lg p-3 text-xs text-slate-300 font-sans leading-relaxed">
+                                ${o.clean_text}
+                            </div>
+
+                            <!-- Предложенный AI питч -->
+                            <div class="bg-dark-700/30 border border-dark-700 rounded-lg p-3 space-y-1.5">
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-slate-400 font-medium flex items-center gap-1.5">
+                                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-cyan-400"></i>
+                                        <span>Сгенерированный отклик / Контр-оффер:</span>
+                                    </span>
+                                </div>
+                                <textarea id="pitch_${o.id}" rows="2" class="w-full bg-dark-900 border border-dark-600 rounded p-2 text-xs text-slate-200 focus:outline-none focus:border-brand-cyan">${o.proposed_pitch || ''}</textarea>
+                            </div>
+
+                            <!-- Действия -->
+                            <div class="flex items-center justify-end gap-2.5 pt-1">
+                                <button onclick="rejectOrder(${o.id})" class="text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition">
+                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                    <span>Отклонить</span>
+                                </button>
+                                <button onclick="approveOrder(${o.id})" class="text-xs bg-emerald-500 hover:bg-emerald-400 text-dark-900 font-bold px-4 py-2 rounded-lg flex items-center gap-1.5 transition shadow-lg shadow-emerald-500/10">
+                                    <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                                    <span>Одобрить и отправить в ЛС</span>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                lucide.createIcons();
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        // Одобрение заказа
+        async function approveOrder(id) {
+            const customPitch = document.getElementById('pitch_' + id)?.value;
+            const res = await fetch(`/api/orders/${id}/approve`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ pitch: customPitch })
+            });
+            if (res.ok) {
+                refreshAllData();
+            } else {
+                alert('Ошибка при одобрении заказа');
+            }
+        }
+
+        // Отклонение заказа
+        async function rejectOrder(id) {
+            const res = await fetch(`/api/orders/${id}/reject`, { method: 'POST' });
+            if (res.ok) {
+                refreshAllData();
+            }
+        }
+
+        // Симуляция входящего заказа
+        async function simulateOrder(scenario) {
+            await fetch('/api/simulate', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ scenario: scenario })
+            });
+            refreshAllData();
+        }
+
+        // Загрузка всех заказов
+        async function loadAllOrders(statusFilter = '') {
+            const url = statusFilter ? `/api/orders?status=${statusFilter}` : '/api/orders';
+            const res = await fetch(url);
+            const orders = await res.json();
+            const container = document.getElementById('allOrdersList');
+
+            container.innerHTML = orders.map(o => `
+                <div class="bg-dark-800 border border-dark-700/60 rounded-lg p-3 text-xs flex items-center justify-between gap-4 font-mono">
+                    <div class="flex items-center gap-3">
+                        <span class="px-2 py-0.5 rounded text-[10px] ${
+                            o.status === 'SENT' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
+                            o.status === 'PENDING_APPROVAL' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
+                            o.status === 'SCAM_PROCLADKA' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' :
+                            o.status === 'EXPIRED' ? 'bg-slate-700 text-slate-400' : 'bg-dark-700 text-slate-300'
+                        }">${o.status}</span>
+                        <span class="text-slate-400">${o.source_channel}</span>
+                        <span class="text-slate-200">@${o.author_username || 'anon'}</span>
+                        <span class="text-slate-400 truncate max-w-md">${o.clean_text}</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-amber-300 font-bold">${o.score} pts</span>
+                        <span class="text-slate-500">${o.detected_at?.slice(11, 19) || ''}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Загрузка аккаунтов
+        async function loadAccounts() {
+            const res = await fetch('/api/accounts');
+            const accounts = await res.json();
+            const container = document.getElementById('accountsGrid');
+
+            container.innerHTML = accounts.map(a => `
+                <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono text-xs font-bold text-white">${a.phone}</span>
+                        <span class="text-[10px] font-mono px-2 py-0.5 rounded ${a.can_send ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}">${a.status}</span>
+                    </div>
+                    <div class="text-xs text-slate-400">Роль: <span class="text-brand-cyan font-mono">${a.role}</span></div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs font-mono text-slate-400">
+                            <span>Лимит неконтактов:</span>
+                            <span class="text-white">${a.messages_sent_today} / ${a.daily_limit}</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-dark-700 rounded-full overflow-hidden">
+                            <div class="h-full bg-brand-cyan" style="width: ${(a.messages_sent_today / a.daily_limit) * 100}%"></div>
+                        </div>
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-500 truncate">Proxy: ${a.proxy || 'Direct/Mobile'}</div>
+                </div>
+            `).join('');
+        }
+
+        // Рендер воронки
+        let chartInstance = null;
+        async function renderFunnelChart() {
+            const res = await fetch('/api/reports/funnel');
+            const data = await res.json();
+            const f = data.funnel;
+
+            const ctx = document.getElementById('funnelChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Обнаружено', 'Без спама', 'На утверждении', 'Отправлено', 'Лиды (ответы)'],
+                    datasets: [{
+                        label: 'Количество заказов',
+                        data: [f.detected, f.passed_filters, f.pending_approval, f.sent_outreach, f.replied_leads],
+                        backgroundColor: [
+                            'rgba(148, 163, 184, 0.5)',
+                            'rgba(0, 210, 255, 0.6)',
+                            'rgba(245, 158, 11, 0.6)',
+                            'rgba(16, 185, 129, 0.7)',
+                            'rgba(16, 185, 129, 1.0)'
+                        ],
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
+                        x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
+                    }
+                }
+            });
+
+            // Загрузка таблицы каналов
+            const resCh = await fetch('/api/reports/channels');
+            const channels = await resCh.json();
+            const tbody = document.getElementById('channelsTableBody');
+            tbody.innerHTML = channels.map(c => `
+                <tr>
+                    <td class="py-2.5 text-white">${c.channel_name}</td>
+                    <td class="py-2.5">${c.total_posts}</td>
+                    <td class="py-2.5 text-emerald-400">${c.high_score_orders}</td>
+                    <td class="py-2.5 text-rose-400">${c.spam_detected}</td>
+                    <td class="py-2.5 text-brand-cyan">${c.conversion_rate}%</td>
+                </tr>
+            `).join('');
+        }
+
+        // Общее обновление метрик
+        async function refreshAllData() {
+            loadPendingOrders();
+            try {
+                const res = await fetch('/api/reports/funnel');
+                const data = await res.json();
+                document.getElementById('statSent').innerText = data.funnel.sent_outreach;
+                document.getElementById('statScam').innerText = data.funnel.detected - data.funnel.passed_filters;
+                document.getElementById('statSlaRate').innerText = data.sla_metrics.sla_compliance_percentage + '%';
+                document.getElementById('statAvgTime').innerText = data.sla_metrics.avg_response_seconds + 'с';
+            } catch (e) {}
+        }
+
+        // Таймер обратного отсчета каждую секунду
+        setInterval(() => {
+            loadPendingOrders();
+        }, 1000);
+
+        // Старт
+        initWebSocket();
+        refreshAllData();
+    </script>
+</body>
+</html>

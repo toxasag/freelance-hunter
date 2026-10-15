@@ -1,0 +1,81 @@
+import json
+from datetime import datetime, timezone
+from typing import Dict, Any, Optional
+from sqlalchemy import select
+from database.connection import get_db_session
+from database.models import Order, ChannelStat
+from services.scoring import evaluate_order
+from services.approval_notifier import notifier
+
+
+async def process_incoming_message(
+    source_channel: str,
+    raw_text: str,
+    source_message_id: Optional[int] = None,
+    author_username: Optional[str] = None,
+    author_id: Optional[int] = None
+) -> Dict[str, Any]:
+    """
+    Единый конвейер обработки входящего поста из Telegram:
+    - Скоринг привлекательности (0-100)
+    - Выделение неадекватных лоукост-заказов («аналог ТГ за 5к»)
+    - Сохранение в БД
+    - Мгновенное оповещение фаундера (SLA 5 минут)
+    """
+    eval_result = evaluate_order(raw_text, source_channel=source_channel)
+    
+    async with get_db_session() as session:
+        # Сохраняем заказ в БД
+        order = Order(
+            source_channel=source_channel,
+            source_message_id=source_message_id,
+            author_username=author_username,
+            author_id=author_id,
+            raw_text=raw_text,
+            clean_text=eval_result["clean_text"],
+            budget_raw=eval_result["budget_raw"],
+            budget_rub=eval_result["budget_rub"],
+            score=eval_result["score"],
+            score_reason=eval_result["score_reason"],
+            score_breakdown_json=json.dumps({
+                "is_underpriced": eval_result["is_underpriced"],
+                "requires_approval": eval_result["requires_approval"]
+            }, ensure_ascii=False),
+            status=eval_result["status"],
+            proposed_pitch=eval_result["proposed_pitch"],
+            detected_at=datetime.now(timezone.utc)
+        )
+        session.add(order)
+        
+        # Обновляем статистику канала
+        stmt_ch = select(ChannelStat).where(ChannelStat.channel_name == source_channel)
+        res_ch = await session.execute(stmt_ch)
+        channel = res_ch.scalars().first()
+        if not channel:
+            channel = ChannelStat(
+                channel_name=source_channel,
+                total_posts=0,
+                high_score_orders=0,
+                spam_detected=0,
+                replies_converted=0
+            )
+            session.add(channel)
+            
+        channel.total_posts = (channel.total_posts or 0) + 1
+        channel.last_post_at = datetime.now(timezone.utc)
+        if eval_result["status"] == "SCAM_PROCLADKA":
+            channel.spam_detected = (channel.spam_detected or 0) + 1
+        elif eval_result["score"] >= 75:
+            channel.high_score_orders = (channel.high_score_orders or 0) + 1
+
+        await session.commit()
+        order_dict = order.to_dict()
+
+    # Если требуется ручной аппрув (неадекватный бюджет или спорный заказ) — триггерим алерт фаундеру
+    if eval_result["requires_approval"]:
+        await notifier.notify_founder(order_dict["id"])
+    elif eval_result["status"] == "APPROVED":
+        # Если настроен авто-аппрув высокобалльных заказов
+        await notifier.approve_order(order_dict["id"])
+
+    return order_dict

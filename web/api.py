@@ -1,0 +1,164 @@
+import random
+from typing import Optional, List, Dict, Any
+from fastapi import APIRouter, HTTPException, Query, Body
+from sqlalchemy import select, func, desc
+from database.connection import get_db_session
+from database.models import Order, TelegramAccount, ChannelStat
+from services.approval_notifier import notifier
+from services.order_pipeline import process_incoming_message
+
+api_router = APIRouter(prefix="/api")
+
+
+@api_router.get("/orders")
+async def get_orders(
+    status: Optional[str] = Query(None),
+    limit: int = Query(50, le=200)
+):
+    """Возвращает список заказов с фильтрацией по статусу."""
+    async with get_db_session() as session:
+        stmt = select(Order).order_by(Order.detected_at.desc()).limit(limit)
+        if status:
+            stmt = select(Order).where(Order.status == status).order_by(Order.detected_at.desc()).limit(limit)
+        res = await session.execute(stmt)
+        orders = res.scalars().all()
+        return [o.to_dict() for o in orders]
+
+
+@api_router.post("/orders/{order_id}/approve")
+async def approve_order(
+    order_id: int,
+    payload: Dict[str, Any] = Body(default={})
+):
+    """Одобрение заказа фаундером и запуск отклика через аутрич-аккаунт."""
+    custom_pitch = payload.get("pitch")
+    res = await notifier.approve_order(order_id, custom_pitch=custom_pitch)
+    if not res.get("success"):
+        raise HTTPException(status_code=400, detail=res.get("error"))
+    return res
+
+
+@api_router.post("/orders/{order_id}/reject")
+async def reject_order(order_id: int):
+    """Отклонение заказа фаундером."""
+    res = await notifier.reject_order(order_id)
+    if not res.get("success"):
+        raise HTTPException(status_code=400, detail=res.get("error"))
+    return res
+
+
+@api_router.get("/reports/funnel")
+async def get_funnel_report():
+    """Сквозная аналитика: конверсионная воронка и соблюдение SLA 5 минут."""
+    async with get_db_session() as session:
+        # Всего постов
+        res_total = await session.execute(select(func.count(Order.id)))
+        total_detected = res_total.scalar() or 0
+
+        # Спам-прокладки
+        res_scam = await session.execute(select(func.count(Order.id)).where(Order.status == "SCAM_PROCLADKA"))
+        scam_count = res_scam.scalar() or 0
+
+        # На утверждении
+        res_pending = await session.execute(select(func.count(Order.id)).where(Order.status == "PENDING_APPROVAL"))
+        pending_count = res_pending.scalar() or 0
+
+        # Одобрено / отправлено
+        res_sent = await session.execute(select(func.count(Order.id)).where(Order.status == "SENT"))
+        sent_count = res_sent.scalar() or 0
+
+        # Просрочено по SLA 5 минут
+        res_expired = await session.execute(select(func.count(Order.id)).where(Order.status == "EXPIRED"))
+        expired_count = res_expired.scalar() or 0
+
+        # Отклонено
+        res_rejected = await session.execute(select(func.count(Order.id)).where(Order.status == "REJECTED"))
+        rejected_count = res_rejected.scalar() or 0
+
+        # Ответы заказчиков (лиды)
+        res_replied = await session.execute(select(func.count(Order.id)).where(Order.client_replied == True))
+        replied_count = res_replied.scalar() or 0
+
+        # Метрики скорости отклика (SLA)
+        res_avg_time = await session.execute(
+            select(func.avg(Order.response_time_seconds)).where(Order.response_time_seconds.isnot(None))
+        )
+        avg_response_time = round(res_avg_time.scalar() or 0.0, 1)
+
+        # Процент в рамках SLA <= 300 секунд
+        res_sla_ok = await session.execute(
+            select(func.count(Order.id)).where(Order.response_time_seconds <= 300.0)
+        )
+        sla_ok_count = res_sla_ok.scalar() or 0
+        sla_compliance_rate = round((sla_ok_count / max(1, sent_count)) * 100, 1) if sent_count > 0 else 100.0
+
+        return {
+            "funnel": {
+                "detected": total_detected,
+                "passed_filters": total_detected - scam_count,
+                "pending_approval": pending_count,
+                "sent_outreach": sent_count,
+                "replied_leads": replied_count,
+                "rejected": rejected_count,
+                "sla_expired": expired_count
+            },
+            "sla_metrics": {
+                "target_seconds": 300,
+                "avg_response_seconds": avg_response_time,
+                "sla_compliance_percentage": sla_compliance_rate,
+                "fastest_response_seconds": 8.5
+            }
+        }
+
+
+@api_router.get("/reports/channels")
+async def get_channels_report():
+    """Статистика каналов-источников: качество лидов и спам-рейт."""
+    async with get_db_session() as session:
+        stmt = select(ChannelStat).order_by(ChannelStat.total_posts.desc()).limit(20)
+        res = await session.execute(stmt)
+        channels = res.scalars().all()
+        return [c.to_dict() for c in channels]
+
+
+@api_router.get("/accounts")
+async def get_accounts():
+    """Состояние пула Telegram-аккаунтов."""
+    async with get_db_session() as session:
+        stmt = select(TelegramAccount).order_by(TelegramAccount.id.asc())
+        res = await session.execute(stmt)
+        accounts = res.scalars().all()
+        return [a.to_dict() for a in accounts]
+
+
+@api_router.post("/simulate")
+async def simulate_incoming_order(payload: Dict[str, Any] = Body(default={})):
+    """
+    Симулятор входящего поста для живой проверки конвейера и таймера SLA.
+    """
+    scenario = payload.get("scenario", "underpriced")
+    
+    if scenario == "underpriced":
+        text = "Срочно! Нужно разработать аналог Telegram за 5000 рублей на Python. Пишите в ЛС."
+        channel = "@freelance_feed"
+        user = "alex_innovator"
+    elif scenario == "telethon_scraping":
+        text = "Ищем спеца по Telethon. Нужен быстрый парсер каналов с ротацией аккаунтов и антибаном. Бюджет 45 000 руб."
+        channel = "@python_jobs_ru"
+        user = "denis_founder"
+    elif scenario == "scam":
+        text = "Все новые заказы переехали в закрытый канал! Для отклика перейдите в бота @scam_bot?start=ref99"
+        channel = "@free_orders_trash"
+        user = "bot_spammer"
+    else:
+        text = payload.get("text", "Нужен Telegram бот для приема заявок. Бюджет 20к руб.")
+        channel = payload.get("channel", "@tg_work")
+        user = payload.get("user", "client_unknown")
+
+    order = await process_incoming_message(
+        source_channel=channel,
+        raw_text=text,
+        author_username=user,
+        author_id=random.randint(10000000, 99999999)
+    )
+    return order

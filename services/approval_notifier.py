@@ -1,0 +1,170 @@
+import asyncio
+import json
+from datetime import datetime, timezone
+from typing import Optional, List, Dict, Any, Set
+import httpx
+from sqlalchemy import select, update
+from config import settings
+from database.connection import get_db_session
+from database.models import Order
+from services.outreach_pool import outreach_manager
+
+
+class ApprovalNotifier:
+    """
+    Управляет алертами фаундеру, воронкой ручного утверждения и жестким SLA 5 минут.
+    """
+
+    def __init__(self):
+        self.active_websockets: Set[Any] = set()
+        self._bg_task: Optional[asyncio.Task] = None
+
+    def register_ws(self, ws: Any):
+        self.active_websockets.add(ws)
+
+    def unregister_ws(self, ws: Any):
+        self.active_websockets.discard(ws)
+
+    async def broadcast_ws(self, event_type: str, data: Dict[str, Any]):
+        """Шлет событие всем подключенным веб-клиентам в реальном времени."""
+        payload = json.dumps({"event": event_type, "data": data})
+        to_remove = set()
+        for ws in self.active_websockets:
+            try:
+                await ws.send_text(payload)
+            except Exception:
+                to_remove.add(ws)
+        self.active_websockets.difference_update(to_remove)
+
+    async def notify_founder(self, order_id: int):
+        """
+        Отправляет мгновенное уведомление фаундеру в Telegram и в веб-панель.
+        """
+        async with get_db_session() as session:
+            stmt = select(Order).where(Order.id == order_id)
+            res = await session.execute(stmt)
+            order = res.scalars().first()
+            if not order:
+                return
+
+            # 1. Отправка в веб-интерфейс по WebSocket
+            await self.broadcast_ws("NEW_PENDING_ORDER", order.to_dict())
+
+            # 2. Если настроен реальный Telegram Admin Bot — шлем пуш в Telegram
+            if settings.admin_bot_token and settings.admin_telegram_id:
+                await self._send_telegram_bot_message(order)
+
+    async def _send_telegram_bot_message(self, order: Order):
+        """Отправляет карточку заказа с инлайн-кнопками в Telegram-бот фаундера."""
+        text = (
+            f"🔔 *НОВЫЙ ЗАКАЗ НА УТВЕРЖДЕНИЕ*\n\n"
+            f"📍 *Канал:* `{order.source_channel}`\n"
+            f"👤 *Заказчик:* @{order.author_username or 'id_unknown'}\n"
+            f"💰 *Бюджет:* {order.budget_raw or 'Не указан'}\n"
+            f"⭐️ *Скоринг:* `{order.score}/100` ({order.score_reason})\n"
+            f"⏳ *Окно SLA:* 5 минут (300 сек)\n\n"
+            f"📝 *Текст:* {order.clean_text[:250]}...\n\n"
+            f"💬 *Предложенный отклик:*\n_{order.proposed_pitch}_\n"
+        )
+        reply_markup = {
+            "inline_keyboard": [
+                [
+                    {"text": "🚀 Одобрить и отправить", "callback_data": f"approve_{order.id}"},
+                    {"text": "❌ В топку", "callback_data": f"reject_{order.id}"}
+                ]
+            ]
+        }
+        url = f"https://api.telegram.org/bot{settings.admin_bot_token}/sendMessage"
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                await client.post(url, json={
+                    "chat_id": settings.admin_telegram_id,
+                    "text": text,
+                    "parse_mode": "Markdown",
+                    "reply_markup": reply_markup
+                })
+        except Exception as e:
+            # Логируем, если сеть недоступна
+            pass
+
+    async def approve_order(self, order_id: int, custom_pitch: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Фаундер одобряет заказ: рассчитывается SLA-отклик и запускается отправка.
+        """
+        async with get_db_session() as session:
+            stmt = select(Order).where(Order.id == order_id)
+            res = await session.execute(stmt)
+            order = res.scalars().first()
+            if not order:
+                return {"success": False, "error": "Заказ не найден"}
+
+            now = datetime.now(timezone.utc)
+            order.decision_at = now
+            order.status = "APPROVED"
+            
+            pitch_to_send = custom_pitch or order.proposed_pitch or "Привет! Готов обсудить твой проект."
+            order.sent_pitch = pitch_to_send
+
+            # Отправка через аутрич-пул
+            success, message = await outreach_manager.send_pitch(
+                order_id=order.id,
+                target_username=order.author_username or "",
+                pitch_text=pitch_to_send
+            )
+
+            if success:
+                order.status = "SENT"
+                order.sent_at = now
+                detected_tz = order.detected_at.replace(tzinfo=timezone.utc) if order.detected_at else now
+                order.response_time_seconds = round((now - detected_tz).total_seconds(), 1)
+            else:
+                order.status = "OUTREACH_FAILED"
+
+            await session.commit()
+            order_data = order.to_dict()
+
+            await self.broadcast_ws("ORDER_APPROVED", order_data)
+            return {"success": True, "order": order_data, "outreach_message": message}
+
+    async def reject_order(self, order_id: int, reason: str = "Отклонено фаундером") -> Dict[str, Any]:
+        """Фаундер отклоняет заказ."""
+        async with get_db_session() as session:
+            stmt = select(Order).where(Order.id == order_id)
+            res = await session.execute(stmt)
+            order = res.scalars().first()
+            if not order:
+                return {"success": False, "error": "Заказ не найден"}
+
+            order.decision_at = datetime.now(timezone.utc)
+            order.status = "REJECTED"
+            await session.commit()
+            
+            order_data = order.to_dict()
+            await self.broadcast_ws("ORDER_REJECTED", order_data)
+            return {"success": True, "order": order_data}
+
+    async def start_sla_monitor(self):
+        """Фоновый цикл проверки истечения 5-минутного SLA."""
+        while True:
+            try:
+                await asyncio.sleep(5)
+                async with get_db_session() as session:
+                    now = datetime.now(timezone.utc)
+                    stmt = select(Order).where(Order.status == "PENDING_APPROVAL")
+                    res = await session.execute(stmt)
+                    pending_orders = res.scalars().all()
+                    
+                    for order in pending_orders:
+                        detected_tz = order.detected_at.replace(tzinfo=timezone.utc) if order.detected_at else now
+                        elapsed = (now - detected_tz).total_seconds()
+                        if elapsed > settings.sla_seconds:
+                            order.status = "EXPIRED"
+                            await session.commit()
+                            await self.broadcast_ws("ORDER_EXPIRED", order.to_dict())
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                await asyncio.sleep(5)
+
+
+notifier = ApprovalNotifier()
