@@ -299,6 +299,7 @@ class TelegramAuthManager:
             del self.pending_auths[auth_id]
             from services.channel_manager import channel_manager
             await channel_manager.sync_dialogs(account.id)
+            await channel_manager.harvest_account_messages(account.id)
             return {
                 "status": "SUCCESS",
                 "account": account.to_dict(),
@@ -347,6 +348,7 @@ class TelegramAuthManager:
 
             from services.channel_manager import channel_manager
             await channel_manager.sync_dialogs(account.id)
+            await channel_manager.harvest_account_messages(account.id)
 
             return {
                 "status": "SUCCESS",
@@ -475,6 +477,7 @@ class TelegramAuthManager:
                 del self.pending_auths[auth_id]
                 from services.channel_manager import channel_manager
                 await channel_manager.sync_dialogs(account.id)
+                await channel_manager.harvest_account_messages(account.id)
                 return {"status": "SUCCESS", "account": account.to_dict()}
 
             if ctx.get("step") != "WAIT_2FA":
@@ -502,6 +505,7 @@ class TelegramAuthManager:
                 await client.disconnect()
                 from services.channel_manager import channel_manager
                 await channel_manager.sync_dialogs(account.id)
+                await channel_manager.harvest_account_messages(account.id)
                 return {"status": "SUCCESS", "account": account.to_dict()}
 
             user = await qr.wait(timeout=2)
@@ -520,6 +524,7 @@ class TelegramAuthManager:
                 await client.disconnect()
                 from services.channel_manager import channel_manager
                 await channel_manager.sync_dialogs(account.id)
+                await channel_manager.harvest_account_messages(account.id)
                 return {"status": "SUCCESS", "account": account.to_dict()}
             return {"status": "WAIT_SCAN"}
         except SessionPasswordNeededError:

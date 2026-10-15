@@ -6,6 +6,7 @@ from database.connection import get_db_session
 from database.models import Order, TelegramAccount, ChannelStat
 from services.approval_notifier import notifier
 from services.order_pipeline import process_incoming_message
+from services.ai_service import ai_service
 
 api_router = APIRouter(prefix="/api")
 
@@ -442,4 +443,73 @@ async def test_telegram_settings(payload: Dict[str, Any] = Body(default={})):
         return {"success": False, "error": f"Ошибка связи с серверами Telegram: {str(e)}"}
     finally:
         await client.disconnect()
+
+
+# ==========================================
+# НАСТРОЙКИ AI-ПРОВАЙДЕРОВ (GEMINI / OPENAI)
+# ==========================================
+
+@api_router.get("/settings/ai")
+async def get_ai_settings():
+    """Возвращает информацию о подключенных ключах ИИ и fallback-механике."""
+    return ai_service.get_status()
+
+
+@api_router.post("/settings/ai")
+async def save_ai_settings(payload: Dict[str, Any] = Body(...)):
+    """Сохраняет настройки Gemini, OpenAI-совместимых провайдеров и режим работы."""
+    gemini_keys = payload.get("gemini_keys", "")
+    openai_base_url = payload.get("openai_base_url", "https://api.openai.com/v1")
+    openai_api_key = payload.get("openai_api_key", "")
+    openai_model = payload.get("openai_model", "gpt-4o-mini")
+    ai_provider = payload.get("ai_provider", "auto")
+
+    ai_service.save_settings_to_env(
+        gemini_keys_raw=gemini_keys,
+        openai_base_url=openai_base_url,
+        openai_api_key=openai_api_key,
+        openai_model=openai_model,
+        ai_provider=ai_provider
+    )
+
+    return {
+        "success": True,
+        "message": "Настройки ИИ успешно сохранены в .env и активированы!",
+        "status": ai_service.get_status()
+    }
+
+
+@api_router.post("/settings/ai/test")
+async def test_ai_settings(payload: Dict[str, Any] = Body(default={})):
+    """Тестирует подключение к выбранному ИИ-провайдеру."""
+    provider = payload.get("provider", "gemini")
+    gemini_keys = payload.get("gemini_keys")
+    openai_base_url = payload.get("openai_base_url")
+    openai_api_key = payload.get("openai_api_key")
+    openai_model = payload.get("openai_model")
+
+    return await ai_service.test_connection(
+        provider=provider,
+        gemini_keys_raw=gemini_keys,
+        openai_base_url=openai_base_url,
+        openai_api_key=openai_api_key,
+        openai_model=openai_model
+    )
+
+
+# ==========================================
+# БЕЗОПАСНЫЙ СБОР СООБЩЕНИЙ (АНТИБАН ТЕЛЕГРАМ)
+# ==========================================
+
+@api_router.post("/accounts/{account_id}/harvest")
+async def trigger_safe_harvest(account_id: int):
+    """
+    Запускает безопасный сбор сообщений:
+    - Первое подключение: строго до 50 сообщений и не старше 1 часа.
+    - Последующие: только непрочитанные.
+    - Помечает прочитанными в Telegram MTProto.
+    """
+    res = await channel_manager.harvest_account_messages(account_id)
+    return res
+
 

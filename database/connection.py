@@ -33,6 +33,13 @@ async def init_db():
                     sync_conn.execute(text("ALTER TABLE telegram_accounts ADD COLUMN api_id INTEGER"))
                 if 'api_hash' not in columns:
                     sync_conn.execute(text("ALTER TABLE telegram_accounts ADD COLUMN api_hash VARCHAR(64)"))
+
+            if 'account_dialogs' in inspector.get_table_names():
+                d_columns = [col['name'] for col in inspector.get_columns('account_dialogs')]
+                if 'last_read_message_id' not in d_columns:
+                    sync_conn.execute(text("ALTER TABLE account_dialogs ADD COLUMN last_read_message_id BIGINT DEFAULT 0"))
+                if 'last_harvested_at' not in d_columns:
+                    sync_conn.execute(text("ALTER TABLE account_dialogs ADD COLUMN last_harvested_at DATETIME"))
         await conn.run_sync(migrate_columns)
 
 
