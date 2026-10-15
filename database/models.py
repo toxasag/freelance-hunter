@@ -185,3 +185,96 @@ class ChannelStat(Base):
             "conversion_rate": round(conversion_rate, 1),
             "last_post_at": self.last_post_at.isoformat() if self.last_post_at else None
         }
+
+
+class AccountDialog(Base):
+    """
+    Диалоги, каналы, чаты и боты, доступные конкретному аккаунту.
+    Позволяет фаундеру выбирать галочками, откуда собирать вакансии.
+    """
+    __tablename__ = "account_dialogs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    account_id = Column(Integer, nullable=False, index=True)
+    peer_id = Column(BigInteger, nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    username = Column(String(255), nullable=True, index=True)
+    dialog_type = Column(String(50), nullable=False, default="CHANNEL")  # CHANNEL, GROUP, BOT, USER
+    is_monitored = Column(Boolean, default=False, index=True)  # Собираем ли заказы отсюда
+    unread_count = Column(Integer, default=0)
+    last_message_text = Column(Text, nullable=True)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "account_id": self.account_id,
+            "peer_id": self.peer_id,
+            "title": self.title,
+            "username": self.username,
+            "dialog_type": self.dialog_type,
+            "is_monitored": self.is_monitored,
+            "unread_count": self.unread_count,
+            "last_message_text": self.last_message_text,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None
+        }
+
+
+class ForwardDiscoveryRule(Base):
+    """
+    Правило: пересылаемые сообщения из источника X подписываются через аккаунт Y.
+    """
+    __tablename__ = "forward_discovery_rules"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    source_dialog_id = Column(Integer, nullable=True)  # Конкретный диалог или None (для всех мониторимых)
+    target_account_id = Column(Integer, nullable=False)  # Какой аккаунт подписывается
+    auto_subscribe = Column(Boolean, default=True)
+    is_active = Column(Boolean, default=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "source_dialog_id": self.source_dialog_id,
+            "target_account_id": self.target_account_id,
+            "auto_subscribe": self.auto_subscribe,
+            "is_active": self.is_active
+        }
+
+
+class DiscoveredChannel(Base):
+    """
+    Каналы, обнаруженные через пересланные сообщения (форварды).
+    """
+    __tablename__ = "discovered_channels"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    channel_title = Column(String(255), nullable=True)
+    channel_username = Column(String(255), nullable=True, index=True)
+    channel_peer_id = Column(BigInteger, nullable=True)
+    invite_link = Column(String(255), nullable=True)
+    
+    found_in_account_id = Column(Integer, nullable=False)
+    found_in_dialog_title = Column(String(255), nullable=False)
+    assigned_subscriber_account_id = Column(Integer, nullable=True)
+    
+    status = Column(String(50), default="DISCOVERED")  # DISCOVERED, SUBSCRIBED, FAILED, SKIPPED
+    discovered_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    subscribed_at = Column(DateTime, nullable=True)
+    error_message = Column(Text, nullable=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "channel_title": self.channel_title,
+            "channel_username": self.channel_username,
+            "channel_peer_id": self.channel_peer_id,
+            "invite_link": self.invite_link,
+            "found_in_account_id": self.found_in_account_id,
+            "found_in_dialog_title": self.found_in_dialog_title,
+            "assigned_subscriber_account_id": self.assigned_subscriber_account_id,
+            "status": self.status,
+            "discovered_at": self.discovered_at.isoformat() if self.discovered_at else None,
+            "subscribed_at": self.subscribed_at.isoformat() if self.subscribed_at else None,
+            "error_message": self.error_message
+        }

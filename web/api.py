@@ -162,3 +162,161 @@ async def simulate_incoming_order(payload: Dict[str, Any] = Body(default={})):
         author_id=random.randint(10000000, 99999999)
     )
     return order
+
+
+# ==========================================
+# ЭНДПОИНТЫ АВТОРИЗАЦИИ АККАУНТОВ (TELETHON)
+# ==========================================
+
+from services.telegram_auth import telegram_auth
+from services.channel_manager import channel_manager
+from database.models import ForwardDiscoveryRule, DiscoveredChannel, AccountDialog
+
+
+@api_router.post("/auth/phone/start")
+async def start_phone_auth(payload: Dict[str, Any] = Body(...)):
+    """Запрос кода на номер телефона."""
+    phone = payload.get("phone")
+    proxy = payload.get("proxy")
+    if not phone:
+        raise HTTPException(status_code=400, detail="Укажите номер телефона")
+    res = await telegram_auth.start_phone_login(phone=phone, proxy=proxy)
+    return res
+
+
+@api_router.post("/auth/phone/complete")
+async def complete_phone_auth(payload: Dict[str, Any] = Body(...)):
+    """Ввод кода из SMS/Telegram и/или пароля 2FA."""
+    auth_id = payload.get("auth_id")
+    code = payload.get("code")
+    password = payload.get("password")
+    if not auth_id or not code:
+        raise HTTPException(status_code=400, detail="Укажите auth_id и проверочный код")
+    res = await telegram_auth.complete_phone_login(auth_id=auth_id, code=code, password=password)
+    return res
+
+
+@api_router.post("/auth/qr/start")
+async def start_qr_auth(payload: Dict[str, Any] = Body(default={})):
+    """Старт авторизации по QR-коду."""
+    proxy = payload.get("proxy")
+    res = await telegram_auth.start_qr_login(proxy=proxy)
+    return res
+
+
+@api_router.post("/auth/qr/status")
+async def check_qr_auth(payload: Dict[str, Any] = Body(...)):
+    """Проверка статуса сканирования QR-кода мобильным приложением Telegram."""
+    auth_id = payload.get("auth_id")
+    password = payload.get("password")
+    if not auth_id:
+        raise HTTPException(status_code=400, detail="Укажите auth_id")
+    res = await telegram_auth.check_qr_status(auth_id=auth_id, password=password)
+    return res
+
+
+# ==========================================
+# ЭНДПОИНТЫ ДИАЛОГОВ И ИСТОЧНИКОВ СБОРА
+# ==========================================
+
+@api_router.get("/accounts/{account_id}/dialogs")
+async def get_account_dialogs(account_id: int):
+    """Возвращает все каналы, боты и чаты для указанного аккаунта."""
+    dialogs = await channel_manager.sync_dialogs(account_id)
+    return dialogs
+
+
+@api_router.post("/dialogs/{dialog_id}/toggle-monitor")
+async def toggle_dialog_monitoring(dialog_id: int, payload: Dict[str, Any] = Body(...)):
+    """Включает/выключает сбор заказов из конкретного канала/чата."""
+    is_monitored = payload.get("is_monitored", True)
+    dialog = await channel_manager.toggle_dialog_monitoring(dialog_id, is_monitored)
+    if not dialog:
+        raise HTTPException(status_code=404, detail="Диалог не найден")
+    return dialog
+
+
+# ==========================================
+# ЭНДПОИНТЫ ФОРВАРДОВ И АВТО-ПОДПИСОК
+# ==========================================
+
+@api_router.get("/forwards/discovered")
+async def get_discovered_channels():
+    """Список каналов, обнаруженных через пересланные сообщения."""
+    async with get_db_session() as session:
+        stmt = select(DiscoveredChannel).order_by(DiscoveredChannel.discovered_at.desc())
+        res = await session.execute(stmt)
+        channels = res.scalars().all()
+        return [c.to_dict() for c in channels]
+
+
+@api_router.post("/forwards/subscribe")
+async def subscribe_to_discovered(payload: Dict[str, Any] = Body(...)):
+    """Подписать выбранный аккаунт на обнаруженный канал."""
+    discovered_id = payload.get("discovered_id")
+    target_account_id = payload.get("target_account_id")
+    if not discovered_id or not target_account_id:
+        raise HTTPException(status_code=400, detail="Укажите discovered_id и target_account_id")
+    
+    success, message = await channel_manager.subscribe_account_to_channel(
+        discovered_id=discovered_id,
+        target_account_id=target_account_id
+    )
+    if not success:
+        raise HTTPException(status_code=400, detail=message)
+    return {"success": True, "message": message}
+
+
+@api_router.get("/forwards/rules")
+async def get_forward_rules():
+    """Список правил: какой аккаунт подписывается на форварды."""
+    async with get_db_session() as session:
+        stmt = select(ForwardDiscoveryRule)
+        res = await session.execute(stmt)
+        rules = res.scalars().all()
+        return [r.to_dict() for r in rules]
+
+
+@api_router.post("/forwards/rules")
+async def save_forward_rule(payload: Dict[str, Any] = Body(...)):
+    """Установка правила авто-подписки."""
+    target_account_id = payload.get("target_account_id")
+    auto_subscribe = payload.get("auto_subscribe", True)
+    if not target_account_id:
+        raise HTTPException(status_code=400, detail="Укажите target_account_id")
+
+    async with get_db_session() as session:
+        stmt = select(ForwardDiscoveryRule)
+        res = await session.execute(stmt)
+        rule = res.scalars().first()
+        if not rule:
+            rule = ForwardDiscoveryRule(
+                target_account_id=target_account_id,
+                auto_subscribe=auto_subscribe,
+                is_active=True
+            )
+            session.add(rule)
+        else:
+            rule.target_account_id = target_account_id
+            rule.auto_subscribe = auto_subscribe
+            rule.is_active = True
+        await session.commit()
+        return rule.to_dict()
+
+
+@api_router.post("/forwards/simulate")
+async def simulate_forward_event(payload: Dict[str, Any] = Body(default={})):
+    """Симуляция получения пересланного сообщения для проверки авто-подписки."""
+    source_acc_id = payload.get("source_account_id", 1)
+    found_in_dialog = payload.get("dialog_title", "Агрегатор Фриланса Бот")
+    fwd_channel = payload.get("fwd_channel", "freelance_secret_channel")
+    text = payload.get("text", f"Переслано из @{fwd_channel}: Срочный заказ на разработку Telegram бота")
+
+    res = await channel_manager.detect_and_handle_forward(
+        found_in_account_id=source_acc_id,
+        found_in_dialog_title=found_in_dialog,
+        message_text=text,
+        fwd_channel_username=fwd_channel,
+        fwd_channel_title=fwd_channel
+    )
+    return res or {"message": "Канал уже в базе или не обнаружен"}
