@@ -1,0 +1,4 @@
+{
+  "setup": "uv venv .venv && uv pip install -r requirements.txt --python .venv/bin/python",
+  "run": ".venv/bin/python run.py"
+}

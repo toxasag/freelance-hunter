@@ -1,0 +1,41 @@
+import os
+from typing import Optional
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from cryptography.fernet import Fernet
+
+
+class Settings(BaseSettings):
+    # Порт сервера VibeForge
+    port: int = int(os.getenv("VIBEFORGE_PORT", os.getenv("PORT", "4820")))
+    host: str = "0.0.0.0"
+    
+    # База данных: по умолчанию локальный асинхронный SQLite
+    database_url: str = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./freelance_hunter.db")
+    
+    # Ключ шифрования Telethon StringSession (Fernet)
+    fernet_key: str = os.getenv("FERNET_KEY", Fernet.generate_key().decode())
+    
+    # Telegram API учетные данные
+    telegram_api_id: Optional[int] = int(os.getenv("TELEGRAM_API_ID", "0")) or None
+    telegram_api_hash: Optional[str] = os.getenv("TELEGRAM_API_HASH", "") or None
+    
+    # Бот утверждения для фаундера (Admin Bot)
+    admin_bot_token: Optional[str] = os.getenv("ADMIN_BOT_TOKEN", "") or None
+    admin_telegram_id: Optional[int] = int(os.getenv("ADMIN_TELEGRAM_ID", "0")) or None
+    
+    # AI провайдер (Gemini / OpenAI / DeepSeek)
+    ai_api_key: Optional[str] = os.getenv("AI_API_KEY", os.getenv("GEMINI_API_KEY", "")) or None
+    ai_model: str = os.getenv("AI_MODEL", "gemini-1.5-flash")
+    
+    # Правила скоринга и тайминги SLA
+    score_auto_threshold: int = 80       # Выше 80 - идеальный заказ
+    score_approval_threshold: int = 20   # От 20 до 79 - неадекватный/спорный бюджет, СТРОГО на утверждение фаундеру
+    sla_seconds: int = 300               # Жесткий SLA: 5 минут (300 секунд)
+    
+    # Безопасность пула аккаунтов
+    outreach_daily_limit: int = 10       # Лимит исходящих не-контактам на 1 аккаунт в сутки
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+
+settings = Settings()

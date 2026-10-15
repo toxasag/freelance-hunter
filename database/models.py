@@ -1,0 +1,187 @@
+import json
+from datetime import datetime, timezone
+from typing import Optional, Dict, Any
+from sqlalchemy import (
+    Column, Integer, String, Text, Float, Boolean, DateTime, BigInteger
+)
+from cryptography.fernet import Fernet
+from config import settings
+from database.connection import Base
+
+# Инициализируем Fernet шифровальщик для защиты StringSession Telethon
+_fernet = Fernet(settings.fernet_key.encode() if isinstance(settings.fernet_key, str) else settings.fernet_key)
+
+
+def encrypt_session(raw_session_str: str) -> str:
+    """Шифрует сессию Telethon перед сохранением в базу."""
+    if not raw_session_str:
+        return ""
+    return _fernet.encrypt(raw_session_str.encode()).decode()
+
+
+def decrypt_session(encrypted_session_str: str) -> str:
+    """Расшифровывает сессию Telethon при загрузке в память."""
+    if not encrypted_session_str:
+        return ""
+    return _fernet.decrypt(encrypted_session_str.encode()).decode()
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    
+    # Источник и автор
+    source_channel = Column(String(255), nullable=False, index=True)
+    source_message_id = Column(BigInteger, nullable=True)
+    author_username = Column(String(255), nullable=True, index=True)
+    author_id = Column(BigInteger, nullable=True)
+    
+    # Текст заказа
+    raw_text = Column(Text, nullable=False)
+    clean_text = Column(Text, nullable=False)
+    
+    # Бюджет
+    budget_raw = Column(String(100), nullable=True)
+    budget_rub = Column(Float, nullable=True)
+    
+    # Скоринг (0-100) и аудит решения
+    score = Column(Integer, nullable=False, default=0, index=True)
+    score_reason = Column(String(255), nullable=True)
+    score_breakdown_json = Column(Text, nullable=True)
+    
+    # Статус воронки:
+    # PENDING_APPROVAL, APPROVED, REJECTED, SENT, EXPIRED, SCAM_PROCLADKA
+    status = Column(String(50), nullable=False, default="PENDING_APPROVAL", index=True)
+    
+    # Питч
+    proposed_pitch = Column(Text, nullable=True)
+    sent_pitch = Column(Text, nullable=True)
+    
+    # SLA и тайминги
+    detected_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+    decision_at = Column(DateTime, nullable=True)
+    sent_at = Column(DateTime, nullable=True)
+    response_time_seconds = Column(Float, nullable=True)
+    
+    # Конверсия
+    client_replied = Column(Boolean, default=False)
+    replied_at = Column(DateTime, nullable=True)
+
+    @property
+    def is_sla_expired(self) -> bool:
+        """Проверяет, вышло ли 5-минутное окно SLA (300 секунд)."""
+        if self.status in ["SENT", "APPROVED", "REJECTED"]:
+            return False
+        if not self.detected_at:
+            return False
+        delta = (datetime.now(timezone.utc) - self.detected_at.replace(tzinfo=timezone.utc)).total_seconds()
+        return delta > settings.sla_seconds
+
+    @property
+    def seconds_left_sla(self) -> int:
+        """Сколько секунд осталось до сгорания SLA (из 300)."""
+        if not self.detected_at:
+            return 0
+        delta = (datetime.now(timezone.utc) - self.detected_at.replace(tzinfo=timezone.utc)).total_seconds()
+        remaining = int(settings.sla_seconds - delta)
+        return max(0, remaining)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "source_channel": self.source_channel,
+            "source_message_id": self.source_message_id,
+            "author_username": self.author_username,
+            "author_id": self.author_id,
+            "raw_text": self.raw_text,
+            "clean_text": self.clean_text,
+            "budget_raw": self.budget_raw,
+            "budget_rub": self.budget_rub,
+            "score": self.score,
+            "score_reason": self.score_reason,
+            "score_breakdown": json.loads(self.score_breakdown_json) if self.score_breakdown_json else {},
+            "status": self.status,
+            "proposed_pitch": self.proposed_pitch,
+            "sent_pitch": self.sent_pitch,
+            "detected_at": self.detected_at.isoformat() if self.detected_at else None,
+            "decision_at": self.decision_at.isoformat() if self.decision_at else None,
+            "sent_at": self.sent_at.isoformat() if self.sent_at else None,
+            "response_time_seconds": self.response_time_seconds,
+            "seconds_left_sla": self.seconds_left_sla,
+            "client_replied": self.client_replied
+        }
+
+
+class TelegramAccount(Base):
+    __tablename__ = "telegram_accounts"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    phone = Column(String(50), unique=True, nullable=False)
+    username = Column(String(100), nullable=True)
+    
+    # Роль: HARVESTER (сбор/мониторинг) или OUTREACH (отправка откликов)
+    role = Column(String(50), nullable=False, default="OUTREACH")
+    
+    # Шифрованная сессия StringSession
+    encrypted_session = Column(Text, nullable=False)
+    
+    # Приватный мобильный/резидентский прокси (socks5://user:pass@host:port)
+    proxy = Column(String(255), nullable=True)
+    
+    # Учет лимитов (строго <= 10 неконтактам в день)
+    messages_sent_today = Column(Integer, default=0)
+    last_sent_at = Column(DateTime, nullable=True)
+    last_used_at = Column(DateTime, nullable=True)
+    
+    # Cooldown / FloodWait штрафы
+    cools_down_at = Column(DateTime, nullable=True)
+    status = Column(String(50), default="ACTIVE")  # ACTIVE, COOLDOWN, BANNED
+
+    def can_send(self) -> bool:
+        """Проверяет, готов ли аккаунт отправить еще одно сообщение."""
+        if self.status != "ACTIVE":
+            return False
+        if self.cools_down_at and self.cools_down_at.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc):
+            return False
+        if self.messages_sent_today >= settings.outreach_daily_limit:
+            return False
+        return True
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "phone": self.phone,
+            "username": self.username,
+            "role": self.role,
+            "proxy": self.proxy,
+            "messages_sent_today": self.messages_sent_today,
+            "daily_limit": settings.outreach_daily_limit,
+            "status": self.status,
+            "can_send": self.can_send()
+        }
+
+
+class ChannelStat(Base):
+    __tablename__ = "channel_stats"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    channel_name = Column(String(255), unique=True, nullable=False)
+    total_posts = Column(Integer, default=0)
+    high_score_orders = Column(Integer, default=0)
+    spam_detected = Column(Integer, default=0)
+    replies_converted = Column(Integer, default=0)
+    last_post_at = Column(DateTime, nullable=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        conversion_rate = (self.replies_converted / max(1, self.high_score_orders)) * 100
+        return {
+            "id": self.id,
+            "channel_name": self.channel_name,
+            "total_posts": self.total_posts,
+            "high_score_orders": self.high_score_orders,
+            "spam_detected": self.spam_detected,
+            "replies_converted": self.replies_converted,
+            "conversion_rate": round(conversion_rate, 1),
+            "last_post_at": self.last_post_at.isoformat() if self.last_post_at else None
+        }
