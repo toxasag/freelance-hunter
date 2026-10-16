@@ -36,166 +36,395 @@
     <!-- VibeCode Design System & Tokens -->
     <link rel="stylesheet" href="/static/css/vibecode-ui.css">
     <style>
-        body {
-            background-color: #09090b;
-            color: #f4f4f5;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        :root {
+            --vc-bg-base: #09090b;
+            --vc-bg-surface: #121215;
+            --vc-bg-surface-elevated: #18181b;
+            --vc-border-subtle: rgba(255, 255, 255, 0.08);
+            --vc-border-strong: rgba(255, 255, 255, 0.15);
+            --vc-text-primary: #f4f4f5;
+            --vc-text-secondary: #a1a1aa;
+            --vc-text-muted: #71717a;
+            --vc-accent-emerald: #10b981;
+            --vc-accent-emerald-glow: rgba(16, 185, 129, 0.25);
+            --vc-accent-indigo: #6366f1;
+            --vc-accent-cyan: #06b6d4;
+            --vc-accent-amber: #f59e0b;
+            --vc-accent-rose: #ef4444;
+        }
+        html, body {
+            background-color: #09090b !important;
+            color: #f4f4f5 !important;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
             letter-spacing: -0.011em;
+            -webkit-font-smoothing: antialiased;
+        }
+        header.vc-header {
+            background: rgba(12, 12, 15, 0.9) !important;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+            backdrop-filter: blur(14px) !important;
+            -webkit-backdrop-filter: blur(14px) !important;
+        }
+        .vc-panel {
+            background: #121215 !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            border-radius: 12px !important;
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+            backdrop-filter: blur(12px) !important;
+            -webkit-backdrop-filter: blur(12px) !important;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+        }
+        .vc-panel:hover {
+            border-color: rgba(255, 255, 255, 0.14) !important;
+        }
+        .vc-btn {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 6px !important;
+            font-weight: 500 !important;
+            font-size: 0.8125rem !important;
+            line-height: 1.25rem !important;
+            border-radius: 8px !important;
+            padding: 7px 14px !important;
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1) !important;
+            cursor: pointer !important;
+            user-select: none !important;
+            text-decoration: none !important;
+            border: 1px solid transparent !important;
+            white-space: nowrap !important;
+        }
+        .vc-btn:active {
+            transform: scale(0.97) !important;
+        }
+        .vc-btn-primary {
+            background: linear-gradient(180deg, #10b981 0%, #059669 100%) !important;
+            color: #ffffff !important;
+            border: 1px solid rgba(255, 255, 255, 0.2) !important;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 12px rgba(16, 185, 129, 0.25) !important;
+        }
+        .vc-btn-primary:hover {
+            box-shadow: 0 2px 14px rgba(16, 185, 129, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+            filter: brightness(1.06) !important;
+        }
+        .vc-btn-secondary {
+            background: rgba(255, 255, 255, 0.05) !important;
+            color: #f4f4f5 !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+        }
+        .vc-btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.09) !important;
+            border-color: rgba(255, 255, 255, 0.15) !important;
+            color: #ffffff !important;
+        }
+        .vc-btn-danger {
+            background: rgba(239, 68, 68, 0.12) !important;
+            color: #f87171 !important;
+            border: 1px solid rgba(239, 68, 68, 0.28) !important;
+        }
+        .vc-btn-danger:hover {
+            background: rgba(239, 68, 68, 0.22) !important;
+            color: #fca5a5 !important;
+            border-color: rgba(239, 68, 68, 0.45) !important;
+        }
+        .vc-tabs-nav {
+            display: flex;
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            padding-bottom: 2px;
+        }
+        .vc-tabs-nav::-webkit-scrollbar {
+            display: none;
+        }
+        .vc-tabs-bar {
+            display: inline-flex !important;
+            align-items: center !important;
+            background: rgba(18, 18, 21, 0.95) !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            border-radius: 12px !important;
+            padding: 4px !important;
+            gap: 4px !important;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3) !important;
+            min-width: max-content !important;
+        }
+        .vc-tab-btn {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 7px !important;
+            padding: 7px 14px !important;
+            border-radius: 8px !important;
+            font-size: 0.8125rem !important;
+            font-weight: 500 !important;
+            color: #a1a1aa !important;
+            background: transparent !important;
+            border: 1px solid transparent !important;
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1) !important;
+            cursor: pointer !important;
+            white-space: nowrap !important;
+            user-select: none !important;
+            text-decoration: none !important;
+            flex-shrink: 0 !important;
+        }
+        .vc-tab-btn:hover {
+            color: #ffffff !important;
+            background: rgba(255, 255, 255, 0.05) !important;
+        }
+        .vc-tab-btn.active {
+            color: #ffffff !important;
+            background: #1e1e24 !important;
+            border-color: rgba(255, 255, 255, 0.14) !important;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+            font-weight: 600 !important;
+        }
+        .vc-dot-online {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #10b981;
+            box-shadow: 0 0 8px #10b981;
+            display: inline-block;
+            animation: vc-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes vc-pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(0.92); }
+        }
+        .vc-badge {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 4px !important;
+            padding: 2px 8px !important;
+            border-radius: 9999px !important;
+            font-size: 0.6875rem !important;
+            font-weight: 600 !important;
+            letter-spacing: 0.02em !important;
+            line-height: 1.2 !important;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+            white-space: nowrap !important;
+        }
+        .vc-badge-emerald {
+            background: rgba(16, 185, 129, 0.15) !important;
+            color: #34d399 !important;
+            border: 1px solid rgba(16, 185, 129, 0.3) !important;
+        }
+        .vc-badge-cyan {
+            background: rgba(6, 182, 212, 0.15) !important;
+            color: #22d3ee !important;
+            border: 1px solid rgba(6, 182, 212, 0.3) !important;
+        }
+        .vc-badge-indigo {
+            background: rgba(99, 102, 241, 0.15) !important;
+            color: #818cf8 !important;
+            border: 1px solid rgba(99, 102, 241, 0.3) !important;
+        }
+        .vc-badge-amber {
+            background: rgba(245, 158, 11, 0.15) !important;
+            color: #fbbf24 !important;
+            border: 1px solid rgba(245, 158, 11, 0.3) !important;
+        }
+        .vc-badge-rose {
+            background: rgba(239, 68, 68, 0.15) !important;
+            color: #f87171 !important;
+            border: 1px solid rgba(239, 68, 68, 0.3) !important;
+        }
+        .vc-badge-zinc {
+            background: rgba(255, 255, 255, 0.06) !important;
+            color: #a1a1aa !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        }
+        .vc-input, input[type="text"], input[type="password"], input[type="number"], select, textarea {
+            background: #0f0f12 !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            border-radius: 8px !important;
+            padding: 8px 12px !important;
+            color: #f4f4f5 !important;
+            font-size: 0.8125rem !important;
+            outline: none !important;
+            transition: all 0.15s ease !important;
+        }
+        .vc-input:focus, input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus, select:focus, textarea:focus {
+            border-color: #10b981 !important;
+            box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25) !important;
         }
     </style>
 </head>
 <body class="min-h-screen flex flex-col vc-theme vc-scroll">
 
     <!-- Верхний бар (VibeCode Glass Header) -->
-    <header class="vc-header border-b border-white/5 sticky top-0 z-50 px-6 py-3 flex items-center justify-between">
-        <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-                <i data-lucide="crosshair" class="w-5 h-5"></i>
-            </div>
-            <div>
-                <div class="flex items-center gap-2">
-                    <span class="font-bold text-base tracking-wide text-white">FREELANCE HUNTER</span>
-                    <span class="vc-badge vc-badge-zinc">Telethon Multi-Account</span>
-                    <span class="vc-badge vc-badge-emerald">SLA 5 MIN</span>
+    <header class="vc-header border-b border-white/5 sticky top-0 z-50 px-4 sm:px-6 py-3">
+        <div class="max-w-7xl w-full mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="flex items-center justify-between w-full md:w-auto">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0 shadow-[0_0_15px_rgba(16,185,129,0.15)]">
+                        <i data-lucide="crosshair" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-bold text-sm sm:text-base tracking-wide text-white">FREELANCE HUNTER</span>
+                            <span class="vc-badge vc-badge-zinc text-[10px] hidden sm:inline-flex">Telethon Multi-Account</span>
+                            <span class="vc-badge vc-badge-emerald text-[10px]">SLA 5 MIN</span>
+                        </div>
+                        <p class="text-[11px] sm:text-xs text-zinc-400">Сбор заказов, каналы источников, форварды &amp; воронка утверждения</p>
+                    </div>
                 </div>
-                <p class="text-xs text-zinc-400">Сбор заказов, каналы источников, форварды &amp; воронка утверждения</p>
-            </div>
-        </div>
 
-        <!-- Статус стрима, быстрое подключение и действия -->
-        <div class="flex items-center gap-3">
-            <div id="wsStatus" class="flex items-center gap-2 text-xs font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-lg">
-                <span class="vc-dot-online"></span>
-                <span>WebSocket Live</span>
+                <!-- WebSocket статус для мобильного (в шапке справа) -->
+                <div class="md:hidden flex items-center gap-1.5 text-[11px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-lg">
+                    <span class="vc-dot-online"></span>
+                    <span>Live</span>
+                </div>
             </div>
 
-            <!-- Кнопка подключения аккаунта -->
-            <button onclick="openAuthModal()" class="vc-btn vc-btn-primary">
-                <i data-lucide="plus-circle" class="w-4 h-4"></i>
-                <span>Подключить аккаунт</span>
-            </button>
+            <!-- Статус стрима, быстрое подключение и действия -->
+            <div class="flex flex-wrap items-center justify-between md:justify-end gap-2 sm:gap-3 w-full md:w-auto">
+                <div id="wsStatus" class="hidden md:flex items-center gap-2 text-xs font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-lg">
+                    <span class="vc-dot-online"></span>
+                    <span>WebSocket Live</span>
+                </div>
 
-            <!-- Кнопки симуляции для живой проверки -->
-            <div class="flex items-center gap-2 border-l border-white/10 pl-3">
-                <button onclick="simulateOrder('underpriced')" class="vc-btn vc-btn-secondary text-amber-300 hover:text-amber-200" title="Проверка скоринга 25/100 и ручного аппрува">
-                    <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-400"></i>
-                    <span>Аналог ТГ 5к</span>
+                <!-- Кнопка подключения аккаунта -->
+                <button onclick="openAuthModal()" class="vc-btn vc-btn-primary text-xs py-1.5 sm:py-2">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    <span>Подключить аккаунт</span>
                 </button>
-                <button onclick="simulateOrder('telethon_scraping')" class="vc-btn vc-btn-secondary text-emerald-300 hover:text-emerald-200">
-                    <i data-lucide="zap" class="w-3.5 h-3.5 text-emerald-400"></i>
-                    <span>Telethon 45к</span>
-                </button>
-                <button onclick="simulateForward()" class="vc-btn vc-btn-secondary text-cyan-300 hover:text-cyan-200" title="Тест детекта пересланного канала и автоподписки">
-                    <i data-lucide="corner-up-right" class="w-3.5 h-3.5 text-cyan-400"></i>
-                    <span>Тест форварда</span>
-                </button>
+
+                <!-- Кнопки симуляции для живой проверки -->
+                <div class="flex items-center gap-1.5 border-l border-white/10 pl-2 sm:pl-3">
+                    <button onclick="simulateOrder('underpriced')" class="vc-btn vc-btn-secondary text-amber-300 hover:text-amber-200 text-xs py-1.5 px-2.5" title="Проверка скоринга 25/100 и ручного аппрува">
+                        <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-400"></i>
+                        <span class="hidden lg:inline">Аналог ТГ 5к</span>
+                        <span class="lg:hidden">5к</span>
+                    </button>
+                    <button onclick="simulateOrder('telethon_scraping')" class="vc-btn vc-btn-secondary text-emerald-300 hover:text-emerald-200 text-xs py-1.5 px-2.5">
+                        <i data-lucide="zap" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        <span class="hidden lg:inline">Telethon 45к</span>
+                        <span class="lg:hidden">45к</span>
+                    </button>
+                    <button onclick="simulateForward()" class="vc-btn vc-btn-secondary text-cyan-300 hover:text-cyan-200 text-xs py-1.5 px-2.5" title="Тест детекта пересланного канала и автоподписки">
+                        <i data-lucide="corner-up-right" class="w-3.5 h-3.5 text-cyan-400"></i>
+                        <span class="hidden lg:inline">Тест форварда</span>
+                        <span class="lg:hidden">Форвард</span>
+                    </button>
+                </div>
             </div>
         </div>
     </header>
 
     <!-- Основной контент -->
-    <main class="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
 
         <!-- Сводная аналитика (Метрики воронки и SLA) -->
-        <section class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <!-- Карточка 1: На утверждении фаундера -->
-            <div class="vc-panel p-4 flex flex-col justify-between">
+            <div class="vc-panel p-3.5 sm:p-4 flex flex-col justify-between">
                 <div class="flex items-center justify-between text-zinc-400 mb-2">
-                    <span class="text-[11px] uppercase font-mono tracking-wider text-zinc-400">На утверждении</span>
+                    <span class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">На утверждении</span>
                     <i data-lucide="clock" class="w-4 h-4 text-amber-400"></i>
                 </div>
-                <div class="flex items-baseline gap-2">
-                    <span id="statPending" class="text-3xl font-bold text-amber-400 font-mono">0</span>
-                    <span class="text-xs text-amber-400/80">требуют решения</span>
+                <div class="flex items-baseline gap-1.5 sm:gap-2">
+                    <span id="statPending" class="text-2xl sm:text-3xl font-bold text-amber-400 font-mono">0</span>
+                    <span class="text-[11px] sm:text-xs text-amber-400/80">требуют решения</span>
                 </div>
-                <div class="text-[11px] text-zinc-500 mt-2">Окно отклика: строго ≤ 5 минут</div>
+                <div class="text-[10px] sm:text-[11px] text-zinc-500 mt-2 truncate">Окно отклика: строго ≤ 5 мин</div>
             </div>
 
             <!-- Карточка 2: SLA Compliance -->
-            <div class="vc-panel p-4 flex flex-col justify-between">
+            <div class="vc-panel p-3.5 sm:p-4 flex flex-col justify-between">
                 <div class="flex items-center justify-between text-zinc-400 mb-2">
-                    <span class="text-[11px] uppercase font-mono tracking-wider text-zinc-400">SLA Соблюдение</span>
+                    <span class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">SLA Соблюдение</span>
                     <i data-lucide="timer" class="w-4 h-4 text-emerald-400"></i>
                 </div>
-                <div class="flex items-baseline gap-2">
-                    <span id="statSlaRate" class="text-3xl font-bold text-emerald-400 font-mono">100%</span>
-                    <span class="text-xs text-emerald-400/80">&lt; 300 сек</span>
+                <div class="flex items-baseline gap-1.5 sm:gap-2">
+                    <span id="statSlaRate" class="text-2xl sm:text-3xl font-bold text-emerald-400 font-mono">100%</span>
+                    <span class="text-[11px] sm:text-xs text-emerald-400/80">&lt; 300 сек</span>
                 </div>
-                <div class="text-[11px] text-zinc-500 mt-2">Среднее время отклика: <span id="statAvgTime" class="text-zinc-200 font-mono">18.4с</span></div>
+                <div class="text-[10px] sm:text-[11px] text-zinc-500 mt-2 truncate">Ср. время: <span id="statAvgTime" class="text-zinc-200 font-mono">0с</span></div>
             </div>
 
             <!-- Карточка 3: Отправлено питчей -->
-            <div class="vc-panel p-4 flex flex-col justify-between">
+            <div class="vc-panel p-3.5 sm:p-4 flex flex-col justify-between">
                 <div class="flex items-center justify-between text-zinc-400 mb-2">
-                    <span class="text-[11px] uppercase font-mono tracking-wider text-zinc-400">Отправлено в ЛС</span>
+                    <span class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Отправлено в ЛС</span>
                     <i data-lucide="send" class="w-4 h-4 text-indigo-400"></i>
                 </div>
-                <div class="flex items-baseline gap-2">
-                    <span id="statSent" class="text-3xl font-bold text-indigo-400 font-mono">0</span>
-                    <span class="text-xs text-indigo-400/80">первые касания</span>
+                <div class="flex items-baseline gap-1.5 sm:gap-2">
+                    <span id="statSent" class="text-2xl sm:text-3xl font-bold text-indigo-400 font-mono">0</span>
+                    <span class="text-[11px] sm:text-xs text-indigo-400/80">первые касания</span>
                 </div>
-                <div class="text-[11px] text-zinc-500 mt-2">Лимит: до 10 неконтактов/аккаунт</div>
+                <div class="text-[10px] sm:text-[11px] text-zinc-500 mt-2 truncate">Лимит: до 10 неконтактов/акк</div>
             </div>
 
             <!-- Карточка 4: Спам и биржи отсечены -->
-            <div class="vc-panel p-4 flex flex-col justify-between">
+            <div class="vc-panel p-3.5 sm:p-4 flex flex-col justify-between">
                 <div class="flex items-center justify-between text-zinc-400 mb-2">
-                    <span class="text-[11px] uppercase font-mono tracking-wider text-zinc-400">Отсечено скама</span>
+                    <span class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Отсечено скама</span>
                     <i data-lucide="shield-check" class="w-4 h-4 text-rose-400"></i>
                 </div>
-                <div class="flex items-baseline gap-2">
-                    <span id="statScam" class="text-3xl font-bold text-rose-400 font-mono">0</span>
-                    <span class="text-xs text-zinc-500">0-token фильтр</span>
+                <div class="flex items-baseline gap-1.5 sm:gap-2">
+                    <span id="statScam" class="text-2xl sm:text-3xl font-bold text-rose-400 font-mono">0</span>
+                    <span class="text-[11px] sm:text-xs text-zinc-500">0-token фильтр</span>
                 </div>
-                <div class="text-[11px] text-zinc-500 mt-2">Биржи-прокладки и рефералки</div>
+                <div class="text-[10px] sm:text-[11px] text-zinc-500 mt-2 truncate">Биржи и рефералки</div>
             </div>
         </section>
 
-        <!-- Навигация по вкладкам (VibeCode Segmented Tabs) -->
-        <div class="vc-tabs-bar flex-wrap">
-            <button onclick="switchTab('approval')" id="tabBtnApproval" class="vc-tab-btn active">
-                <i data-lucide="flame" class="w-4 h-4 text-amber-400"></i>
-                <span>Очередь утверждения (SLA 5:00)</span>
-                <span id="badgePendingCount" class="vc-badge vc-badge-amber">0</span>
-            </button>
-            <button onclick="switchTab('channels')" id="tabBtnChannels" class="vc-tab-btn">
-                <i data-lucide="radio" class="w-4 h-4 text-emerald-400"></i>
-                <span>Источники &amp; Диалоги</span>
-            </button>
-            <button onclick="switchTab('forwards')" id="tabBtnForwards" class="vc-tab-btn">
-                <i data-lucide="git-pull-request" class="w-4 h-4 text-cyan-400"></i>
-                <span>Форварды &amp; Подписки</span>
-                <span id="badgeDiscoveredCount" class="vc-badge vc-badge-zinc">0</span>
-            </button>
-            <button onclick="switchTab('reports')" id="tabBtnReports" class="vc-tab-btn">
-                <i data-lucide="bar-chart-3" class="w-4 h-4 text-indigo-400"></i>
-                <span>Сквозная Отчетность</span>
-            </button>
-            <button onclick="switchTab('allOrders')" id="tabBtnAllOrders" class="vc-tab-btn">
-                <i data-lucide="list" class="w-4 h-4 text-zinc-400"></i>
-                <span>Все заказы</span>
-            </button>
-            <button onclick="switchTab('accounts')" id="tabBtnAccounts" class="vc-tab-btn">
-                <i data-lucide="users" class="w-4 h-4 text-emerald-400"></i>
-                <span>Пул аккаунтов (Telegram)</span>
-            </button>
-            <button onclick="switchTab('settings')" id="tabBtnSettings" class="vc-tab-btn">
-                <i data-lucide="settings" class="w-4 h-4 text-zinc-400"></i>
-                <span>Настройки Telegram &amp; AI</span>
-            </button>
-        </div>
+        <!-- Навигация по вкладкам (VibeCode Segmented Tabs с горизонтальным скроллом) -->
+        <nav class="vc-tabs-nav w-full">
+            <div class="vc-tabs-bar">
+                <button onclick="switchTab('approval')" id="tabBtnApproval" class="vc-tab-btn active">
+                    <i data-lucide="flame" class="w-4 h-4 text-amber-400 shrink-0"></i>
+                    <span class="sm:hidden">Очередь (SLA)</span>
+                    <span class="hidden sm:inline">Очередь утверждения (SLA 5:00)</span>
+                    <span id="badgePendingCount" class="vc-badge vc-badge-amber">0</span>
+                </button>
+                <button onclick="switchTab('channels')" id="tabBtnChannels" class="vc-tab-btn">
+                    <i data-lucide="radio" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                    <span class="sm:hidden">Источники</span>
+                    <span class="hidden sm:inline">Источники &amp; Диалоги</span>
+                </button>
+                <button onclick="switchTab('forwards')" id="tabBtnForwards" class="vc-tab-btn">
+                    <i data-lucide="git-pull-request" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                    <span class="sm:hidden">Форварды</span>
+                    <span class="hidden sm:inline">Форварды &amp; Подписки</span>
+                    <span id="badgeDiscoveredCount" class="vc-badge vc-badge-zinc">0</span>
+                </button>
+                <button onclick="switchTab('reports')" id="tabBtnReports" class="vc-tab-btn">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+                    <span class="sm:hidden">Отчетность</span>
+                    <span class="hidden sm:inline">Сквозная Отчетность</span>
+                </button>
+                <button onclick="switchTab('allOrders')" id="tabBtnAllOrders" class="vc-tab-btn">
+                    <i data-lucide="list" class="w-4 h-4 text-zinc-400 shrink-0"></i>
+                    <span>Все заказы</span>
+                </button>
+                <button onclick="switchTab('accounts')" id="tabBtnAccounts" class="vc-tab-btn">
+                    <i data-lucide="users" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                    <span class="sm:hidden">Аккаунты</span>
+                    <span class="hidden sm:inline">Пул аккаунтов (Telegram)</span>
+                </button>
+                <button onclick="switchTab('settings')" id="tabBtnSettings" class="vc-tab-btn">
+                    <i data-lucide="settings" class="w-4 h-4 text-zinc-400 shrink-0"></i>
+                    <span class="sm:hidden">Настройки</span>
+                    <span class="hidden sm:inline">Настройки Telegram &amp; AI</span>
+                </button>
+            </div>
+        </nav>
 
         <!-- ВКЛАДКА 1: Очередь ручного утверждения (SLA 5:00) -->
         <div id="tabApproval" class="space-y-4">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <h2 class="text-base sm:text-lg font-bold text-white flex flex-wrap items-center gap-2">
                         <span>Заказы на утверждение</span>
-                        <span class="text-xs font-normal text-slate-400">— сомнительные бюджеты и неадекват («аналог ТГ за 5к»)</span>
+                        <span class="text-xs font-normal text-zinc-400 hidden sm:inline">— сомнительные бюджеты и неадекват («аналог ТГ за 5к»)</span>
                     </h2>
-                    <p class="text-xs text-slate-400">Здесь решение принимает фаундер. Если подходит — отправка в один клик. Таймер считает 5 минут.</p>
+                    <p class="text-xs text-zinc-400">Здесь решение принимает фаундер. Если подходит — отправка в один клик. Таймер считает 5 минут.</p>
                 </div>
-                <button onclick="loadPendingOrders()" class="text-xs text-slate-400 hover:text-white flex items-center gap-1">
+                <button onclick="loadPendingOrders()" class="vc-btn vc-btn-secondary text-xs self-start sm:self-auto">
                     <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                     <span>Обновить</span>
                 </button>
@@ -203,48 +432,50 @@
 
             <!-- Список карточек -->
             <div id="pendingList" class="space-y-3">
-                <div class="bg-dark-800 border border-dark-700 rounded-xl p-8 text-center text-slate-500">
-                    <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
-                    <p class="text-sm">Очередь чиста. Все входящие заказы обработаны или отправлены.</p>
-                    <p class="text-xs text-slate-600 mt-1">Нажми тестовые кнопки сверху, чтобы эмулировать поток.</p>
+                <div class="vc-panel p-8 text-center text-zinc-500">
+                    <div class="w-12 h-12 rounded-full bg-zinc-800/60 border border-white/5 flex items-center justify-center mx-auto mb-3 text-zinc-400">
+                        <i data-lucide="inbox" class="w-6 h-6"></i>
+                    </div>
+                    <p class="text-sm font-medium text-zinc-300">Очередь чиста. Все входящие заказы обработаны или отправлены.</p>
+                    <p class="text-xs text-zinc-500 mt-1">Нажми тестовые кнопки сверху («Аналог ТГ 5к» или «Telethon 45к»), чтобы симулировать поток.</p>
                 </div>
             </div>
         </div>
 
         <!-- ВКЛАДКА 2: Источники & Диалоги (Каналы/Боты) -->
         <div id="tabChannels" class="hidden space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
-                        <i data-lucide="radio" class="w-5 h-5 text-brand-cyan"></i>
+                    <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                        <i data-lucide="radio" class="w-5 h-5 text-emerald-400"></i>
                         <span>Выбор каналов, ботов и чатов для сбора</span>
                     </h2>
-                    <p class="text-xs text-slate-400">Укажи чекбоксами, откуда вести мониторинг вакансий. Защита от банов: сбор только новых (&lt; 1 часа) и авто-прочтение.</p>
+                    <p class="text-xs text-zinc-400">Укажи чекбоксами, откуда вести мониторинг вакансий. Защита от банов: сбор только новых (&lt; 1 часа) и авто-прочтение.</p>
                 </div>
                 <!-- Селектор аккаунта и кнопка безопасного сбора -->
-                <div class="flex items-center gap-2">
-                    <span class="text-xs text-slate-400">Аккаунт:</span>
-                    <select id="accountSelect" onchange="loadAccountDialogs()" class="bg-dark-800 border border-dark-600 text-slate-200 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-brand-cyan">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs text-zinc-400">Аккаунт:</span>
+                    <select id="accountSelect" onchange="loadAccountDialogs()" class="vc-input text-xs max-w-xs">
                         <!-- Динамический список аккаунтов -->
                     </select>
-                    <button id="btnHarvestAccount" onclick="triggerAccountHarvest()" class="text-xs bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/10">
+                    <button id="btnHarvestAccount" onclick="triggerAccountHarvest()" class="vc-btn vc-btn-primary text-xs">
                         <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-                        <span>⚡ Безопасный сбор (&lt; 1ч)</span>
+                        <span>⚡ Сбор (&lt; 1ч)</span>
                     </button>
-                    <button onclick="loadAccountDialogs()" class="text-xs bg-dark-700 hover:bg-dark-600 text-slate-300 p-2 rounded-lg transition" title="Обновить список диалогов">
+                    <button onclick="loadAccountDialogs()" class="vc-btn vc-btn-secondary p-2 text-zinc-300" title="Обновить список диалогов">
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                     </button>
                 </div>
             </div>
 
             <!-- Баннер защиты Telegram от FloodWait & банов -->
-            <div class="bg-dark-800/80 border border-dark-700 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div class="flex items-center gap-2 text-slate-300">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                    <span class="font-medium text-emerald-400">Anti-Ban Policy активна:</span>
-                    <span class="text-slate-400">Первый сбор — строго последние 50 сообщений и не старше 1 часа. Последующие — только свежие сообщения с отметкой прочитанности (send_read_acknowledge).</span>
+            <div class="vc-panel p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 text-zinc-300">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+                    <span class="font-medium text-emerald-400">Anti-Ban Policy:</span>
+                    <span class="text-zinc-400">Первый сбор — последние 50 сообщений (&lt; 1 часа). Последующие — свежие с отметкой прочитанности.</span>
                 </div>
-                <div id="harvestStatusBadge" class="text-[11px] font-mono text-cyan-400 bg-cyan-500/10 px-2.5 py-1 rounded border border-cyan-500/20">
+                <div id="harvestStatusBadge" class="vc-badge vc-badge-cyan">
                     MTProto Read Sync: OK
                 </div>
             </div>
@@ -253,14 +484,14 @@
             <div id="harvestAlert" class="hidden p-3 rounded-lg text-xs"></div>
 
             <!-- Список диалогов выбранного аккаунта -->
-            <div class="bg-dark-800 border border-dark-700 rounded-xl overflow-hidden">
-                <div class="px-5 py-3 border-b border-dark-700 flex items-center justify-between text-xs text-slate-400">
+            <div class="vc-panel overflow-hidden">
+                <div class="px-5 py-3 border-b border-white/5 flex items-center justify-between text-xs text-zinc-400">
                     <span>Всего диалогов на аккаунте: <b id="dialogsCount" class="text-white">0</b></span>
-                    <span class="text-[11px] text-cyan-400 font-mono">● Зеленый тумблер = ведется активный сбор</span>
+                    <span class="text-[11px] text-emerald-400 font-mono">● Зеленый тумблер = ведется активный сбор</span>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
-                        <thead class="text-slate-400 border-b border-dark-700/60 bg-dark-900/50">
+                        <thead class="text-zinc-400 border-b border-white/5 bg-white/[0.02]">
                             <tr>
                                 <th class="p-3.5">Сбор</th>
                                 <th class="p-3.5">Тип</th>
@@ -270,8 +501,8 @@
                                 <th class="p-3.5">Последнее сообщение</th>
                             </tr>
                         </thead>
-                        <tbody id="dialogsTableBody" class="divide-y divide-dark-700/40 text-slate-300">
-                            <tr><td colspan="6" class="p-4 text-center text-slate-500">Загрузка диалогов...</td></tr>
+                        <tbody id="dialogsTableBody" class="divide-y divide-white/5 text-zinc-300">
+                            <tr><td colspan="6" class="p-4 text-center text-zinc-500">Загрузка диалогов...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -281,48 +512,48 @@
         <!-- ВКЛАДКА 3: Форварды & Подписки -->
         <div id="tabForwards" class="hidden space-y-6">
             <!-- Блок настройки правила подписки -->
-            <div class="bg-dark-800 border border-dark-700 rounded-xl p-5 space-y-4">
-                <div class="flex items-center justify-between">
+            <div class="vc-panel p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                            <i data-lucide="git-merge" class="w-4 h-4 text-brand-cyan"></i>
+                            <i data-lucide="git-merge" class="w-4 h-4 text-cyan-400"></i>
                             <span>Правило авто-подписки на пересылаемые каналы</span>
                         </h3>
-                        <p class="text-xs text-slate-400 mt-0.5">
+                        <p class="text-xs text-zinc-400 mt-0.5">
                             Когда в боте или канале одного аккаунта появляется пересланное сообщение из другого канала — какой аккаунт должен подписаться?
                         </p>
                     </div>
-                    <button onclick="saveForwardRule()" class="text-xs bg-emerald-500 hover:bg-emerald-400 text-dark-900 font-bold px-3.5 py-1.5 rounded-lg transition">
+                    <button onclick="saveForwardRule()" class="vc-btn vc-btn-primary text-xs self-start sm:self-auto">
                         Сохранить правило
                     </button>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                    <div class="space-y-1">
-                        <label class="text-slate-400">Какой аккаунт подписывать на найденные каналы:</label>
-                        <select id="ruleTargetAccount" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2 text-slate-200">
+                    <div class="space-y-1.5">
+                        <label class="text-zinc-400">Какой аккаунт подписывать на найденные каналы:</label>
+                        <select id="ruleTargetAccount" class="vc-input w-full text-xs">
                             <!-- Список аккаунтов -->
                         </select>
                     </div>
                     <div class="flex items-center gap-3 pt-4">
-                        <input type="checkbox" id="ruleAutoSub" class="w-4 h-4 rounded bg-dark-900 border-dark-600 text-brand-cyan focus:ring-0" checked>
-                        <label for="ruleAutoSub" class="text-slate-300 font-medium">Автоматически подписываться без ручного подтверждения</label>
+                        <input type="checkbox" id="ruleAutoSub" class="w-4 h-4 rounded bg-zinc-900 border-zinc-700 text-emerald-500 focus:ring-0" checked>
+                        <label for="ruleAutoSub" class="text-zinc-300 font-medium cursor-pointer">Автоматически подписываться без ручного подтверждения</label>
                     </div>
                 </div>
             </div>
 
             <!-- Таблица обнаруженных каналов -->
-            <div class="bg-dark-800 border border-dark-700 rounded-xl overflow-hidden space-y-3 p-5">
+            <div class="vc-panel overflow-hidden space-y-3 p-5">
                 <div class="flex items-center justify-between">
                     <h3 class="text-sm font-bold text-white">Обнаруженные каналы из пересылок (форвардов)</h3>
-                    <button onclick="loadDiscoveredChannels()" class="text-xs text-slate-400 hover:text-white flex items-center gap-1">
+                    <button onclick="loadDiscoveredChannels()" class="vc-btn vc-btn-secondary text-xs">
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                         <span>Обновить список</span>
                     </button>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
-                        <thead class="text-slate-400 border-b border-dark-700 bg-dark-900/50">
+                        <thead class="text-zinc-400 border-b border-white/5 bg-white/[0.02]">
                             <tr>
                                 <th class="p-3">Канал</th>
                                 <th class="p-3">Где обнаружен (Бот/Канал)</th>
@@ -331,8 +562,8 @@
                                 <th class="p-3">Действие</th>
                             </tr>
                         </thead>
-                        <tbody id="discoveredTableBody" class="divide-y divide-dark-700/50 text-slate-300 font-mono">
-                            <tr><td colspan="5" class="p-4 text-center text-slate-500">Обнаруженных каналов пока нет.</td></tr>
+                        <tbody id="discoveredTableBody" class="divide-y divide-white/5 text-zinc-300 font-mono">
+                            <tr><td colspan="5" class="p-4 text-center text-zinc-500">Обнаруженных каналов пока нет.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -343,25 +574,25 @@
         <div id="tabReports" class="hidden space-y-6">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <!-- График воронки конверсии -->
-                <div class="bg-dark-800 border border-dark-700 rounded-xl p-5">
+                <div class="vc-panel p-5">
                     <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
-                        <i data-lucide="trending-up" class="w-4 h-4 text-brand-cyan"></i>
+                        <i data-lucide="trending-up" class="w-4 h-4 text-cyan-400"></i>
                         <span>Конверсионная воронка отбора лидов</span>
                     </h3>
-                    <div class="h-64">
+                    <div class="h-64 sm:h-72">
                         <canvas id="funnelChart"></canvas>
                     </div>
                 </div>
 
                 <!-- Анализ каналов -->
-                <div class="bg-dark-800 border border-dark-700 rounded-xl p-5">
+                <div class="vc-panel p-5">
                     <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
-                        <i data-lucide="radio" class="w-4 h-4 text-brand-emerald"></i>
+                        <i data-lucide="radio" class="w-4 h-4 text-emerald-400"></i>
                         <span>Рейтинг эффективности каналов-доноров</span>
                     </h3>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-xs">
-                            <thead class="text-slate-400 border-b border-dark-700">
+                            <thead class="text-zinc-400 border-b border-white/5">
                                 <tr>
                                     <th class="pb-2">Канал</th>
                                     <th class="pb-2">Всего постов</th>
@@ -370,8 +601,8 @@
                                     <th class="pb-2">Конверсия</th>
                                 </tr>
                             </thead>
-                            <tbody id="channelsTableBody" class="divide-y divide-dark-700/50 text-slate-300 font-mono">
-                                <tr><td colspan="5" class="py-4 text-center text-slate-500">Загрузка данных...</td></tr>
+                            <tbody id="channelsTableBody" class="divide-y divide-white/5 text-zinc-300 font-mono">
+                                <tr><td colspan="5" class="py-4 text-center text-zinc-500">Загрузка данных...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -381,13 +612,13 @@
 
         <!-- ВКЛАДКА 5: Все заказы -->
         <div id="tabAllOrders" class="hidden space-y-4">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h3 class="text-sm font-bold text-white">Лента всех событий и классификации</h3>
-                <div class="flex items-center gap-2 text-xs">
-                    <button onclick="loadAllOrders()" class="bg-dark-700 hover:bg-dark-600 px-2.5 py-1 rounded text-slate-300">Все</button>
-                    <button onclick="loadAllOrders('SENT')" class="bg-dark-700 hover:bg-dark-600 px-2.5 py-1 rounded text-emerald-400">Отправленные</button>
-                    <button onclick="loadAllOrders('EXPIRED')" class="bg-dark-700 hover:bg-dark-600 px-2.5 py-1 rounded text-amber-400">Истек SLA</button>
-                    <button onclick="loadAllOrders('SCAM_PROCLADKA')" class="bg-dark-700 hover:bg-dark-600 px-2.5 py-1 rounded text-rose-400">Спам-биржи</button>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <button onclick="loadAllOrders()" class="vc-btn vc-btn-secondary text-xs py-1 px-2.5">Все</button>
+                    <button onclick="loadAllOrders('SENT')" class="vc-btn vc-btn-secondary text-xs py-1 px-2.5 text-emerald-400">Отправленные</button>
+                    <button onclick="loadAllOrders('EXPIRED')" class="vc-btn vc-btn-secondary text-xs py-1 px-2.5 text-amber-400">Истек SLA</button>
+                    <button onclick="loadAllOrders('SCAM_PROCLADKA')" class="vc-btn vc-btn-secondary text-xs py-1 px-2.5 text-rose-400">Спам-биржи</button>
                 </div>
             </div>
             <div id="allOrdersList" class="space-y-2">
@@ -397,37 +628,37 @@
 
         <!-- ВКЛАДКА 6: Пул аккаунтов -->
         <div id="tabAccounts" class="hidden space-y-4">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <h3 class="text-sm font-bold text-white">Парк Telegram-аккаунтов (Антибан & Лимиты)</h3>
-                    <p class="text-xs text-slate-400">Строгий лимит: не более 10 сообщений не-контактам в день на 1 аккаунт. Персональный мобильный прокси на каждую сессию.</p>
+                    <p class="text-xs text-zinc-400">Строгий лимит: не более 10 сообщений не-контактам в день на 1 аккаунт. Персональный мобильный прокси на каждую сессию.</p>
                 </div>
-                <button onclick="openAuthModal()" class="text-xs bg-dark-700 hover:bg-dark-600 text-slate-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                <button onclick="openAuthModal()" class="vc-btn vc-btn-primary text-xs self-start sm:self-auto">
                     <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                     <span>Добавить аккаунт</span>
                 </button>
             </div>
-            <div id="accountsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div id="accountsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <!-- Карточки аккаунтов -->
             </div>
         </div>
 
         <!-- ВКЛАДКА 7: Настройки Telegram API (API ID / API Hash) -->
         <div id="tabSettings" class="hidden space-y-6">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
-                        <i data-lucide="settings" class="w-5 h-5 text-brand-cyan"></i>
+                    <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                        <i data-lucide="settings" class="w-5 h-5 text-cyan-400"></i>
                         <span>Настройки Telegram API (MTProto)</span>
                     </h2>
-                    <p class="text-xs text-slate-400">Управление ключами API ID и API Hash для отправки СМС/кодов и стабильной авторизации через Telethon.</p>
+                    <p class="text-xs text-zinc-400">Управление ключами API ID и API Hash для отправки СМС/кодов и стабильной авторизации через Telethon.</p>
                 </div>
-                <div class="flex items-center gap-2">
-                    <button onclick="loadTelegramSettings()" class="text-xs bg-dark-800 hover:bg-dark-700 border border-dark-700 text-slate-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="loadTelegramSettings()" class="vc-btn vc-btn-secondary text-xs">
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                         <span>Обновить статус</span>
                     </button>
-                    <button onclick="openAuthModal()" class="text-xs bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/10">
+                    <button onclick="openAuthModal()" class="vc-btn vc-btn-primary text-xs">
                         <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
                         <span>Подключить аккаунт</span>
                     </button>
@@ -436,102 +667,102 @@
 
             <!-- Верхний статус-баннер -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
-                    <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                <div class="vc-panel p-4 space-y-2">
+                    <div class="text-[11px] uppercase font-mono tracking-wider text-zinc-400 flex items-center justify-between">
                         <span>Текущий статус</span>
-                        <i data-lucide="activity" class="w-4 h-4 text-brand-cyan"></i>
+                        <i data-lucide="activity" class="w-4 h-4 text-cyan-400"></i>
                     </div>
                     <div id="settingsStatusBadge" class="flex items-center gap-2">
-                        <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-zinc-500"></span>
                         <span class="text-sm font-bold text-white">Загрузка...</span>
                     </div>
-                    <div id="settingsStatusDesc" class="text-xs text-slate-400">Проверяем конфигурацию</div>
+                    <div id="settingsStatusDesc" class="text-xs text-zinc-400">Проверяем конфигурацию</div>
                 </div>
 
-                <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
-                    <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                <div class="vc-panel p-4 space-y-2">
+                    <div class="text-[11px] uppercase font-mono tracking-wider text-zinc-400 flex items-center justify-between">
                         <span>Активный API ID</span>
                         <i data-lucide="key" class="w-4 h-4 text-cyan-400"></i>
                     </div>
-                    <div id="settingsActiveApiId" class="text-lg font-bold font-mono text-brand-cyan">—</div>
-                    <div class="text-xs text-slate-400">Используется для отправки кодов в Telegram</div>
+                    <div id="settingsActiveApiId" class="text-lg font-bold font-mono text-cyan-400">—</div>
+                    <div class="text-xs text-zinc-400">Используется для отправки кодов в Telegram</div>
                 </div>
 
-                <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
-                    <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                <div class="vc-panel p-4 space-y-2">
+                    <div class="text-[11px] uppercase font-mono tracking-wider text-zinc-400 flex items-center justify-between">
                         <span>Активный API Hash</span>
                         <i data-lucide="hash" class="w-4 h-4 text-emerald-400"></i>
                     </div>
-                    <div id="settingsActiveApiHash" class="text-sm font-mono text-slate-300 truncate">—</div>
-                    <div class="text-xs text-slate-400">Секретный хэш клиента Telethon</div>
+                    <div id="settingsActiveApiHash" class="text-sm font-mono text-zinc-300 truncate">—</div>
+                    <div class="text-xs text-zinc-400">Секретный хэш клиента Telethon</div>
                 </div>
             </div>
 
             <!-- Основной блок: форма редактирования и инструкция -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <!-- Левая колонка: форма ввода -->
-                <div class="lg:col-span-7 bg-dark-800 border border-dark-700 rounded-xl p-5 space-y-5">
-                    <div class="border-b border-dark-700 pb-3">
+                <div class="lg:col-span-7 vc-panel p-5 space-y-5">
+                    <div class="border-b border-white/5 pb-3">
                         <h3 class="text-sm font-bold text-white flex items-center gap-2">
                             <i data-lucide="edit-3" class="w-4 h-4 text-cyan-400"></i>
                             <span>Конфигурация ключей my.telegram.org</span>
                         </h3>
-                        <p class="text-xs text-slate-400 mt-1">
-                            Введенные ключи автоматически записываются в файл <code class="bg-dark-900 px-1 py-0.5 rounded text-cyan-300 font-mono">.env</code> и применяются на лету для всех аккаунтов.
+                        <p class="text-xs text-zinc-400 mt-1">
+                            Введенные ключи автоматически записываются в файл <code class="bg-black/40 px-1 py-0.5 rounded text-cyan-300 font-mono">.env</code> и применяются на лету для всех аккаунтов.
                         </p>
                     </div>
 
                     <div class="space-y-4">
                         <div class="space-y-1.5">
-                            <label class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                            <label class="text-xs font-semibold text-zinc-300 flex items-center justify-between">
                                 <span>Telegram App API ID:</span>
-                                <span class="text-[11px] font-normal text-slate-500">Целое число (например, 2948192)</span>
+                                <span class="text-[11px] font-normal text-zinc-500">Целое число (например, 2948192)</span>
                             </label>
-                            <input type="number" id="settingsInputApiId" placeholder="Введите API ID с my.telegram.org" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono text-sm focus:outline-none focus:border-brand-cyan transition">
+                            <input type="number" id="settingsInputApiId" placeholder="Введите API ID с my.telegram.org" class="w-full vc-input font-mono text-sm">
                         </div>
 
                         <div class="space-y-1.5">
-                            <label class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                            <label class="text-xs font-semibold text-zinc-300 flex items-center justify-between">
                                 <span>Telegram App API Hash:</span>
-                                <span class="text-[11px] font-normal text-slate-500">32-значная hex-строка</span>
+                                <span class="text-[11px] font-normal text-zinc-500">32-значная hex-строка</span>
                             </label>
-                            <input type="text" id="settingsInputApiHash" placeholder="Введите API Hash с my.telegram.org" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono text-sm focus:outline-none focus:border-brand-cyan transition">
+                            <input type="text" id="settingsInputApiHash" placeholder="Введите API Hash с my.telegram.org" class="w-full vc-input font-mono text-sm">
                         </div>
 
                         <!-- Результат проверки MTProto соединения -->
                         <div id="settingsTestResult" class="hidden p-3 rounded-lg text-xs"></div>
 
                         <!-- Кнопки действий -->
-                        <div class="flex flex-wrap items-center gap-3 pt-2">
-                            <button id="btnSaveTelegramSettings" onclick="saveTelegramSettingsForm()" class="bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold px-4 py-2.5 rounded-lg text-xs flex items-center gap-2 transition shadow-lg shadow-cyan-500/10">
+                        <div class="flex flex-wrap items-center gap-2.5 pt-2">
+                            <button id="btnSaveTelegramSettings" onclick="saveTelegramSettingsForm()" class="vc-btn vc-btn-primary text-xs">
                                 <i data-lucide="save" class="w-4 h-4"></i>
                                 <span>Сохранить ключи в .env</span>
                             </button>
-                            <button id="btnTestTelegramSettings" onclick="testTelegramSettingsForm()" class="bg-dark-700 hover:bg-dark-600 text-slate-200 font-medium px-4 py-2.5 rounded-lg text-xs flex items-center gap-2 transition border border-dark-600">
+                            <button id="btnTestTelegramSettings" onclick="testTelegramSettingsForm()" class="vc-btn vc-btn-secondary text-xs">
                                 <i data-lucide="plug-zap" class="w-4 h-4 text-cyan-400"></i>
                                 <span>Проверить MTProto пинг</span>
                             </button>
-                            <button onclick="resetTelegramSettingsForm()" class="text-xs text-rose-400 hover:text-rose-300 hover:underline ml-auto flex items-center gap-1 transition">
+                            <button onclick="resetTelegramSettingsForm()" class="vc-btn vc-btn-danger text-xs ml-auto">
                                 <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                                <span>Сбросить к дефолту (2040)</span>
+                                <span>Сбросить (2040)</span>
                             </button>
                         </div>
                     </div>
                 </div>
 
                 <!-- Правая колонка: инструкция как получить за 1 минуту -->
-                <div class="lg:col-span-5 bg-dark-800 border border-dark-700 rounded-xl p-5 space-y-4">
-                    <div class="border-b border-dark-700 pb-3">
+                <div class="lg:col-span-5 vc-panel p-5 space-y-4">
+                    <div class="border-b border-white/5 pb-3">
                         <h3 class="text-sm font-bold text-white flex items-center gap-2">
                             <i data-lucide="help-circle" class="w-4 h-4 text-amber-400"></i>
                             <span>Где взять ключи бесплатно</span>
                         </h3>
-                        <p class="text-xs text-slate-400 mt-1">Официальная процедура регистрации клиента Telegram:</p>
+                        <p class="text-xs text-zinc-400 mt-1">Официальная процедура регистрации клиента Telegram:</p>
                     </div>
 
-                    <ol class="space-y-3 text-xs text-slate-300 list-decimal list-inside leading-relaxed">
+                    <ol class="space-y-3 text-xs text-zinc-300 list-decimal list-inside leading-relaxed">
                         <li class="pl-1">
-                            Перейдите на официальный портал: <a href="https://my.telegram.org" target="_blank" class="text-brand-cyan underline font-medium hover:text-cyan-300">my.telegram.org</a>
+                            Перейдите на официальный портал: <a href="https://my.telegram.org" target="_blank" class="text-emerald-400 underline font-medium hover:text-emerald-300">my.telegram.org</a>
                         </li>
                         <li class="pl-1">
                             Авторизуйтесь по номеру своего телефона (Telegram пришлет код подтверждения в приложение).
@@ -540,7 +771,7 @@
                             Нажмите на раздел <b>«API development tools»</b>.
                         </li>
                         <li class="pl-1">
-                            Заполните <b>App title</b> (например, <code class="text-slate-400 font-mono">FreelanceHunter</code>) и <b>Short name</b> (например, <code class="text-slate-400 font-mono">hunterapp</code>), платформу оставьте <i>Desktop</i>.
+                            Заполните <b>App title</b> (например, <code class="text-zinc-400 font-mono">FreelanceHunter</code>) и <b>Short name</b> (например, <code class="text-zinc-400 font-mono">hunterapp</code>), платформу оставьте <i>Desktop</i>.
                         </li>
                         <li class="pl-1">
                             Скопируйте полученные <b>App api_id</b> (число) и <b>App api_hash</b> (строка) в форму слева.
@@ -550,7 +781,7 @@
                         </li>
                     </ol>
 
-                    <div class="bg-cyan-500/10 border border-cyan-500/20 rounded-lg p-3 text-[11px] text-cyan-300 flex items-start gap-2">
+                    <div class="bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-3 text-[11px] text-emerald-300 flex items-start gap-2">
                         <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
                         <span>Ключи создаются один раз на любом вашем личном аккаунте Telegram и подходят для подключения неограниченного числа аккаунтов-источников и аутрич-воркеров.</span>
                     </div>
@@ -558,17 +789,17 @@
             </div>
 
             <!-- РАЗДЕЛИТЕЛЬ: НАСТРОЙКИ AI И АНАЛИЗА СООБЩЕНИЙ -->
-            <div class="border-t border-dark-700/80 pt-6 space-y-6">
-                <div class="flex items-center justify-between">
+            <div class="border-t border-white/5 pt-6 space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h2 class="text-lg font-bold text-white flex items-center gap-2">
                             <i data-lucide="brain-circuit" class="w-5 h-5 text-indigo-400"></i>
                             <span>Конфигурация AI-провайдеров и Анализа заказов</span>
                         </h2>
-                        <p class="text-xs text-slate-400">Пул Google Gemini (ротация при 429), OpenAI-совместимые модели (OpenRouter, DeepSeek, Ollama) и 100% автономный анализ без ИИ.</p>
+                        <p class="text-xs text-zinc-400 mt-0.5">Пул Google Gemini (ротация при 429), OpenAI-совместимые модели (OpenRouter, DeepSeek, Ollama) и 100% автономный анализ без ИИ.</p>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <button onclick="loadAiSettings()" class="text-xs bg-dark-800 hover:bg-dark-700 border border-dark-700 text-slate-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition">
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button onclick="loadAiSettings()" class="vc-btn vc-btn-secondary text-xs">
                             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                             <span>Обновить статус ИИ</span>
                         </button>
@@ -576,58 +807,58 @@
                 </div>
 
                 <!-- Верхние карточки статуса AI -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
-                        <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="vc-panel p-4 space-y-2">
+                        <div class="text-[11px] uppercase font-mono tracking-wider text-zinc-400 flex items-center justify-between">
                             <span>Режим анализа</span>
                             <i data-lucide="sparkles" class="w-4 h-4 text-indigo-400"></i>
                         </div>
                         <div id="aiStatusModeBadge" class="flex items-center gap-2">
-                            <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                            <span class="w-2.5 h-2.5 rounded-full bg-zinc-500"></span>
                             <span class="text-sm font-bold text-white">Загрузка...</span>
                         </div>
-                        <div id="aiStatusModeDesc" class="text-xs text-slate-400">Проверяем конфигурацию</div>
+                        <div id="aiStatusModeDesc" class="text-xs text-zinc-400">Проверяем конфигурацию</div>
                     </div>
 
-                    <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
-                        <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                    <div class="vc-panel p-4 space-y-2">
+                        <div class="text-[11px] uppercase font-mono tracking-wider text-zinc-400 flex items-center justify-between">
                             <span>Google Gemini Pool</span>
                             <i data-lucide="layers" class="w-4 h-4 text-cyan-400"></i>
                         </div>
                         <div id="aiStatusGeminiCount" class="text-lg font-bold font-mono text-cyan-300">0 ключей</div>
-                        <div id="aiStatusGeminiKeys" class="text-xs text-slate-400 truncate">Ключи не подключены</div>
+                        <div id="aiStatusGeminiKeys" class="text-xs text-zinc-400 truncate">Ключи не подключены</div>
                     </div>
 
-                    <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-2">
-                        <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400 flex items-center justify-between">
+                    <div class="vc-panel p-4 space-y-2">
+                        <div class="text-[11px] uppercase font-mono tracking-wider text-zinc-400 flex items-center justify-between">
                             <span>OpenAI-Совместимый</span>
                             <i data-lucide="cpu" class="w-4 h-4 text-emerald-400"></i>
                         </div>
                         <div id="aiStatusOpenAiModel" class="text-sm font-bold font-mono text-emerald-300 truncate">—</div>
-                        <div id="aiStatusOpenAiUrl" class="text-xs text-slate-400 truncate">api.openai.com/v1</div>
+                        <div id="aiStatusOpenAiUrl" class="text-xs text-zinc-400 truncate">api.openai.com/v1</div>
                     </div>
                 </div>
 
                 <!-- Сетка формы: форма слева, подробное руководство «Как работает без ИИ» справа -->
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     <!-- Левая колонка: форма настройки AI -->
-                    <div class="lg:col-span-7 bg-dark-800 border border-dark-700 rounded-xl p-5 space-y-5">
-                        <div class="border-b border-dark-700 pb-3 flex items-center justify-between">
+                    <div class="lg:col-span-7 vc-panel p-5 space-y-5">
+                        <div class="border-b border-white/5 pb-3 flex items-center justify-between">
                             <h3 class="text-sm font-bold text-white flex items-center gap-2">
                                 <i data-lucide="sliders" class="w-4 h-4 text-indigo-400"></i>
                                 <span>Параметры подключения и ротации</span>
                             </h3>
-                            <span class="text-[11px] text-slate-400 font-mono">Сохраняется в .env</span>
+                            <span class="text-[11px] text-zinc-400 font-mono">Сохраняется в .env</span>
                         </div>
 
                         <div class="space-y-4">
                             <!-- Выбор провайдера -->
                             <div class="space-y-1.5">
-                                <label class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                                <label class="text-xs font-semibold text-zinc-300 flex items-center justify-between">
                                     <span>Активный провайдер ИИ:</span>
-                                    <span class="text-[11px] font-normal text-slate-500">Приоритет выбора</span>
+                                    <span class="text-[11px] font-normal text-zinc-500">Приоритет выбора</span>
                                 </label>
-                                <select id="aiSelectProvider" onchange="updateAiFormFields()" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white text-xs focus:outline-none focus:border-indigo-400 transition">
+                                <select id="aiSelectProvider" onchange="updateAiFormFields()" class="vc-input w-full font-sans cursor-pointer text-xs">
                                     <option value="auto">⚡ Авто-выбор (Gemini Pool → OpenAI → 0-Token Fallback)</option>
                                     <option value="gemini">⚡ Google Gemini (Пул ключей с авто-ротацией при 429)</option>
                                     <option value="openai">🌐 OpenAI-совместимый (OpenAI, OpenRouter, DeepSeek, Local)</option>
@@ -636,24 +867,24 @@
                             </div>
 
                             <!-- Блок Gemini API Keys -->
-                            <div id="aiSectionGemini" class="space-y-2 bg-dark-900/60 border border-dark-700 p-3.5 rounded-lg">
+                            <div id="aiSectionGemini" class="space-y-2 bg-zinc-900/50 border border-white/5 p-4 rounded-xl">
                                 <div class="flex items-center justify-between">
-                                    <label class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                                    <label class="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
                                         <i data-lucide="key" class="w-3.5 h-3.5 text-cyan-400"></i>
                                         <span>Google Gemini API Keys (Пул нескольких ключей):</span>
                                     </label>
                                     <span class="text-[11px] text-cyan-400 font-mono">Авто-ротация при 429</span>
                                 </div>
-                                <textarea id="aiInputGeminiKeys" rows="3" placeholder="AIzaSy...&#10;AIzaSy...&#10;(вставьте ключи по одному на строке или через запятую)" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono text-xs focus:outline-none focus:border-cyan-400 transition"></textarea>
-                                <p class="text-[11px] text-slate-400 leading-relaxed">
+                                <textarea id="aiInputGeminiKeys" rows="3" placeholder="AIzaSy...&#10;AIzaSy...&#10;(вставьте ключи по одному на строке или через запятую)" class="vc-input w-full font-mono text-xs"></textarea>
+                                <p class="text-[11px] text-zinc-400 leading-relaxed">
                                     💡 Бесплатный tier Gemini имеет лимит 15 RPM. Добавьте 2–5 бесплатных ключей с <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-cyan-400 underline">Google AI Studio</a> — система будет ротировать их по очереди, исключая ошибки 429 Resource Exhausted.
                                 </p>
                             </div>
 
                             <!-- Блок OpenAI-совместимого провайдера -->
-                            <div id="aiSectionOpenAi" class="space-y-3 bg-dark-900/60 border border-dark-700 p-3.5 rounded-lg">
+                            <div id="aiSectionOpenAi" class="space-y-3 bg-zinc-900/50 border border-white/5 p-4 rounded-xl">
                                 <div class="flex items-center justify-between">
-                                    <label class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                                    <label class="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
                                         <i data-lucide="server" class="w-3.5 h-3.5 text-emerald-400"></i>
                                         <span>OpenAI-совместимый эндпоинт (любой LLM API):</span>
                                     </label>
@@ -662,18 +893,18 @@
                                 
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                                     <div class="space-y-1">
-                                        <label class="text-[11px] text-slate-400">Base URL:</label>
-                                        <input type="text" id="aiInputOpenAiBaseUrl" value="https://api.openai.com/v1" placeholder="https://api.openai.com/v1" class="w-full bg-dark-900 border border-dark-600 rounded p-2 text-white font-mono text-xs focus:outline-none focus:border-emerald-400">
+                                        <label class="text-[11px] text-zinc-400">Base URL:</label>
+                                        <input type="text" id="aiInputOpenAiBaseUrl" value="https://api.openai.com/v1" placeholder="https://api.openai.com/v1" class="vc-input w-full font-mono text-xs">
                                     </div>
                                     <div class="space-y-1">
-                                        <label class="text-[11px] text-slate-400">Model name:</label>
-                                        <input type="text" id="aiInputOpenAiModel" value="gpt-4o-mini" placeholder="gpt-4o-mini, deepseek-chat" class="w-full bg-dark-900 border border-dark-600 rounded p-2 text-white font-mono text-xs focus:outline-none focus:border-emerald-400">
+                                        <label class="text-[11px] text-zinc-400">Model name:</label>
+                                        <input type="text" id="aiInputOpenAiModel" value="gpt-4o-mini" placeholder="gpt-4o-mini, deepseek-chat" class="vc-input w-full font-mono text-xs">
                                     </div>
                                 </div>
 
                                 <div class="space-y-1">
-                                    <label class="text-[11px] text-slate-400">API Key:</label>
-                                    <input type="password" id="aiInputOpenAiApiKey" placeholder="sk-..." class="w-full bg-dark-900 border border-dark-600 rounded p-2 text-white font-mono text-xs focus:outline-none focus:border-emerald-400">
+                                    <label class="text-[11px] text-zinc-400">API Key:</label>
+                                    <input type="password" id="aiInputOpenAiApiKey" placeholder="sk-..." class="vc-input w-full font-mono text-xs">
                                 </div>
                             </div>
 
@@ -682,19 +913,19 @@
 
                             <!-- Кнопки управления -->
                             <div class="flex flex-wrap items-center gap-2.5 pt-2">
-                                <button id="btnSaveAiSettings" onclick="saveAiSettingsForm()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2.5 rounded-lg text-xs flex items-center gap-2 transition shadow-lg shadow-indigo-500/10">
+                                <button id="btnSaveAiSettings" onclick="saveAiSettingsForm()" class="vc-btn vc-btn-primary text-xs">
                                     <i data-lucide="save" class="w-4 h-4"></i>
                                     <span>Сохранить настройки ИИ в .env</span>
                                 </button>
-                                <button id="btnTestAiGemini" onclick="testAiSettingsForm('gemini')" class="bg-dark-700 hover:bg-dark-600 text-cyan-300 font-medium px-3.5 py-2.5 rounded-lg text-xs flex items-center gap-1.5 transition border border-dark-600">
+                                <button id="btnTestAiGemini" onclick="testAiSettingsForm('gemini')" class="vc-btn vc-btn-secondary text-xs text-cyan-300">
                                     <i data-lucide="sparkles" class="w-3.5 h-3.5 text-cyan-400"></i>
                                     <span>Тест Gemini</span>
                                 </button>
-                                <button id="btnTestAiOpenAi" onclick="testAiSettingsForm('openai')" class="bg-dark-700 hover:bg-dark-600 text-emerald-300 font-medium px-3.5 py-2.5 rounded-lg text-xs flex items-center gap-1.5 transition border border-dark-600">
+                                <button id="btnTestAiOpenAi" onclick="testAiSettingsForm('openai')" class="vc-btn vc-btn-secondary text-xs text-emerald-300">
                                     <i data-lucide="cpu" class="w-3.5 h-3.5 text-emerald-400"></i>
                                     <span>Тест OpenAI</span>
                                 </button>
-                                <button id="btnTestAiHeuristic" onclick="testAiSettingsForm('heuristic')" class="bg-dark-700 hover:bg-dark-600 text-slate-300 font-medium px-3.5 py-2.5 rounded-lg text-xs flex items-center gap-1.5 transition border border-dark-600 ml-auto">
+                                <button id="btnTestAiHeuristic" onclick="testAiSettingsForm('heuristic')" class="vc-btn vc-btn-secondary text-xs text-zinc-300 sm:ml-auto">
                                     <i data-lucide="shield-check" class="w-3.5 h-3.5 text-amber-400"></i>
                                     <span>Тест 0-Token режима</span>
                                 </button>
@@ -703,54 +934,54 @@
                     </div>
 
                     <!-- Правая колонка: Архитектурный ответ «Как происходит анализ без ИИ» -->
-                    <div class="lg:col-span-5 bg-dark-800 border border-dark-700 rounded-xl p-5 space-y-4">
-                        <div class="border-b border-dark-700 pb-3">
+                    <div class="lg:col-span-5 vc-panel p-5 space-y-4">
+                        <div class="border-b border-white/5 pb-3">
                             <h3 class="text-sm font-bold text-white flex items-center gap-2">
                                 <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400"></i>
                                 <span>Как происходит анализ, если ИИ не подключен?</span>
                             </h3>
-                            <p class="text-xs text-slate-400 mt-1">
+                            <p class="text-xs text-zinc-400 mt-1">
                                 Архитектура 100% автономности: система не зависит от внешних LLM и работает 24/7 без затрат на токены.
                             </p>
                         </div>
 
-                        <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
-                            <div class="p-3 bg-dark-900/80 border border-dark-700 rounded-lg space-y-1.5">
+                        <div class="space-y-3 text-xs text-zinc-300 leading-relaxed">
+                            <div class="p-3 bg-zinc-900/50 border border-white/5 rounded-lg space-y-1.5">
                                 <div class="font-bold text-cyan-300 flex items-center gap-1.5">
                                     <span class="w-5 h-5 rounded bg-cyan-500/10 text-cyan-400 flex items-center justify-center text-[10px] font-mono">1</span>
                                     <span>0-Token Спам-фильтр и дедупликация</span>
                                 </div>
-                                <p class="text-slate-400 text-[11px]">
+                                <p class="text-zinc-400 text-[11px]">
                                     Мгновенно (0.05 мс) отсекает биржи-прокладки (Kwork, Habr Freelance, FL.ru, YouDo, Weblancer), реферальные ссылки и спам-ботов по сигнатурным хэшам и regex. Спам блокируется до отправки в ИИ.
                                 </p>
                             </div>
 
-                            <div class="p-3 bg-dark-900/80 border border-dark-700 rounded-lg space-y-1.5">
+                            <div class="p-3 bg-zinc-900/50 border border-white/5 rounded-lg space-y-1.5">
                                 <div class="font-bold text-emerald-300 flex items-center gap-1.5">
                                     <span class="w-5 h-5 rounded bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-[10px] font-mono">2</span>
                                     <span>Детерминированный скоринг 0–100</span>
                                 </div>
-                                <p class="text-slate-400 text-[11px]">
+                                <p class="text-zinc-400 text-[11px]">
                                     Эвристический анализатор разбирает текст на ключевые сущности: стек технологий (Python, Telethon, AI, Web3, Backend), бюджет (отсечение нищенских заказов &lt;10k-20k) и срочность. Выставляет точный скор лида.
                                 </p>
                             </div>
 
-                            <div class="p-3 bg-dark-900/80 border border-dark-700 rounded-lg space-y-1.5">
+                            <div class="p-3 bg-zinc-900/50 border border-white/5 rounded-lg space-y-1.5">
                                 <div class="font-bold text-indigo-300 flex items-center gap-1.5">
                                     <span class="w-5 h-5 rounded bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-[10px] font-mono">3</span>
                                     <span>Контекстный генератор офферов</span>
                                 </div>
-                                <p class="text-slate-400 text-[11px]">
+                                <p class="text-zinc-400 text-[11px]">
                                     Под категорию задачи автоматически подбирается персонализированный отклик с реальными кейсами, условиями и призывом к действию. Никаких шаблонных фраз «Привет, сделаю за 5 минут».
                                 </p>
                             </div>
 
-                            <div class="p-3 bg-dark-900/80 border border-dark-700 rounded-lg space-y-1.5">
+                            <div class="p-3 bg-zinc-900/50 border border-white/5 rounded-lg space-y-1.5">
                                 <div class="font-bold text-amber-300 flex items-center gap-1.5">
                                     <span class="w-5 h-5 rounded bg-amber-500/10 text-amber-400 flex items-center justify-center text-[10px] font-mono">4</span>
                                     <span>Очередь утверждения фаундера</span>
                                 </div>
-                                <p class="text-slate-400 text-[11px]">
+                                <p class="text-zinc-400 text-[11px]">
                                     Лиды с пограничным скором (40–69) или сомнительными условиями падают в очередь ручного аппрува с 5-минутным SLA. Фаундер одобряет отправку в один клик.
                                 </p>
                             </div>
@@ -780,7 +1011,7 @@
                         <p class="text-[11px] text-zinc-400">Источник сбора или аутрич-аккаунт</p>
                     </div>
                 </div>
-                <button onclick="closeAuthModal()" class="text-zinc-400 hover:text-white transition">
+                <button onclick="closeAuthModal()" class="text-zinc-400 hover:text-white transition p-1 rounded-lg hover:bg-white/5">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
@@ -799,24 +1030,24 @@
 
             <!-- ВАРИАНТ 1: ВХОД ПО QR-КОДУ -->
             <div id="authSectionQr" class="space-y-4 text-center">
-                <p class="text-xs text-slate-300">Открой Telegram на телефоне: <b>Настройки → Устройства → Подключить устройство</b> и отсканируй этот код:</p>
+                <p class="text-xs text-zinc-300">Открой Telegram на телефоне: <b>Настройки → Устройства → Подключить устройство</b> и отсканируй этот код:</p>
                 
-                <div class="w-52 h-52 mx-auto bg-dark-900 border border-dark-700 rounded-xl p-2 flex items-center justify-center relative">
+                <div class="w-52 h-52 mx-auto bg-zinc-950 border border-white/10 rounded-xl p-2 flex items-center justify-center relative shadow-inner">
                     <img id="qrImage" src="" alt="QR Code" class="w-full h-full object-contain rounded-lg">
-                    <div id="qrLoader" class="absolute inset-0 bg-dark-900/90 flex flex-col items-center justify-center gap-2">
-                        <i data-lucide="loader-2" class="w-6 h-6 animate-spin text-brand-cyan"></i>
-                        <span class="text-xs text-slate-400 font-mono">Генерация QR...</span>
+                    <div id="qrLoader" class="absolute inset-0 bg-zinc-950/90 rounded-xl flex flex-col items-center justify-center gap-2">
+                        <i data-lucide="loader-2" class="w-6 h-6 animate-spin text-emerald-400"></i>
+                        <span class="text-xs text-zinc-400 font-mono">Генерация QR...</span>
                     </div>
                 </div>
 
                 <!-- 2FA Пароль для QR (если требуется) -->
-                <div id="qr2faSection" class="hidden space-y-2 text-left bg-dark-900 p-3 rounded-lg border border-amber-500/30">
+                <div id="qr2faSection" class="hidden space-y-2 text-left bg-zinc-900/80 p-3.5 rounded-xl border border-amber-500/30">
                     <label class="text-[11px] text-amber-300 font-medium">QR отсканирован! Введите облачный пароль (2FA):</label>
-                    <input type="password" id="qr2faPassword" placeholder="Облачный пароль" class="w-full bg-dark-800 border border-dark-600 rounded p-2 text-xs text-white">
-                    <button onclick="submitQr2fa()" class="w-full bg-amber-500 text-dark-900 font-bold py-1.5 rounded text-xs">Подтвердить пароль</button>
+                    <input type="password" id="qr2faPassword" placeholder="Облачный пароль" class="vc-input w-full text-xs">
+                    <button onclick="submitQr2fa()" class="vc-btn vc-btn-primary w-full justify-center text-xs">Подтвердить пароль</button>
                 </div>
 
-                <div class="text-[11px] text-slate-500 font-mono">Обновляется автоматически через Telethon API</div>
+                <div class="text-[11px] text-zinc-500 font-mono">Обновляется автоматически через Telethon API</div>
             </div>
 
             <!-- ВАРИАНТ 2: ВХОД ПО НОМЕРУ ТЕЛЕФОНА -->
@@ -824,32 +1055,32 @@
                 <!-- Шаг 1: ввод номера -->
                 <div id="phoneStep1" class="space-y-3">
                     <div class="space-y-1">
-                        <label class="text-slate-400">Номер телефона (в международном формате):</label>
-                        <input type="text" id="phoneInput" placeholder="+7 999 123-45-67" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono focus:outline-none focus:border-brand-cyan">
-                        <p class="text-[11px] text-slate-500">Код авторизации придет напрямую в ваше приложение Telegram</p>
+                        <label class="text-zinc-300 font-medium">Номер телефона (в международном формате):</label>
+                        <input type="text" id="phoneInput" placeholder="+7 999 123-45-67" class="vc-input w-full font-mono text-sm">
+                        <p class="text-[11px] text-zinc-500">Код авторизации придет напрямую в ваше приложение Telegram</p>
                     </div>
 
                     <!-- Спойлер расширенных настроек -->
                     <div class="pt-1">
-                        <button type="button" onclick="toggleApiSettings()" class="text-[11px] text-brand-cyan hover:underline flex items-center gap-1">
+                        <button type="button" onclick="toggleApiSettings()" class="text-[11px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1 font-medium transition">
                             <i data-lucide="settings" class="w-3 h-3"></i>
                             <span>Свои API ID и API Hash (опционально)</span>
                         </button>
-                        <div id="apiSettingsBlock" class="hidden mt-2 p-3 bg-dark-900/80 border border-dark-700 rounded-lg space-y-2">
-                            <p class="text-[10px] text-slate-400">По умолчанию используется встроенный официальный клиент. Если у вас есть ключи с <a href="https://my.telegram.org" target="_blank" class="text-brand-cyan underline">my.telegram.org</a>, можете указать их:</p>
+                        <div id="apiSettingsBlock" class="hidden mt-2 p-3 bg-zinc-900/80 border border-white/10 rounded-xl space-y-2">
+                            <p class="text-[10px] text-zinc-400 leading-relaxed">По умолчанию используется встроенный клиент. Если у вас есть ключи с <a href="https://my.telegram.org" target="_blank" class="text-emerald-400 underline">my.telegram.org</a>, можете указать их:</p>
                             <div class="grid grid-cols-2 gap-2">
-                                <input type="number" id="customApiId" placeholder="API ID (число)" class="bg-dark-800 border border-dark-600 rounded p-1.5 text-xs text-white font-mono">
-                                <input type="text" id="customApiHash" placeholder="API Hash (строка)" class="bg-dark-800 border border-dark-600 rounded p-1.5 text-xs text-white font-mono">
+                                <input type="number" id="customApiId" placeholder="API ID (число)" class="vc-input font-mono text-xs">
+                                <input type="text" id="customApiHash" placeholder="API Hash (строка)" class="vc-input font-mono text-xs">
                             </div>
                         </div>
                     </div>
 
                     <div class="space-y-1">
-                        <label class="text-slate-400">Прокси (socks5, опционально):</label>
-                        <input type="text" id="phoneProxyInput" placeholder="socks5://user:pass@host:port" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono focus:outline-none focus:border-brand-cyan">
+                        <label class="text-zinc-300 font-medium">Прокси (socks5, опционально):</label>
+                        <input type="text" id="phoneProxyInput" placeholder="socks5://user:pass@host:port" class="vc-input w-full font-mono text-xs">
                     </div>
 
-                    <button id="btnSendPhoneCode" onclick="startPhoneAuth()" class="w-full bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold py-2.5 rounded-lg transition flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/10">
+                    <button id="btnSendPhoneCode" onclick="startPhoneAuth()" class="vc-btn vc-btn-primary w-full justify-center py-2.5 text-xs">
                         <i data-lucide="send" class="w-4 h-4"></i>
                         <span>Отправить код в Telegram</span>
                     </button>
@@ -857,35 +1088,35 @@
 
                 <!-- Шаг 2: ввод кода и пароля -->
                 <div id="phoneStep2" class="hidden space-y-3.5">
-                    <div class="bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 p-3 rounded-lg text-xs space-y-1">
+                    <div class="bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 p-3.5 rounded-xl text-xs space-y-1">
                         <div class="font-bold flex items-center gap-1.5" id="phoneCodeSentMsg">Код отправлен</div>
-                        <div class="text-[11px] text-slate-400 leading-relaxed">
+                        <div class="text-[11px] text-zinc-400 leading-relaxed">
                             Откройте официальное приложение Telegram на смартфоне или компьютере — код придет в чат <b>«Служебные уведомления Telegram»</b> (service notifications).
                         </div>
                     </div>
 
                     <div class="space-y-1">
-                        <label class="text-slate-400">Код подтверждения из Telegram:</label>
-                        <input type="text" id="phoneCodeInput" placeholder="Введи код из Telegram" class="w-full bg-dark-900 border border-dark-600 rounded-lg p-2.5 text-white font-mono text-center tracking-widest text-base focus:outline-none focus:border-brand-cyan">
+                        <label class="text-zinc-300 font-medium">Код подтверждения из Telegram:</label>
+                        <input type="text" id="phoneCodeInput" placeholder="•••••" class="vc-input w-full font-mono text-center tracking-widest text-lg font-bold">
                     </div>
 
                     <!-- Поле 2FA пароля (показывается если на аккаунте включен облачный пароль) -->
-                    <div id="phone2faSection" class="hidden space-y-1 bg-dark-900 p-3 rounded-lg border border-amber-500/30">
+                    <div id="phone2faSection" class="hidden space-y-1 bg-zinc-900/80 p-3.5 rounded-xl border border-amber-500/30">
                         <label class="text-amber-300 font-medium">Облачный пароль двухфакторной аутентификации (2FA):</label>
-                        <input type="password" id="phonePasswordInput" placeholder="Ваш 2FA пароль" class="w-full bg-dark-800 border border-dark-600 rounded-lg p-2.5 text-white focus:outline-none focus:border-amber-400">
+                        <input type="password" id="phonePasswordInput" placeholder="Ваш 2FA пароль" class="vc-input w-full text-xs">
                     </div>
 
-                    <button id="btnConfirmPhone" onclick="completePhoneAuth()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-dark-900 font-bold py-2.5 rounded-lg transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/10">
+                    <button id="btnConfirmPhone" onclick="completePhoneAuth()" class="vc-btn vc-btn-primary w-full justify-center py-2.5 text-xs">
                         <i data-lucide="check-circle" class="w-4 h-4"></i>
                         <span>Подтвердить и подключить аккаунт</span>
                     </button>
 
                     <div class="flex items-center justify-between pt-1 text-[11px]">
-                        <button onclick="backToPhoneStep1()" class="text-slate-400 hover:text-white flex items-center gap-1">
+                        <button onclick="backToPhoneStep1()" class="text-zinc-400 hover:text-white flex items-center gap-1 transition">
                             <i data-lucide="arrow-left" class="w-3 h-3"></i>
                             <span>Изменить номер</span>
                         </button>
-                        <button onclick="switchAuthMethod('qr')" class="text-brand-cyan hover:underline flex items-center gap-1">
+                        <button onclick="switchAuthMethod('qr')" class="text-emerald-400 hover:underline flex items-center gap-1">
                             <i data-lucide="qr-code" class="w-3 h-3"></i>
                             <span>Войти по QR-коду быстрее</span>
                         </button>
@@ -1040,54 +1271,54 @@
 
                 tbody.innerHTML = dialogs.map(d => {
                     const icon = d.dialog_type === 'CHANNEL' ? 'radio' : (d.dialog_type === 'BOT' ? 'bot' : 'users');
-                    const badgeColor = d.dialog_type === 'CHANNEL' ? 'text-brand-cyan bg-cyan-500/10' : (d.dialog_type === 'BOT' ? 'text-amber-400 bg-amber-500/10' : 'text-slate-300 bg-slate-700');
+                    const badgeClass = d.dialog_type === 'CHANNEL' ? 'vc-badge vc-badge-cyan' : (d.dialog_type === 'BOT' ? 'vc-badge vc-badge-warning' : 'vc-badge vc-badge-neutral');
                     const harvestInfo = d.last_harvested_at 
                         ? `<span class="text-[10px] text-emerald-400 font-mono block">Сбор: ${new Date(d.last_harvested_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>` 
-                        : '<span class="text-[10px] text-slate-500 font-mono block">Еще не опрашивался</span>';
+                        : '<span class="text-[10px] text-zinc-500 font-mono block">Еще не опрашивался</span>';
 
                     const cleanTitle = (d.title || 'Источник').replace(/"/g, '&quot;');
                     const initial = (d.title || '?').trim()[0]?.toUpperCase() || '?';
                     const avatarHtml = d.photo_path
-                        ? `<img src="${d.photo_path}" alt="" class="w-10 h-10 rounded-full object-cover ring-1 ring-dark-600 shrink-0" onerror="this.outerHTML='<div class=\\'w-10 h-10 rounded-full bg-gradient-to-tr from-cyan-600 to-indigo-600 flex items-center justify-center font-bold text-white text-xs shrink-0\\'>${initial}</div>'"/>`
-                        : `<div class="w-10 h-10 rounded-full bg-gradient-to-tr from-cyan-600 to-indigo-600 flex items-center justify-center font-bold text-white text-xs shrink-0">${initial}</div>`;
+                        ? `<img src="${d.photo_path}" alt="" class="w-10 h-10 rounded-full object-cover ring-1 ring-white/10 shrink-0" onerror="this.outerHTML='<div class=\\'w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-500 to-cyan-500 flex items-center justify-center font-bold text-black text-xs shrink-0\\'>${initial}</div>'"/>`
+                        : `<div class="w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-500 to-cyan-500 flex items-center justify-center font-bold text-black text-xs shrink-0">${initial}</div>`;
 
                     const descEscaped = d.description ? d.description.replace(/"/g, '&quot;') : '';
                     const descHtml = d.description 
-                        ? `<p class="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-relaxed" title="${descEscaped}">${d.description}</p>`
-                        : `<p class="text-[11px] text-slate-600 italic mt-0.5">Описание отсутствует</p>`;
+                        ? `<p class="text-[11px] text-zinc-400 line-clamp-2 mt-0.5 leading-relaxed font-sans" title="${descEscaped}">${d.description}</p>`
+                        : `<p class="text-[11px] text-zinc-500 italic mt-0.5 font-sans">Описание отсутствует</p>`;
 
                     return `
-                        <tr class="hover:bg-dark-700/30 transition">
+                        <tr class="hover:bg-white/[0.03] transition">
                             <td class="p-3.5">
                                 <label class="relative inline-flex items-center cursor-pointer">
                                     <input type="checkbox" onchange="toggleMonitor(${d.id}, this.checked)" ${d.is_monitored ? 'checked' : ''} class="sr-only peer">
-                                    <div class="w-9 h-5 bg-dark-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                                    <div class="w-9 h-5 bg-zinc-800 border border-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
                                 </label>
                             </td>
                             <td class="p-3.5">
-                                <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded ${badgeColor}">${d.dialog_type}</span>
+                                <span class="${badgeClass}">${d.dialog_type}</span>
                             </td>
                             <td class="p-3.5">
                                 <div class="flex items-center gap-3">
                                     ${avatarHtml}
                                     <div class="min-w-0 max-w-sm">
                                         <div class="font-bold text-white flex items-center gap-1.5 truncate">
-                                            <i data-lucide="${icon}" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                                            <i data-lucide="${icon}" class="w-3.5 h-3.5 text-zinc-400 shrink-0"></i>
                                             <span class="truncate" title="${cleanTitle}">${d.title}</span>
                                         </div>
                                         ${descHtml}
                                     </div>
                                 </div>
                             </td>
-                            <td class="p-3.5 font-mono text-cyan-400">${d.username ? '@' + d.username : '—'}</td>
+                            <td class="p-3.5 font-mono text-emerald-400">${d.username ? '@' + d.username : '—'}</td>
                             <td class="p-3.5 font-mono">
                                 <div class="flex items-center gap-1.5">
                                     <span class="text-white font-bold">${d.unread_count || 0}</span>
-                                    <span class="text-[10px] text-slate-400">непрочт.</span>
+                                    <span class="text-[10px] text-zinc-400">непрочт.</span>
                                 </div>
                                 ${harvestInfo}
                             </td>
-                            <td class="p-3.5 text-slate-400 truncate max-w-xs">${d.last_message_text || '—'}</td>
+                            <td class="p-3.5 text-zinc-400 truncate max-w-xs font-sans">${d.last_message_text || '—'}</td>
                         </tr>
                     `;
                 }).join('');
@@ -1105,7 +1336,7 @@
 
             const origHtml = btn.innerHTML;
             btn.disabled = true;
-            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-dark-900 border-t-transparent rounded-full"></span><span>Сбор &lt; 1ч...</span>`;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-black border-t-transparent rounded-full"></span><span>Сбор &lt; 1ч...</span>`;
 
             try {
                 const res = await fetch(`/api/accounts/${accId}/harvest`, { method: 'POST' });
@@ -1114,23 +1345,23 @@
                 if (alertBox) {
                     alertBox.classList.remove('hidden');
                     if (data.status === 'ok') {
-                        alertBox.className = 'p-3 rounded-lg text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center justify-between';
+                        alertBox.className = 'p-3.5 rounded-xl text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center justify-between';
                         alertBox.innerHTML = `
                             <div class="flex items-center gap-2">
                                 <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
                                 <span><b>Безопасный сбор завершен:</b> Опрошено диалогов: ${data.dialogs_checked}. Новых сообщений (&lt; 1 часа): <b>${data.total_harvested}</b> (помечены прочитанными). Лимиты FloodWait защищены.</span>
                             </div>
-                            <button onclick="this.parentElement.classList.add('hidden')" class="text-slate-400 hover:text-white">&times;</button>
+                            <button onclick="this.parentElement.classList.add('hidden')" class="text-zinc-400 hover:text-white">&times;</button>
                         `;
                         loadAccountDialogs();
                     } else {
-                        alertBox.className = 'p-3 rounded-lg text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-center justify-between';
+                        alertBox.className = 'p-3.5 rounded-xl text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-center justify-between';
                         alertBox.innerHTML = `
                             <div class="flex items-center gap-2">
                                 <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0"></i>
                                 <span>Ошибка сбора: ${data.error || 'Неизвестная ошибка'}</span>
                             </div>
-                            <button onclick="this.parentElement.classList.add('hidden')" class="text-slate-400 hover:text-white">&times;</button>
+                            <button onclick="this.parentElement.classList.add('hidden')" class="text-zinc-400 hover:text-white">&times;</button>
                         `;
                     }
                     lucide.createIcons();
@@ -1163,26 +1394,26 @@
             const tbody = document.getElementById('discoveredTableBody');
             
             if (channels.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-500">Пока нет обнаруженных каналов из пересылок. Нажми «Тест форварда» сверху!</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-zinc-500">Пока нет обнаруженных каналов из пересылок. Нажмите «Тест форварда» сверху!</td></tr>`;
                 return;
             }
 
             tbody.innerHTML = channels.map(c => `
-                <tr class="hover:bg-dark-700/30 transition">
-                    <td class="p-3 font-bold text-white">@${c.channel_username}</td>
-                    <td class="p-3 text-slate-400">${c.found_in_dialog_title}</td>
-                    <td class="p-3 text-cyan-400">Аккаунт #${c.found_in_account_id}</td>
-                    <td class="p-3">
-                        <span class="px-2 py-0.5 rounded text-[10px] ${c.status === 'SUBSCRIBED' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-300'}">
+                <tr class="hover:bg-white/[0.03] transition">
+                    <td class="p-3.5 font-bold text-white font-mono">@${c.channel_username}</td>
+                    <td class="p-3.5 text-zinc-300">${c.found_in_dialog_title}</td>
+                    <td class="p-3.5 text-emerald-400 font-mono">Аккаунт #${c.found_in_account_id}</td>
+                    <td class="p-3.5">
+                        <span class="vc-badge ${c.status === 'SUBSCRIBED' ? 'vc-badge-success' : 'vc-badge-warning'}">
                             ${c.status === 'SUBSCRIBED' ? 'ПОДПИСАН' : 'ОБНАРУЖЕН'}
                         </span>
                     </td>
-                    <td class="p-3">
+                    <td class="p-3.5">
                         ${c.status !== 'SUBSCRIBED' ? `
-                            <button onclick="manualSubscribe(${c.id})" class="text-xs bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold px-2.5 py-1 rounded transition">
+                            <button onclick="manualSubscribe(${c.id})" class="vc-btn vc-btn-primary text-xs py-1 px-3">
                                 Подписать
                             </button>
-                        ` : '<span class="text-xs text-slate-500">В мониторинге</span>'}
+                        ` : '<span class="text-xs text-zinc-500 font-mono">В мониторинге</span>'}
                     </td>
                 </tr>
             `).join('');
@@ -1458,10 +1689,10 @@
                 const container = document.getElementById('pendingList');
                 if (orders.length === 0) {
                     container.innerHTML = `
-                        <div class="bg-dark-800 border border-dark-700 rounded-xl p-8 text-center text-slate-500">
-                            <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
-                            <p class="text-sm">Очередь чиста. Все заказы обработаны.</p>
-                            <p class="text-xs text-slate-600 mt-1">Используй кнопки тестов сверху, чтобы создать заказ.</p>
+                        <div class="vc-panel p-8 text-center text-zinc-500">
+                            <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-40"></i>
+                            <p class="text-sm font-medium text-zinc-300">Очередь чиста. Все заказы обработаны</p>
+                            <p class="text-xs text-zinc-500 mt-1">Используйте кнопки симуляции вверху для проверки воронки</p>
                         </div>
                     `;
                     lucide.createIcons();
@@ -1476,54 +1707,54 @@
                     const isUrgent = timeLeft < 90;
 
                     return `
-                        <div class="bg-dark-800 border ${isUrgent ? 'border-amber-500/50 ring-1 ring-amber-500/20' : 'border-dark-700'} rounded-xl p-5 space-y-4 transition">
-                            <div class="flex items-start justify-between gap-4">
-                                <div class="space-y-1">
-                                    <div class="flex items-center gap-2.5">
-                                        <span class="font-mono text-xs text-brand-cyan bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded">${o.source_channel}</span>
-                                        <span class="text-xs text-slate-400">Заказчик: <b class="text-slate-200">@${o.author_username || 'unknown'}</b></span>
-                                        <span class="text-xs bg-dark-700 text-slate-300 px-2 py-0.5 rounded font-mono">Бюджет: ${o.budget_raw || 'Не указан'}</span>
+                        <div class="vc-panel p-5 space-y-4 ${isUrgent ? 'border-amber-500/50 ring-1 ring-amber-500/30' : ''}">
+                            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                                <div class="space-y-1.5">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="vc-badge vc-badge-cyan font-mono">${o.source_channel}</span>
+                                        <span class="text-xs text-zinc-400">Заказчик: <b class="text-zinc-200">@${o.author_username || 'unknown'}</b></span>
+                                        <span class="vc-badge vc-badge-neutral font-mono">Бюджет: ${o.budget_raw || 'Не указан'}</span>
                                     </div>
                                     <div class="flex items-center gap-2 pt-1">
-                                        <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                                        <span class="vc-badge vc-badge-warning font-mono font-bold">
                                             ⭐️ ${o.score}/100
                                         </span>
-                                        <span class="text-xs text-amber-400/90 font-medium">${o.score_reason || 'Требует оценки'}</span>
+                                        <span class="text-xs text-amber-400 font-medium">${o.score_reason || 'Требует оценки'}</span>
                                     </div>
                                 </div>
 
                                 <!-- Таймер SLA 5:00 -->
-                                <div class="text-right">
-                                    <div class="text-[11px] uppercase font-mono tracking-wider text-slate-400">SLA Таймер</div>
-                                    <div class="font-mono text-lg font-bold ${isUrgent ? 'text-rose-400 animate-pulse' : 'text-brand-cyan'}">
+                                <div class="sm:text-right shrink-0">
+                                    <div class="text-[10px] uppercase font-mono tracking-wider text-zinc-400">SLA Таймер</div>
+                                    <div class="font-mono text-lg font-bold ${isUrgent ? 'text-rose-400 animate-pulse' : 'text-emerald-400'}">
                                         ⏳ ${timeFormatted}
                                     </div>
                                 </div>
                             </div>
 
                             <!-- Текст заказа -->
-                            <div class="bg-dark-900 border border-dark-700/60 rounded-lg p-3 text-xs text-slate-300 font-sans leading-relaxed">
+                            <div class="p-3.5 rounded-lg bg-zinc-950/60 border border-white/5 text-xs text-zinc-300 font-sans leading-relaxed">
                                 ${o.clean_text}
                             </div>
 
                             <!-- Предложенный AI питч -->
-                            <div class="bg-dark-700/30 border border-dark-700 rounded-lg p-3 space-y-1.5">
+                            <div class="p-3.5 rounded-xl bg-zinc-900/50 border border-white/5 space-y-2">
                                 <div class="flex items-center justify-between text-xs">
-                                    <span class="text-slate-400 font-medium flex items-center gap-1.5">
-                                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-cyan-400"></i>
+                                    <span class="text-zinc-300 font-medium flex items-center gap-1.5">
+                                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-400"></i>
                                         <span>Сгенерированный отклик / Контр-оффер:</span>
                                     </span>
                                 </div>
-                                <textarea id="pitch_${o.id}" rows="2" class="w-full bg-dark-900 border border-dark-600 rounded p-2 text-xs text-slate-200 focus:outline-none focus:border-brand-cyan">${o.proposed_pitch || ''}</textarea>
+                                <textarea id="pitch_${o.id}" rows="2" class="vc-input w-full text-xs font-sans">${o.proposed_pitch || ''}</textarea>
                             </div>
 
                             <!-- Действия -->
-                            <div class="flex items-center justify-end gap-2.5 pt-1">
-                                <button onclick="rejectOrder(${o.id})" class="text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition">
+                            <div class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                                <button onclick="rejectOrder(${o.id})" class="vc-btn vc-btn-danger text-xs">
                                     <i data-lucide="x" class="w-3.5 h-3.5"></i>
                                     <span>Отклонить</span>
                                 </button>
-                                <button onclick="approveOrder(${o.id})" class="text-xs bg-emerald-500 hover:bg-emerald-400 text-dark-900 font-bold px-4 py-2 rounded-lg flex items-center gap-1.5 transition shadow-lg shadow-emerald-500/10">
+                                <button onclick="approveOrder(${o.id})" class="vc-btn vc-btn-primary text-xs">
                                     <i data-lucide="send" class="w-3.5 h-3.5"></i>
                                     <span>Одобрить и отправить в ЛС</span>
                                 </button>
@@ -1569,21 +1800,21 @@
             const container = document.getElementById('allOrdersList');
 
             container.innerHTML = orders.map(o => `
-                <div class="bg-dark-800 border border-dark-700/60 rounded-lg p-3 text-xs flex items-center justify-between gap-4 font-mono">
-                    <div class="flex items-center gap-3">
-                        <span class="px-2 py-0.5 rounded text-[10px] ${
-                            o.status === 'SENT' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
-                            o.status === 'PENDING_APPROVAL' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
-                            o.status === 'SCAM_PROCLADKA' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' :
-                            o.status === 'EXPIRED' ? 'bg-slate-700 text-slate-400' : 'bg-dark-700 text-slate-300'
+                <div class="vc-panel p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono">
+                    <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+                        <span class="vc-badge ${
+                            o.status === 'SENT' ? 'vc-badge-success' :
+                            o.status === 'PENDING_APPROVAL' ? 'vc-badge-warning' :
+                            o.status === 'SCAM_PROCLADKA' ? 'vc-badge-danger' :
+                            'vc-badge-neutral'
                         }">${o.status}</span>
-                        <span class="text-slate-400">${o.source_channel}</span>
-                        <span class="text-slate-200">@${o.author_username || 'anon'}</span>
-                        <span class="text-slate-400 truncate max-w-md">${o.clean_text}</span>
+                        <span class="text-zinc-400">${o.source_channel}</span>
+                        <span class="text-zinc-200">@${o.author_username || 'anon'}</span>
+                        <span class="text-zinc-400 truncate max-w-xs sm:max-w-md font-sans">${o.clean_text}</span>
                     </div>
-                    <div class="flex items-center gap-3">
-                        <span class="text-amber-300 font-bold">${o.score} pts</span>
-                        <span class="text-slate-500">${o.detected_at?.slice(11, 19) || ''}</span>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <span class="text-amber-400 font-bold">${o.score} pts</span>
+                        <span class="text-zinc-500">${o.detected_at?.slice(11, 19) || ''}</span>
                     </div>
                 </div>
             `).join('');
@@ -1595,22 +1826,22 @@
             const container = document.getElementById('accountsGrid');
 
             container.innerHTML = accounts.map(a => `
-                <div class="bg-dark-800 border border-dark-700 rounded-xl p-4 space-y-3">
+                <div class="vc-panel p-4 space-y-3">
                     <div class="flex items-center justify-between">
                         <span class="font-mono text-xs font-bold text-white">${a.phone}</span>
-                        <span class="text-[10px] font-mono px-2 py-0.5 rounded ${a.can_send ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}">${a.status}</span>
+                        <span class="vc-badge ${a.can_send ? 'vc-badge-success' : 'vc-badge-warning'} font-mono">${a.status}</span>
                     </div>
-                    <div class="text-xs text-slate-400">Роль: <span class="text-brand-cyan font-mono">${a.role}</span></div>
+                    <div class="text-xs text-zinc-400">Роль: <span class="text-emerald-400 font-mono">${a.role}</span></div>
                     <div class="space-y-1">
-                        <div class="flex justify-between text-xs font-mono text-slate-400">
+                        <div class="flex justify-between text-xs font-mono text-zinc-400">
                             <span>Лимит неконтактов:</span>
                             <span class="text-white">${a.messages_sent_today} / ${a.daily_limit}</span>
                         </div>
-                        <div class="w-full h-1.5 bg-dark-700 rounded-full overflow-hidden">
-                            <div class="h-full bg-brand-cyan" style="width: ${(a.messages_sent_today / a.daily_limit) * 100}%"></div>
+                        <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                            <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full" style="width: ${(a.messages_sent_today / a.daily_limit) * 100}%"></div>
                         </div>
                     </div>
-                    <div class="text-[11px] font-mono text-slate-500 truncate">Proxy: ${a.proxy || 'Direct/Mobile'}</div>
+                    <div class="text-[11px] font-mono text-zinc-500 truncate">Proxy: ${a.proxy || 'Direct/Mobile'}</div>
                 </div>
             `).join('');
         }
