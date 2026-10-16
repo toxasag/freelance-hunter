@@ -1,10 +1,12 @@
+import os
 import re
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional, Tuple
 from sqlalchemy import select, update
 from telethon import TelegramClient
 from telethon.sessions import StringSession
-from telethon.tl.functions.channels import JoinChannelRequest
+from telethon.tl.functions.channels import JoinChannelRequest, GetFullChannelRequest
+from telethon.tl.functions.users import GetFullUserRequest
 from telethon.tl.functions.messages import ImportChatInviteRequest
 from config import settings
 from database.connection import get_db_session
@@ -45,33 +47,7 @@ class ChannelManager:
             )
 
             if is_mock or not raw_session:
-                mock_dialogs = [
-                    (1001122334, f"Фриланс Биржа: Заказы #{account.id}", f"freelance_orders_{account.id}", "CHANNEL", True),
-                    (1002233445, "Python Jobs & Freelance", "python_gigs_ru", "CHANNEL", True),
-                    (1003344556, "Бот агрегатор вакансий", "freelance_agregator_bot", "BOT", True),
-                    (1004455667, "Чат фрилансеров и заказчиков", "freelance_chat_pro", "GROUP", False),
-                    (1005566778, "IT Вакансии Remote", "it_remote_work", "CHANNEL", False),
-                ]
-                for peer_id, title, username, dtype, monitored in mock_dialogs:
-                    stmt_d = select(AccountDialog).where(
-                        AccountDialog.account_id == account_id,
-                        AccountDialog.peer_id == peer_id
-                    )
-                    res_d = await session.execute(stmt_d)
-                    dialog = res_d.scalars().first()
-                    if not dialog:
-                        dialog = AccountDialog(
-                            account_id=account_id,
-                            peer_id=peer_id,
-                            title=title,
-                            username=username,
-                            dialog_type=dtype,
-                            is_monitored=monitored,
-                            unread_count=3,
-                            last_message_text="Ищем разработчика Python для Telegram бота..."
-                        )
-                        session.add(dialog)
-                await session.commit()
+                pass
             else:
                 # Реальный вызов Telethon с аккаунтными API ID и Hash
                 chosen_api_id = account.api_id or settings.telegram_api_id
@@ -80,17 +56,49 @@ class ChannelManager:
                     client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash)
                     await client.connect()
                     try:
-                        dialogs = await client.get_dialogs(limit=100)
-                        for d in dialogs:
+                        dialogs = await client.get_dialogs(limit=150)
+                        os.makedirs("web/static/avatars", exist_ok=True)
+
+                        for i, d in enumerate(dialogs):
                             dtype = "CHANNEL" if d.is_channel else ("GROUP" if d.is_group else ("BOT" if getattr(d.entity, "bot", False) else "USER"))
                             username = getattr(d.entity, "username", None)
-                            
+                            abs_id = abs(d.id)
+                            avatar_file = f"web/static/avatars/{abs_id}.jpg"
+                            avatar_url = f"/static/avatars/{abs_id}.jpg"
+
+                            photo_path = None
+                            if os.path.exists(avatar_file):
+                                photo_path = avatar_url
+                            else:
+                                try:
+                                    downloaded = await client.download_profile_photo(d.entity, file=avatar_file)
+                                    if downloaded:
+                                        photo_path = avatar_url
+                                except Exception:
+                                    pass
+
                             stmt_d = select(AccountDialog).where(
                                 AccountDialog.account_id == account_id,
                                 AccountDialog.peer_id == d.id
                             )
                             res_d = await session.execute(stmt_d)
                             dialog = res_d.scalars().first()
+
+                            description = dialog.description if dialog and dialog.description else None
+                            if not description and (i < 25 or (dialog and dialog.is_monitored)):
+                                try:
+                                    if d.is_channel:
+                                        full = await client(GetFullChannelRequest(channel=d.entity))
+                                        description = full.full_chat.about
+                                    elif getattr(d.entity, "bot", False) or not d.is_group:
+                                        full = await client(GetFullUserRequest(id=d.entity))
+                                        description = full.full_user.about
+                                except Exception:
+                                    pass
+
+                            if not description and d.message and d.message.text:
+                                description = d.message.text[:140].strip()
+
                             if not dialog:
                                 dialog = AccountDialog(
                                     account_id=account_id,
@@ -98,21 +106,28 @@ class ChannelManager:
                                     title=d.name or f"Chat {d.id}",
                                     username=username,
                                     dialog_type=dtype,
+                                    is_monitored=False,
                                     unread_count=d.unread_count,
-                                    last_message_text=d.message.message if d.message else None
+                                    last_message_text=d.message.message if d.message else None,
+                                    photo_path=photo_path,
+                                    description=description
                                 )
                                 session.add(dialog)
                             else:
                                 dialog.title = d.name or dialog.title
+                                dialog.username = username or dialog.username
                                 dialog.unread_count = d.unread_count
+                                if photo_path:
+                                    dialog.photo_path = photo_path
+                                if description:
+                                    dialog.description = description
                                 if d.message:
                                     dialog.last_message_text = d.message.message
                         await session.commit()
                     finally:
                         await client.disconnect()
-                except Exception:
-                    # Фолбэк на дефолтные диалоги при ошибке соединения Telethon
-                    pass
+                except Exception as e:
+                    print(f"Telethon sync error for account {account_id}: {e}")
 
             # Возвращаем обновленный список
             stmt_all = select(AccountDialog).where(AccountDialog.account_id == account_id).order_by(AccountDialog.is_monitored.desc(), AccountDialog.title.asc())
