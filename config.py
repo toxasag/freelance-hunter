@@ -5,8 +5,8 @@ from cryptography.fernet import Fernet
 
 
 class Settings(BaseSettings):
-    # Порт сервера VibeForge
-    port: int = int(os.getenv("VIBEFORGE_PORT", os.getenv("PORT", "4820")))
+    # Порт приложения Freelance Hunter (дефолт 5601)
+    port: int = int(os.getenv("PORT", os.getenv("VIBEFORGE_SESSION_PORT", "5601")))
     host: str = "0.0.0.0"
     
     # База данных: по умолчанию локальный асинхронный SQLite
