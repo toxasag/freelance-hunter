@@ -1,0 +1,337 @@
+/* ==========================================================================
+   VibeCode Design System & DNA Tokens
+   Extracted from https://vibecode.team-big.ru/ for Freelance Hunter
+   ========================================================================== */
+
+:root {
+    --vc-bg-base: #09090b;
+    --vc-bg-surface: #121215;
+    --vc-bg-surface-elevated: #18181b;
+    --vc-bg-subtle: rgba(255, 255, 255, 0.04);
+    --vc-bg-hover: rgba(255, 255, 255, 0.08);
+    --vc-bg-active: rgba(255, 255, 255, 0.12);
+
+    --vc-border-subtle: rgba(255, 255, 255, 0.08);
+    --vc-border-strong: rgba(255, 255, 255, 0.15);
+    --vc-border-focus: #10b981;
+
+    --vc-text-primary: #f4f4f5;
+    --vc-text-secondary: #a1a1aa;
+    --vc-text-muted: #71717a;
+
+    --vc-accent-emerald: #10b981;
+    --vc-accent-emerald-glow: rgba(16, 185, 129, 0.25);
+    --vc-accent-indigo: #6366f1;
+    --vc-accent-cyan: #06b6d4;
+    --vc-accent-amber: #f59e0b;
+    --vc-accent-rose: #ef4444;
+
+    --vc-font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Inter, sans-serif;
+    --vc-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+/* Global Base & HTML */
+html.dark {
+    background-color: var(--vc-bg-base) !important;
+    color-scheme: dark;
+}
+
+body.vc-theme {
+    background-color: var(--vc-bg-base) !important;
+    color: var(--vc-text-primary) !important;
+    font-family: var(--vc-font-sans);
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -0.011em;
+}
+
+/* Obsidian Theme Overrides for Tailwind classes */
+.dark .bg-dark-900 {
+    background-color: var(--vc-bg-base) !important;
+}
+
+.dark .bg-dark-800 {
+    background-color: var(--vc-bg-surface) !important;
+}
+
+.dark .bg-dark-800\/80 {
+    background-color: rgba(18, 18, 21, 0.85) !important;
+}
+
+.dark .bg-dark-700 {
+    background-color: var(--vc-bg-surface-elevated) !important;
+}
+
+.dark .border-dark-700,
+.dark .border-dark-600 {
+    border-color: var(--vc-border-subtle) !important;
+}
+
+/* Header VibeCode Glass */
+header.vc-header {
+    background: rgba(18, 18, 21, 0.82) !important;
+    border-bottom: 1px solid var(--vc-border-subtle) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+}
+
+/* Panels & Cards */
+.vc-panel {
+    background: var(--vc-bg-surface);
+    border: 1px solid var(--vc-border-subtle);
+    border-radius: 12px;
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vc-panel:hover {
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.vc-panel-elevated {
+    background: var(--vc-bg-surface-elevated);
+    border: 1px solid var(--vc-border-strong);
+    border-radius: 12px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Tactile Buttons */
+.vc-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--vc-font-sans);
+    font-weight: 500;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    border-radius: 8px;
+    padding: 6px 14px;
+    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    cursor: pointer;
+    user-select: none;
+    text-decoration: none;
+    border: 1px solid transparent;
+}
+
+.vc-btn:active {
+    transform: scale(0.98);
+}
+
+.vc-btn-primary {
+    background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 12px var(--vc-accent-emerald-glow);
+}
+
+.vc-btn-primary:hover {
+    box-shadow: 0 2px 14px rgba(16, 185, 129, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    filter: brightness(1.05);
+}
+
+.vc-btn-secondary {
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--vc-text-primary);
+    border: 1px solid var(--vc-border-subtle);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.vc-btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--vc-border-strong);
+    color: #ffffff;
+}
+
+.vc-btn-ghost {
+    background: transparent;
+    color: var(--vc-text-secondary);
+    border: 1px solid transparent;
+}
+
+.vc-btn-ghost:hover {
+    background: var(--vc-bg-subtle);
+    color: var(--vc-text-primary);
+}
+
+.vc-btn-danger {
+    background: rgba(239, 68, 68, 0.1);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.vc-btn-danger:hover {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.4);
+}
+
+/* Segmented Tab Switcher (VibeCode signature tabs) */
+.vc-tabs-bar {
+    display: inline-flex;
+    background: rgba(18, 18, 21, 0.95);
+    border: 1px solid var(--vc-border-subtle);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 3px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.vc-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 14px;
+    border-radius: 7px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--vc-text-secondary);
+    background: transparent;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.vc-tab-btn:hover {
+    color: var(--vc-text-primary);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.vc-tab-btn.active {
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Live Indicators & Badges */
+.vc-dot-online {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px #10b981;
+    display: inline-block;
+    animation: vc-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes vc-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(0.92); }
+}
+
+.vc-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    font-family: var(--vc-font-mono);
+}
+
+.vc-badge-emerald {
+    background: rgba(16, 185, 129, 0.12);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.vc-badge-cyan {
+    background: rgba(6, 182, 212, 0.12);
+    color: #22d3ee;
+    border: 1px solid rgba(6, 182, 212, 0.25);
+}
+
+.vc-badge-indigo {
+    background: rgba(99, 102, 241, 0.12);
+    color: #818cf8;
+    border: 1px solid rgba(99, 102, 241, 0.25);
+}
+
+.vc-badge-amber {
+    background: rgba(245, 158, 11, 0.12);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+.vc-badge-rose {
+    background: rgba(239, 68, 68, 0.12);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.vc-badge-zinc {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--vc-text-secondary);
+    border: 1px solid var(--vc-border-subtle);
+}
+
+/* Form Controls & Inputs */
+.vc-input, 
+input[type="text"],
+input[type="password"],
+input[type="number"],
+select,
+textarea {
+    background: rgba(12, 12, 14, 0.9) !important;
+    border: 1px solid var(--vc-border-subtle) !important;
+    border-radius: 8px !important;
+    padding: 7px 12px;
+    color: var(--vc-text-primary) !important;
+    font-size: 0.8125rem;
+    font-family: var(--vc-font-sans);
+    outline: none !important;
+    transition: all 0.15s ease;
+}
+
+.vc-input:focus,
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="number"]:focus,
+select:focus,
+textarea:focus {
+    border-color: rgba(16, 185, 129, 0.5) !important;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2) !important;
+}
+
+::placeholder {
+    color: var(--vc-text-muted) !important;
+}
+
+/* Modals */
+.vc-modal-backdrop {
+    background: rgba(0, 0, 0, 0.8) !important;
+    backdrop-filter: blur(10px) !important;
+    -webkit-backdrop-filter: blur(10px) !important;
+}
+
+.vc-modal-card {
+    background: #121215 !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Custom Scrollbars */
+.vc-scroll::-webkit-scrollbar,
+.custom-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+.vc-scroll::-webkit-scrollbar-track,
+.custom-scroll::-webkit-scrollbar-track {
+    background: #09090b !important;
+}
+.vc-scroll::-webkit-scrollbar-thumb,
+.custom-scroll::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-radius: 4px;
+}
+.vc-scroll::-webkit-scrollbar-thumb:hover,
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.25) !important;
+}
