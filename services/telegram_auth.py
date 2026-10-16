@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional, Tuple
 import qrcode
-from telethon import TelegramClient
+from telethon import TelegramClient, functions, types
 from telethon.sessions import StringSession
 from telethon.errors import (
     SessionPasswordNeededError,
@@ -25,6 +25,64 @@ from telethon.errors import (
 from config import settings
 from database.connection import get_db_session
 from database.models import TelegramAccount, encrypt_session
+
+
+# Эмуляция официального Telegram Desktop для обхода антифрода и корректной доставки кодов
+CLIENT_DEVICE_PARAMS = {
+    "device_model": "Desktop",
+    "system_version": "Windows 10 64bit",
+    "app_version": "5.5.0 x64",
+    "lang_code": "ru",
+    "system_lang_code": "ru-RU"
+}
+
+
+def inspect_delivery_type(sent_type: Any) -> Tuple[str, str, str]:
+    """
+    Определяет точный способ доставки кода подтверждения Telegram.
+    Возвращает (delivery_type, title, instruction).
+    """
+    if isinstance(sent_type, types.auth.SentCodeTypeApp):
+        return (
+            "APP",
+            "Код отправлен в приложение Telegram",
+            "Telegram отправил код в ваш активный клиент. Откройте официальный Telegram на телефоне или компьютере и найдите служебный чат «Telegram» (ID 777000 с синей галочкой). Код находится там! Если чата нет сверху списка, проверьте папку «Архив»."
+        )
+    elif isinstance(sent_type, types.auth.SentCodeTypeSms):
+        return (
+            "SMS",
+            "Код отправлен в SMS на номер телефона",
+            "Telegram отправил обычное SMS на ваш номер. Внимание: российские операторы связи (Билайн, МТС, Мегафон, Т2) часто задерживают или блокируют SMS от Telegram. Если SMS не придет за 60 секунд, нажмите «Отправить повторно» или подключитесь по QR-коду."
+        )
+    elif isinstance(sent_type, types.auth.SentCodeTypeCall):
+        return (
+            "CALL",
+            "Входящий звонок от Telegram",
+            "Telegram совершает голосовой звонок на ваш номер. Ответьте на звонок — робот продиктует цифры кода."
+        )
+    elif isinstance(sent_type, (types.auth.SentCodeTypeFlashCall, types.auth.SentCodeTypeMissedCall)):
+        return (
+            "FLASH_CALL",
+            "Звонок-сброс от Telegram",
+            "Telegram делает проверочный звонок-сброс на ваш телефон. Кодом подтверждения являются последние цифры номера входящего звонка."
+        )
+    elif isinstance(sent_type, types.auth.SentCodeTypeEmailCode):
+        return (
+            "EMAIL",
+            "Код отправлен на ваш Email",
+            "Telegram отправил код подтверждения на привязанную к аккаунту электронную почту. Проверьте папку входящие и «Спам»."
+        )
+    elif isinstance(sent_type, types.auth.SentCodeTypeFragmentSms):
+        return (
+            "FRAGMENT",
+            "Код отправлен через Fragment",
+            "Код подтверждения для анонимного номера доступен на официальном портале fragment.com."
+        )
+    return (
+        "APP_OR_SMS",
+        "Код отправлен Telegram",
+        "Проверьте служебный чат «Telegram» (ID 777000) в приложении на телефоне, а также входящие SMS."
+    )
 
 
 def parse_socks_proxy(proxy_str: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -190,7 +248,8 @@ class TelegramAuthManager:
             StringSession(),
             chosen_api_id,
             chosen_api_hash,
-            proxy=proxy_dict
+            proxy=proxy_dict,
+            **CLIENT_DEVICE_PARAMS
         )
 
         try:
@@ -199,6 +258,9 @@ class TelegramAuthManager:
 
             # Сохраняем введенные рабочие ключи
             save_api_credentials_to_env(chosen_api_id, chosen_api_hash)
+
+            delivery_type, delivery_title, delivery_instruction = inspect_delivery_type(sent.type)
+            timeout_seconds = getattr(sent, "timeout", 60) or 60
 
             self.pending_auths[auth_id] = {
                 "type": "phone",
@@ -209,6 +271,10 @@ class TelegramAuthManager:
                 "client": client,
                 "is_test": False,
                 "phone_code_hash": sent.phone_code_hash,
+                "delivery_type": delivery_type,
+                "delivery_title": delivery_title,
+                "delivery_instruction": delivery_instruction,
+                "timeout": timeout_seconds,
                 "step": "WAIT_CODE"
             }
 
@@ -216,7 +282,11 @@ class TelegramAuthManager:
                 "auth_id": auth_id,
                 "status": "CODE_SENT",
                 "phone": norm_phone,
-                "message": f"Код подтверждения успешно отправлен в Telegram на номер {norm_phone}"
+                "delivery_type": delivery_type,
+                "delivery_title": delivery_title,
+                "delivery_instruction": delivery_instruction,
+                "timeout": timeout_seconds,
+                "message": f"Код отправлен: {delivery_title}"
             }
         except (ApiIdInvalidError, ApiIdPublishedFloodError):
             await client.disconnect()
@@ -364,6 +434,60 @@ class TelegramAuthManager:
         except Exception as e:
             return {"status": "ERROR", "error": f"Ошибка авторизации: {str(e)}"}
 
+    async def resend_phone_code(self, auth_id: str) -> Dict[str, Any]:
+        """
+        Повторная отправка кода / переключение на SMS через ResendCodeRequest.
+        """
+        ctx = self.pending_auths.get(auth_id)
+        if not ctx or ctx.get("type") != "phone":
+            return {"status": "ERROR", "error": "Сессия авторизации не найдена или устарела. Запросите код заново."}
+
+        if ctx.get("is_test"):
+            return {
+                "status": "CODE_SENT",
+                "message": "Тестовый код отправлен повторно",
+                "delivery_type": "APP",
+                "delivery_title": "Код отправлен в приложение Telegram",
+                "delivery_instruction": "Тестовый стенд активен. Введите любой 5-значный код (например, 12345).",
+                "timeout": 60
+            }
+
+        client: TelegramClient = ctx.get("client")
+        if not client:
+            return {"status": "ERROR", "error": "Клиент Telegram не подключен. Запросите код заново."}
+
+        try:
+            sent = await client(functions.auth.ResendCodeRequest(
+                phone_number=ctx["phone"],
+                phone_code_hash=ctx["phone_code_hash"]
+            ))
+            ctx["phone_code_hash"] = sent.phone_code_hash
+            timeout_seconds = getattr(sent, "timeout", 60) or 60
+            ctx["timeout"] = timeout_seconds
+            delivery_type, delivery_title, delivery_instruction = inspect_delivery_type(sent.type)
+            ctx["delivery_type"] = delivery_type
+            ctx["delivery_title"] = delivery_title
+            ctx["delivery_instruction"] = delivery_instruction
+
+            return {
+                "status": "CODE_SENT",
+                "message": f"Повторный запрос отправлен: {delivery_title}",
+                "delivery_type": delivery_type,
+                "delivery_title": delivery_title,
+                "delivery_instruction": delivery_instruction,
+                "timeout": timeout_seconds
+            }
+        except FloodWaitError as e:
+            return {
+                "status": "ERROR",
+                "error": f"Telegram просит подождать {e.seconds} сек перед повторной отправкой."
+            }
+        except Exception as e:
+            return {
+                "status": "ERROR",
+                "error": f"Ошибка повторной отправки кода: {str(e)}"
+            }
+
     async def start_qr_login(
         self,
         proxy: Optional[str] = None,
@@ -403,7 +527,8 @@ class TelegramAuthManager:
             StringSession(),
             chosen_api_id,
             chosen_api_hash,
-            proxy=proxy_dict
+            proxy=proxy_dict,
+            **CLIENT_DEVICE_PARAMS
         )
 
         try:

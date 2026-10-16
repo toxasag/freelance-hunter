@@ -250,6 +250,22 @@
             border-color: #10b981 !important;
             box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25) !important;
         }
+        .vc-modal-backdrop {
+            position: fixed !important;
+            inset: 0 !important;
+            background: rgba(0, 0, 0, 0.88) !important;
+            backdrop-filter: blur(16px) !important;
+            -webkit-backdrop-filter: blur(16px) !important;
+            z-index: 9999 !important;
+        }
+        .vc-modal-card {
+            background: #121215 !important;
+            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            border-radius: 16px !important;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+            position: relative !important;
+            z-index: 10000 !important;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col vc-theme vc-scroll">
@@ -1088,15 +1104,22 @@
 
                 <!-- Шаг 2: ввод кода и пароля -->
                 <div id="phoneStep2" class="hidden space-y-3.5">
-                    <div class="bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 p-3.5 rounded-xl text-xs space-y-1">
-                        <div class="font-bold flex items-center gap-1.5" id="phoneCodeSentMsg">Код отправлен</div>
-                        <div class="text-[11px] text-zinc-400 leading-relaxed">
-                            Откройте официальное приложение Telegram на смартфоне или компьютере — код придет в чат <b>«Служебные уведомления Telegram»</b> (service notifications).
+                    <!-- Блок статуса доставки кода -->
+                    <div id="phoneDeliveryBox" class="bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 p-3.5 rounded-xl text-xs space-y-1.5">
+                        <div class="font-bold flex items-center gap-2" id="phoneCodeSentMsg">
+                            <i data-lucide="send" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                            <span id="phoneDeliveryTitle">Код подтверждения отправлен</span>
+                        </div>
+                        <div id="phoneDeliveryInstruction" class="text-[11px] text-zinc-300 leading-relaxed font-sans">
+                            Откройте официальное приложение Telegram на смартфоне или компьютере — код придет в служебный чат <b>«Telegram»</b> (ID 777000 с синей галочкой).
                         </div>
                     </div>
 
                     <div class="space-y-1">
-                        <label class="text-zinc-300 font-medium">Код подтверждения из Telegram:</label>
+                        <label class="text-zinc-300 font-medium flex items-center justify-between">
+                            <span>Код подтверждения:</span>
+                            <span class="text-[10px] text-zinc-500 font-normal">Введите полученный 5-значный код</span>
+                        </label>
                         <input type="text" id="phoneCodeInput" placeholder="•••••" class="vc-input w-full font-mono text-center tracking-widest text-lg font-bold">
                     </div>
 
@@ -1111,14 +1134,32 @@
                         <span>Подтвердить и подключить аккаунт</span>
                     </button>
 
+                    <!-- Блок помощи: Что делать, если код не пришел -->
+                    <div class="bg-zinc-900/60 border border-white/5 rounded-xl p-3 text-xs space-y-2">
+                        <div class="flex items-center gap-1.5 text-amber-300 font-medium text-[11px]">
+                            <i data-lucide="help-circle" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+                            <span>Не пришел код в чат Telegram?</span>
+                        </div>
+                        <p class="text-[10.5px] text-zinc-400 leading-relaxed font-sans">
+                            • Проверьте папку <b>«Архив»</b> и заглушенные чаты в Telegram.<br>
+                            • Если код не дошел, запросите повторную отправку по кнопке ниже:
+                        </p>
+                        <button id="btnResendPhoneCode" type="button" onclick="resendPhoneCode()" disabled class="vc-btn vc-btn-secondary text-xs w-full justify-center text-zinc-400 cursor-not-allowed">
+                            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                            <span>Отправить повторно через <span id="resendCountdown" class="font-mono font-bold text-amber-300">60</span>с</span>
+                        </button>
+                    </div>
+
+                    <!-- Быстрый вход по QR-коду без кодов и СМС -->
+                    <button type="button" onclick="switchAuthMethod('qr')" class="vc-btn vc-btn-secondary text-emerald-400 hover:text-emerald-300 border-emerald-500/30 text-xs w-full justify-center py-2">
+                        <i data-lucide="qr-code" class="w-4 h-4 text-emerald-400"></i>
+                        <span>Войти по QR-коду за 2 секунды (без SMS и кодов)</span>
+                    </button>
+
                     <div class="flex items-center justify-between pt-1 text-[11px]">
                         <button onclick="backToPhoneStep1()" class="text-zinc-400 hover:text-white flex items-center gap-1 transition">
                             <i data-lucide="arrow-left" class="w-3 h-3"></i>
                             <span>Изменить номер</span>
-                        </button>
-                        <button onclick="switchAuthMethod('qr')" class="text-emerald-400 hover:underline flex items-center gap-1">
-                            <i data-lucide="qr-code" class="w-3 h-3"></i>
-                            <span>Войти по QR-коду быстрее</span>
                         </button>
                     </div>
                 </div>
@@ -1461,6 +1502,7 @@
         // ==========================================
         let currentAuthId = null;
         let qrPollInterval = null;
+        let resendTimerInterval = null;
 
         function openAuthModal() {
             document.getElementById('authModal').classList.remove('hidden');
@@ -1470,6 +1512,7 @@
         function closeAuthModal() {
             document.getElementById('authModal').classList.add('hidden');
             if (qrPollInterval) clearInterval(qrPollInterval);
+            if (resendTimerInterval) clearInterval(resendTimerInterval);
         }
 
         function switchAuthMethod(method) {
@@ -1480,6 +1523,7 @@
                 document.getElementById('authSectionPhone').classList.add('hidden');
                 if (btnQr) btnQr.classList.add('active');
                 if (btnPhone) btnPhone.classList.remove('active');
+                if (resendTimerInterval) clearInterval(resendTimerInterval);
                 startQrAuth();
             } else {
                 document.getElementById('authSectionQr').classList.add('hidden');
@@ -1499,11 +1543,71 @@
             document.getElementById('phoneStep1').classList.remove('hidden');
             document.getElementById('phoneStep2').classList.add('hidden');
             document.getElementById('phone2faSection').classList.add('hidden');
+            if (resendTimerInterval) clearInterval(resendTimerInterval);
             const btn = document.getElementById('btnSendPhoneCode');
             if (btn) {
                 btn.disabled = false;
                 btn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i><span>Отправить код в Telegram</span>`;
                 lucide.createIcons();
+            }
+        }
+
+        function startResendCountdown(seconds) {
+            if (resendTimerInterval) clearInterval(resendTimerInterval);
+            let left = seconds || 60;
+            const btn = document.getElementById('btnResendPhoneCode');
+            if (btn) {
+                btn.disabled = true;
+                btn.className = 'vc-btn vc-btn-secondary text-xs w-full justify-center text-zinc-400 cursor-not-allowed';
+                btn.innerHTML = `<i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i><span>Отправить повторно через <span id="resendCountdown" class="font-mono font-bold text-amber-300">${left}</span>с</span>`;
+                lucide.createIcons();
+            }
+
+            resendTimerInterval = setInterval(() => {
+                left--;
+                const span = document.getElementById('resendCountdown');
+                if (span) span.innerText = left;
+                if (left <= 0) {
+                    clearInterval(resendTimerInterval);
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.className = 'vc-btn vc-btn-secondary text-xs w-full justify-center text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/10 cursor-pointer';
+                        btn.innerHTML = `<i data-lucide="rotate-cw" class="w-3.5 h-3.5 text-emerald-400"></i><span>Запросить код повторно / через SMS</span>`;
+                        lucide.createIcons();
+                    }
+                }
+            }, 1000);
+        }
+
+        async function resendPhoneCode() {
+            if (!currentAuthId) return;
+            const btn = document.getElementById('btnResendPhoneCode');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-emerald-400 border-t-transparent rounded-full"></span><span>Повторный запрос MTProto...</span>`;
+            }
+
+            try {
+                const res = await fetch('/api/auth/phone/resend', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ auth_id: currentAuthId })
+                });
+                const data = await res.json();
+                if (data.status === 'CODE_SENT') {
+                    const titleEl = document.getElementById('phoneDeliveryTitle');
+                    if (titleEl) titleEl.innerText = data.delivery_title || 'Повторный запрос отправлен';
+                    const descEl = document.getElementById('phoneDeliveryInstruction');
+                    if (descEl) descEl.innerHTML = data.delivery_instruction || data.message;
+                    startResendCountdown(data.timeout || 60);
+                    alert(data.message || 'Код отправлен повторно!');
+                } else {
+                    alert(data.error || 'Не удалось повторно запросить код');
+                    startResendCountdown(30);
+                }
+            } catch (err) {
+                alert('Ошибка сети: ' + err.message);
+                startResendCountdown(30);
             }
         }
 
@@ -1603,9 +1707,16 @@
                     currentAuthId = data.auth_id;
                     document.getElementById('phoneStep1').classList.add('hidden');
                     document.getElementById('phoneStep2').classList.remove('hidden');
-                    const msgEl = document.getElementById('phoneCodeSentMsg');
-                    if (msgEl) msgEl.innerText = data.message || `Код отправлен на ${phone}`;
+
+                    const titleEl = document.getElementById('phoneDeliveryTitle');
+                    if (titleEl) titleEl.innerText = data.delivery_title || 'Код подтверждения отправлен';
+
+                    const descEl = document.getElementById('phoneDeliveryInstruction');
+                    if (descEl) descEl.innerHTML = data.delivery_instruction || data.message || `Код отправлен на номер ${phone}`;
+
+                    startResendCountdown(data.timeout || 60);
                     setTimeout(() => document.getElementById('phoneCodeInput')?.focus(), 100);
+                    lucide.createIcons();
                 } else {
                     if (data.error && (data.error.includes('API ID') || data.error.includes('my.telegram.org'))) {
                         document.getElementById('apiSettingsBlock')?.classList.remove('hidden');

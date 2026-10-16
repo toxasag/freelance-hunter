@@ -209,6 +209,16 @@ async def complete_phone_auth(payload: Dict[str, Any] = Body(...)):
     return res
 
 
+@api_router.post("/auth/phone/resend")
+async def resend_phone_auth(payload: Dict[str, Any] = Body(...)):
+    """Повторная отправка кода или переключение на SMS через MTProto ResendCodeRequest."""
+    auth_id = payload.get("auth_id")
+    if not auth_id:
+        raise HTTPException(status_code=400, detail="Укажите auth_id")
+    res = await telegram_auth.resend_phone_code(auth_id=auth_id)
+    return res
+
+
 @api_router.post("/auth/qr/start")
 async def start_qr_auth(payload: Dict[str, Any] = Body(default={})):
     """Старт авторизации по QR-коду."""
