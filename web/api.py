@@ -427,8 +427,9 @@ async def test_telegram_settings(payload: Dict[str, Any] = Body(default={})):
     from telethon import TelegramClient
     from telethon.sessions import StringSession
     from telethon.errors import ApiIdInvalidError, ApiIdPublishedFloodError
+    from services.telegram_auth import CLIENT_DEVICE_PARAMS
 
-    client = TelegramClient(StringSession(), api_id, api_hash)
+    client = TelegramClient(StringSession(), api_id, api_hash, **CLIENT_DEVICE_PARAMS)
     try:
         await client.connect()
         try:

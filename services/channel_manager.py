@@ -14,6 +14,8 @@ from database.models import (
     TelegramAccount, AccountDialog, ForwardDiscoveryRule, DiscoveredChannel, decrypt_session
 )
 from services.approval_notifier import notifier
+from services.telegram_auth import CLIENT_DEVICE_PARAMS
+
 
 
 class ChannelManager:
@@ -53,7 +55,7 @@ class ChannelManager:
                 chosen_api_id = account.api_id or settings.telegram_api_id
                 chosen_api_hash = account.api_hash or settings.telegram_api_hash
                 try:
-                    client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash)
+                    client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
                     await client.connect()
                     try:
                         dialogs = await client.get_dialogs(limit=150)
@@ -225,7 +227,7 @@ class ChannelManager:
 
             chosen_api_id = account.api_id or settings.telegram_api_id
             chosen_api_hash = account.api_hash or settings.telegram_api_hash
-            client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash)
+            client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
 
             await client.connect()
             try:
@@ -408,7 +410,7 @@ class ChannelManager:
             if not is_mock_acc and (account.api_id or (settings.telegram_api_id and settings.telegram_api_id != 2040)):
                 chosen_api_id = account.api_id or settings.telegram_api_id
                 chosen_api_hash = account.api_hash or settings.telegram_api_hash
-                client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash)
+                client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
                 await client.connect()
                 try:
                     await client(JoinChannelRequest(discovered.channel_username))
