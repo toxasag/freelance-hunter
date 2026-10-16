@@ -20,33 +20,7 @@ async def lifespan(app: FastAPI):
     # 1. Инициализация таблиц БД
     await init_db()
 
-    # 2. Инициализация пула аккаунтов (демо-сессии при первом старте)
-    async with get_db_session() as session:
-        res = await session.execute(select(TelegramAccount))
-        if not res.scalars().first():
-            # Заводим Аккаунт 1 (Harvester/Сбор) и пул Outreach аккаунтов
-            accounts_data = [
-                ("+79991112233", "harvester_primary", "HARVESTER", "socks5://proxy1.mobile.lan:1080"),
-                ("+79992223344", "outreach_alpha", "OUTREACH", "socks5://proxy2.mobile.lan:1080"),
-                ("+79993334455", "outreach_beta", "OUTREACH", "socks5://proxy3.mobile.lan:1080"),
-                ("+79994445566", "outreach_gamma", "OUTREACH", "socks5://proxy4.mobile.lan:1080"),
-                ("+79995556677", "outreach_delta", "OUTREACH", "socks5://proxy5.mobile.lan:1080"),
-            ]
-            for phone, uname, role, proxy in accounts_data:
-                dummy_session = encrypt_session(f"1BJW_{uname}_dummy_string_session")
-                acc = TelegramAccount(
-                    phone=phone,
-                    username=uname,
-                    role=role,
-                    proxy=proxy,
-                    encrypted_session=dummy_session,
-                    messages_sent_today=0,
-                    status="ACTIVE"
-                )
-                session.add(acc)
-            await session.commit()
-
-    # 3. Запуск фонового мониторинга SLA 5 минут
+    # 2. Запуск фонового мониторинга SLA 5 минут
     sla_task = asyncio.create_task(notifier.start_sla_monitor())
 
     yield
@@ -60,6 +34,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Freelance Hunter Core", lifespan=lifespan)
+
+# Монтирование статических файлов для аватарок диалогов
+from fastapi.staticfiles import StaticFiles
+STATIC_DIR = os.path.join(BASE_DIR, "static")
+os.makedirs(os.path.join(STATIC_DIR, "avatars"), exist_ok=True)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
 app.include_router(api_router)
 
 

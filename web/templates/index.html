@@ -272,7 +272,7 @@
                             <tr>
                                 <th class="p-3.5">Сбор</th>
                                 <th class="p-3.5">Тип</th>
-                                <th class="p-3.5">Название источника</th>
+                                <th class="p-3.5">Источник (Аватар, Название, Описание)</th>
                                 <th class="p-3.5">Юзернейм</th>
                                 <th class="p-3.5">Сбор / Непрочитано</th>
                                 <th class="p-3.5">Последнее сообщение</th>
@@ -972,60 +972,137 @@
             const sel = document.getElementById('accountSelect');
             const ruleSel = document.getElementById('ruleTargetAccount');
             
-            const options = accounts.map(a => `<option value="${a.id}">${a.phone} (${a.username || a.role})</option>`).join('');
+            if (!accounts || accounts.length === 0) {
+                if (sel) sel.innerHTML = '<option value="">Нет подключенных аккаунтов</option>';
+                if (ruleSel) ruleSel.innerHTML = '<option value="">Нет доступных аккаунтов</option>';
+                return [];
+            }
+            
+            const options = accounts.map(a => `<option value="${a.id}">${a.phone} (${a.username ? '@' + a.username : a.role})</option>`).join('');
             if (sel) sel.innerHTML = options;
             if (ruleSel) ruleSel.innerHTML = options;
             
             if (accounts.length > 1 && ruleSel) {
-                // По умолчанию правило ставит второй аккаунт на подписку
                 ruleSel.value = accounts[1].id;
             }
+            return accounts;
         }
 
         async function loadAccountDialogs() {
             const sel = document.getElementById('accountSelect');
-            const accId = sel.value || 1;
-            const res = await fetch(`/api/accounts/${accId}/dialogs`);
-            const dialogs = await res.json();
-            
-            document.getElementById('dialogsCount').innerText = dialogs.length;
             const tbody = document.getElementById('dialogsTableBody');
-            
-            tbody.innerHTML = dialogs.map(d => {
-                const icon = d.dialog_type === 'CHANNEL' ? 'radio' : (d.dialog_type === 'BOT' ? 'bot' : 'users');
-                const badgeColor = d.dialog_type === 'CHANNEL' ? 'text-brand-cyan bg-cyan-500/10' : (d.dialog_type === 'BOT' ? 'text-amber-400 bg-amber-500/10' : 'text-slate-300 bg-slate-700');
-                const harvestInfo = d.last_harvested_at 
-                    ? `<span class="text-[10px] text-emerald-400 font-mono block">Сбор: ${new Date(d.last_harvested_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>` 
-                    : '<span class="text-[10px] text-slate-500 font-mono block">Еще не опрашивался</span>';
+            const countEl = document.getElementById('dialogsCount');
 
-                return `
-                    <tr class="hover:bg-dark-700/30 transition">
-                        <td class="p-3.5">
-                            <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" onchange="toggleMonitor(${d.id}, this.checked)" ${d.is_monitored ? 'checked' : ''} class="sr-only peer">
-                                <div class="w-9 h-5 bg-dark-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
-                            </label>
-                        </td>
-                        <td class="p-3.5">
-                            <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded ${badgeColor}">${d.dialog_type}</span>
-                        </td>
-                        <td class="p-3.5 font-bold text-white flex items-center gap-2">
-                            <i data-lucide="${icon}" class="w-3.5 h-3.5 text-slate-400"></i>
-                            <span>${d.title}</span>
-                        </td>
-                        <td class="p-3.5 font-mono text-cyan-400">${d.username ? '@' + d.username : '—'}</td>
-                        <td class="p-3.5 font-mono">
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-white font-bold">${d.unread_count || 0}</span>
-                                <span class="text-[10px] text-slate-400">непрочт.</span>
-                            </div>
-                            ${harvestInfo}
-                        </td>
-                        <td class="p-3.5 text-slate-400 truncate max-w-xs">${d.last_message_text || '—'}</td>
-                    </tr>
-                `;
-            }).join('');
-            lucide.createIcons();
+            if (!sel || !sel.value || sel.value === "") {
+                const loadedAccs = await populateAccountSelectors();
+                if (!loadedAccs || loadedAccs.length === 0 || !sel.value) {
+                    if (countEl) countEl.innerText = '0';
+                    if (tbody) {
+                        tbody.innerHTML = `
+                            <tr>
+                                <td colspan="6" class="p-8 text-center text-slate-400">
+                                    <div class="flex flex-col items-center justify-center space-y-3">
+                                        <div class="w-12 h-12 rounded-full bg-dark-700/80 flex items-center justify-center text-slate-400">
+                                            <i data-lucide="user-x" class="w-6 h-6"></i>
+                                        </div>
+                                        <div class="text-sm font-medium text-slate-300">Нет подключенных аккаунтов</div>
+                                        <p class="text-xs text-slate-500 max-w-sm">Подключите рабочий Telegram-аккаунт через QR-код или по номеру телефона, чтобы выбрать каналы и ботов для сбора заказов.</p>
+                                        <button onclick="switchTab('accounts')" class="mt-2 bg-brand-cyan hover:bg-cyan-400 text-dark-900 font-bold px-4 py-2 rounded-lg text-xs flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/10">
+                                            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                                            <span>Подключить аккаунт</span>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        `;
+                        lucide.createIcons();
+                    }
+                    return;
+                }
+            }
+
+            const accId = sel.value;
+            tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400"><div class="flex items-center justify-center gap-2"><span class="animate-spin inline-block w-4 h-4 border-2 border-brand-cyan border-t-transparent rounded-full"></span><span>Загрузка и синхронизация источников...</span></div></td></tr>`;
+            
+            try {
+                const res = await fetch(`/api/accounts/${accId}/dialogs`);
+                const dialogs = await res.json();
+                
+                if (countEl) countEl.innerText = dialogs.length;
+                
+                if (dialogs.length === 0) {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="6" class="p-8 text-center text-slate-400">
+                                <div class="flex flex-col items-center justify-center space-y-2">
+                                    <i data-lucide="inbox" class="w-8 h-8 text-slate-600"></i>
+                                    <div class="text-sm font-medium text-slate-300">Диалоги не найдены</div>
+                                    <p class="text-xs text-slate-500">На этом аккаунте нет доступных каналов, чатов или ботов.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                    lucide.createIcons();
+                    return;
+                }
+
+                tbody.innerHTML = dialogs.map(d => {
+                    const icon = d.dialog_type === 'CHANNEL' ? 'radio' : (d.dialog_type === 'BOT' ? 'bot' : 'users');
+                    const badgeColor = d.dialog_type === 'CHANNEL' ? 'text-brand-cyan bg-cyan-500/10' : (d.dialog_type === 'BOT' ? 'text-amber-400 bg-amber-500/10' : 'text-slate-300 bg-slate-700');
+                    const harvestInfo = d.last_harvested_at 
+                        ? `<span class="text-[10px] text-emerald-400 font-mono block">Сбор: ${new Date(d.last_harvested_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>` 
+                        : '<span class="text-[10px] text-slate-500 font-mono block">Еще не опрашивался</span>';
+
+                    const cleanTitle = (d.title || 'Источник').replace(/"/g, '&quot;');
+                    const initial = (d.title || '?').trim()[0]?.toUpperCase() || '?';
+                    const avatarHtml = d.photo_path
+                        ? `<img src="${d.photo_path}" alt="" class="w-10 h-10 rounded-full object-cover ring-1 ring-dark-600 shrink-0" onerror="this.outerHTML='<div class=\\'w-10 h-10 rounded-full bg-gradient-to-tr from-cyan-600 to-indigo-600 flex items-center justify-center font-bold text-white text-xs shrink-0\\'>${initial}</div>'"/>`
+                        : `<div class="w-10 h-10 rounded-full bg-gradient-to-tr from-cyan-600 to-indigo-600 flex items-center justify-center font-bold text-white text-xs shrink-0">${initial}</div>`;
+
+                    const descEscaped = d.description ? d.description.replace(/"/g, '&quot;') : '';
+                    const descHtml = d.description 
+                        ? `<p class="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-relaxed" title="${descEscaped}">${d.description}</p>`
+                        : `<p class="text-[11px] text-slate-600 italic mt-0.5">Описание отсутствует</p>`;
+
+                    return `
+                        <tr class="hover:bg-dark-700/30 transition">
+                            <td class="p-3.5">
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" onchange="toggleMonitor(${d.id}, this.checked)" ${d.is_monitored ? 'checked' : ''} class="sr-only peer">
+                                    <div class="w-9 h-5 bg-dark-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                                </label>
+                            </td>
+                            <td class="p-3.5">
+                                <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded ${badgeColor}">${d.dialog_type}</span>
+                            </td>
+                            <td class="p-3.5">
+                                <div class="flex items-center gap-3">
+                                    ${avatarHtml}
+                                    <div class="min-w-0 max-w-sm">
+                                        <div class="font-bold text-white flex items-center gap-1.5 truncate">
+                                            <i data-lucide="${icon}" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                                            <span class="truncate" title="${cleanTitle}">${d.title}</span>
+                                        </div>
+                                        ${descHtml}
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="p-3.5 font-mono text-cyan-400">${d.username ? '@' + d.username : '—'}</td>
+                            <td class="p-3.5 font-mono">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-white font-bold">${d.unread_count || 0}</span>
+                                    <span class="text-[10px] text-slate-400">непрочт.</span>
+                                </div>
+                                ${harvestInfo}
+                            </td>
+                            <td class="p-3.5 text-slate-400 truncate max-w-xs">${d.last_message_text || '—'}</td>
+                        </tr>
+                    `;
+                }).join('');
+                lucide.createIcons();
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-rose-400">Ошибка загрузки диалогов: ${err.message}</td></tr>`;
+            }
         }
 
         async function triggerAccountHarvest() {

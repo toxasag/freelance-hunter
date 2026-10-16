@@ -40,6 +40,10 @@ async def init_db():
                     sync_conn.execute(text("ALTER TABLE account_dialogs ADD COLUMN last_read_message_id BIGINT DEFAULT 0"))
                 if 'last_harvested_at' not in d_columns:
                     sync_conn.execute(text("ALTER TABLE account_dialogs ADD COLUMN last_harvested_at DATETIME"))
+                if 'description' not in d_columns:
+                    sync_conn.execute(text("ALTER TABLE account_dialogs ADD COLUMN description TEXT"))
+                if 'photo_path' not in d_columns:
+                    sync_conn.execute(text("ALTER TABLE account_dialogs ADD COLUMN photo_path VARCHAR(500)"))
         await conn.run_sync(migrate_columns)
 
 

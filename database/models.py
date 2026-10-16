@@ -212,6 +212,8 @@ class AccountDialog(Base):
     last_message_text = Column(Text, nullable=True)
     last_read_message_id = Column(BigInteger, default=0)
     last_harvested_at = Column(DateTime, nullable=True)
+    description = Column(Text, nullable=True)
+    photo_path = Column(String(500), nullable=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -227,6 +229,8 @@ class AccountDialog(Base):
             "last_message_text": self.last_message_text,
             "last_read_message_id": self.last_read_message_id or 0,
             "last_harvested_at": self.last_harvested_at.isoformat() if self.last_harvested_at else None,
+            "description": self.description,
+            "photo_path": self.photo_path,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None
         }
 
