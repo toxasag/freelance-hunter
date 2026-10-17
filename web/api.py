@@ -752,6 +752,61 @@ async def trigger_scheduler_step_now():
     return await subscription_scheduler.step_auto_subscribe()
 
 
+# ==========================================
+# ЭНДПОИНТЫ АУДИТА ИСТОЧНИКОВ И САНИТАРНОЙ ОЧИСТКИ
+# ==========================================
+
+from services.source_auditor import source_auditor
+
+
+@api_router.post("/audit/prune")
+async def api_audit_prune_sources(payload: Dict[str, Any] = Body(default={})):
+    """Проверка активности источников (TTL 30 дней) и отписка от мертвых каналов."""
+    account_id = payload.get("account_id", 1)
+    days_threshold = payload.get("days_threshold", 30)
+    dry_run = payload.get("dry_run", True)
+    limit = payload.get("limit", 50)
+    return await source_auditor.audit_and_prune_sources(
+        account_id=int(account_id),
+        days_threshold=int(days_threshold),
+        dry_run=bool(dry_run),
+        max_channels=int(limit)
+    )
+
+
+@api_router.post("/audit/similar")
+async def api_discover_similar_channels(payload: Dict[str, Any] = Body(default={})):
+    """Дискавери похожих каналов через Telegram Recommendations API."""
+    account_id = payload.get("account_id", 1)
+    source_channels = payload.get("source_channels")
+    dry_run = payload.get("dry_run", True)
+    auto_subscribe = payload.get("auto_subscribe", False)
+    limit = payload.get("limit", 30)
+    return await source_auditor.discover_similar_channels(
+        account_id=int(account_id),
+        source_channels=source_channels,
+        dry_run=bool(dry_run),
+        auto_subscribe=bool(auto_subscribe),
+        limit_recommendations=int(limit)
+    )
+
+
+@api_router.post("/audit/clean-spam")
+async def api_clean_spam_dialogs(payload: Dict[str, Any] = Body(default={})):
+    """Очистка входящих спам-диалогов и блокировка спамеров."""
+    account_id = payload.get("account_id", 1)
+    dry_run = payload.get("dry_run", True)
+    ban_spammers = payload.get("ban_spammers", True)
+    limit = payload.get("limit", 50)
+    return await source_auditor.clean_spam_dialogs(
+        account_id=int(account_id),
+        dry_run=bool(dry_run),
+        ban_spammers=bool(ban_spammers),
+        max_dialogs_to_scan=int(limit)
+    )
+
+
+
 
 
 
