@@ -476,7 +476,7 @@ class GolubinParserService:
         channel_username_or_link: str = None
     ) -> Tuple[bool, str]:
         """
-        Безопасная подписка аккаунта с защитой от FloodWait.
+        Безопасная подписка аккаунта с защитой от FloodWait и фильтрацией личных пользователей.
         """
         async with get_db_session() as session:
             stmt_acc = select(TelegramAccount).where(TelegramAccount.id == account_id)
@@ -495,22 +495,91 @@ class GolubinParserService:
 
         await client.connect()
         try:
+            from telethon.tl.types import Channel, Chat, User
             target = channel_username_or_link.strip().lstrip("@")
             if target.startswith("+") or "joinchat" in target:
                 hash_code = target.replace("https://t.me/+", "").replace("https://t.me/joinchat/", "").lstrip("+")
                 await client(ImportChatInviteRequest(hash_code))
             else:
                 clean_uname = target.replace("https://t.me/", "").replace("t.me/", "")
-                await client(JoinChannelRequest(clean_uname))
+                entity = await client.get_entity(clean_uname)
+                if isinstance(entity, User):
+                    return False, f"@{clean_uname} является контактом пользователя, а не каналом"
+                await client(JoinChannelRequest(entity))
             return True, f"Успешно подписан на @{target}"
         except UserAlreadyParticipantError:
             return True, f"Уже состоит в канале @{channel_username_or_link}"
         except FloodWaitError as e:
             return False, f"FloodWait: необходимо подождать {e.seconds} сек."
         except Exception as e:
+            err_str = str(e)
+            if "successfully requested to join" in err_str.lower():
+                return True, f"Заявка на вступление в @{channel_username_or_link} успешно отправлена"
             return False, f"Ошибка подписки: {e}"
         finally:
             await client.disconnect()
 
+    async def subscribe_batch_to_genadich(
+        self,
+        limit: int = 10,
+        delay_seconds: float = 4.0
+    ) -> Dict[str, Any]:
+        """
+        Пакетная безопасная подписка Genadich24037 на обнаруженные каналы
+        с задержками и проверкой лимитов Telegram.
+        """
+        async with get_db_session() as session:
+            stmt = select(DiscoveredChannel).where(
+                DiscoveredChannel.status.in_(["DISCOVERED", "PENDING_SUBSCRIBE"])
+            ).limit(limit)
+            res = await session.execute(stmt)
+            channels = res.scalars().all()
+
+        results = []
+        subscribed_count = 0
+        skipped_count = 0
+        failed_count = 0
+
+        for ch in channels:
+            target = ch.channel_username or ch.invite_link
+            if not target:
+                continue
+
+            success, msg = await self.run_safe_subscribe_step(account_id=1, channel_username_or_link=target)
+            
+            async with get_db_session() as session:
+                stmt_u = select(DiscoveredChannel).where(DiscoveredChannel.id == ch.id)
+                disc_obj = (await session.execute(stmt_u)).scalars().first()
+                if disc_obj:
+                    if success:
+                        disc_obj.status = "SUBSCRIBED"
+                        disc_obj.subscribed_at = datetime.now(timezone.utc)
+                        disc_obj.assigned_subscriber_account_id = 1
+                        disc_obj.error_message = None
+                        subscribed_count += 1
+                    elif "является контактом" in msg:
+                        disc_obj.status = "SKIPPED"
+                        disc_obj.error_message = msg
+                        skipped_count += 1
+                    else:
+                        disc_obj.status = "FAILED"
+                        disc_obj.error_message = msg
+                        failed_count += 1
+                await session.commit()
+
+            results.append({"channel": ch.channel_title or target, "success": success, "message": msg})
+            if "FloodWait" in msg:
+                break
+            await asyncio.sleep(delay_seconds)
+
+        return {
+            "total_processed": len(results),
+            "subscribed": subscribed_count,
+            "skipped": skipped_count,
+            "failed": failed_count,
+            "results": results
+        }
+
 
 golubin_parser = GolubinParserService()
+

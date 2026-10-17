@@ -548,6 +548,10 @@
                             <i data-lucide="zap" class="w-3.5 h-3.5"></i>
                             <span>Полный парсинг всех 7 каналов</span>
                         </button>
+                        <button id="btnGolubinSubBatch" onclick="runGolubinSubscribeBatch()" class="vc-btn vc-btn-secondary text-emerald-400 hover:text-emerald-300 text-xs flex items-center gap-1.5">
+                            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                            <span>Подписать Genadich (5 каналов)</span>
+                        </button>
                     </div>
                 </div>
 
@@ -1916,6 +1920,44 @@
                 lucide.createIcons();
             }
         }
+
+        async function runGolubinSubscribeBatch() {
+            const btn = document.getElementById('btnGolubinSubBatch');
+            const statusBox = document.getElementById('golubinParseStatus');
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full"></span><span>Подписка (5 каналов)...</span>`;
+
+            if (statusBox) {
+                statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-cyan-500/10 border border-cyan-500/20 text-cyan-300';
+                statusBox.classList.remove('hidden');
+                statusBox.innerText = '⏳ Безопасная подписка Genadich24037 на очередные 5 каналов-доноров (паузы 4 сек)...';
+            }
+
+            try {
+                const res = await fetch('/api/golubin/subscribe-batch', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ limit: 5, delay: 4.0 })
+                });
+                const data = await res.json();
+                if (statusBox) {
+                    statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-400';
+                    statusBox.innerText = `✅ Обработано: ${data.total_processed}. Успешно подписано: ${data.subscribed}, пропущено личных контактов: ${data.skipped}, ошибок: ${data.failed}.`;
+                }
+                loadDiscoveredChannels();
+            } catch (err) {
+                if (statusBox) {
+                    statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
+                    statusBox.innerText = `❌ Ошибка сети: ${err.message}`;
+                }
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
 
         // ==========================================
         // МОДАЛКА АВТОРИЗАЦИИ TELETHON (QR / PHONE)

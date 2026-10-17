@@ -669,4 +669,13 @@ async def trigger_golubin_migration(payload: Dict[str, Any] = Body(default={})):
     return await golubin_parser.migrate_group_b_to_genadich(execute=execute)
 
 
+@api_router.post("/golubin/subscribe-batch")
+async def trigger_golubin_subscribe_batch(payload: Dict[str, Any] = Body(default={})):
+    """Безопасная пакетная подписка Genadich24037 на обнаруженные каналы-доноры."""
+    limit = payload.get("limit", 5)
+    delay = float(payload.get("delay", 4.0))
+    return await golubin_parser.subscribe_batch_to_genadich(limit=limit, delay_seconds=delay)
+
+
+
 
