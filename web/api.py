@@ -1,6 +1,8 @@
+import io
+import csv
 import random
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, HTTPException, Query, Body
+from fastapi import APIRouter, HTTPException, Query, Body, Response
 from sqlalchemy import select, func, desc
 from database.connection import get_db_session
 from database.models import Order, TelegramAccount, ChannelStat
@@ -302,6 +304,39 @@ async def get_discovered_channels():
         res = await session.execute(stmt)
         channels = res.scalars().all()
         return [c.to_dict() for c in channels]
+
+
+@api_router.get("/forwards/export")
+async def export_discovered_channels(format: str = Query("csv")):
+    """Экспорт всех обнаруженных каналов-доноров в CSV или JSON."""
+    async with get_db_session() as session:
+        stmt = select(DiscoveredChannel).order_by(DiscoveredChannel.id.asc())
+        res = await session.execute(stmt)
+        channels = res.scalars().all()
+
+        if format == "json":
+            return [c.to_dict() for c in channels]
+
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["ID", "Title", "Username", "Link", "Found_In_Dialog", "Status", "Discovered_At"])
+        for c in channels:
+            writer.writerow([
+                c.id,
+                c.channel_title or "",
+                f"@{c.channel_username}" if c.channel_username else "",
+                c.invite_link or (f"https://t.me/{c.channel_username}" if c.channel_username else ""),
+                c.found_in_dialog_title or "",
+                c.status or "",
+                c.discovered_at.isoformat() if c.discovered_at else ""
+            ])
+
+        csv_content = output.getvalue()
+        return Response(
+            content=csv_content,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=discovered_sources.csv"}
+        )
 
 
 @api_router.post("/forwards/subscribe")
