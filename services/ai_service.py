@@ -139,7 +139,11 @@ class AIService:
                             "message": f"Связь с Gemini API установлена за {latency} мс! Модель ответила: '{text}'"
                         }
                     elif resp.status_code == 429:
-                        return {"success": False, "error": f"Превышен лимит квоты (429 Quota Exceeded). Добавьте дополнительный ключ в пул."}
+                        return {"success": False, "error": "Превышен лимит квоты (429 Quota Exceeded). Добавьте дополнительный ключ в пул."}
+                    elif resp.status_code == 503:
+                        return {"success": False, "error": "Сервер Gemini временно недоступен (503 Service Unavailable). Сервис переключается на автономный эвристический режим."}
+                    elif resp.status_code >= 500:
+                        return {"success": False, "error": f"Сбой на стороне Gemini API ({resp.status_code}): сервер перегружен."}
                     else:
                         return {"success": False, "error": f"Gemini вернул код {resp.status_code}: {resp.text[:200]}"}
             except Exception as e:
@@ -258,7 +262,7 @@ class AIService:
                             parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])
                             if parts:
                                 return parts[0].get("text", "").strip()
-                        elif resp.status_code == 429:
+                        elif resp.status_code in [429, 500, 502, 503, 504]:
                             self.gemini_pool.mark_key_exhausted(key, cooldown_seconds=60)
                             continue
                 except Exception:
