@@ -712,5 +712,46 @@ async def trigger_golubin_subscribe_batch(payload: Dict[str, Any] = Body(default
     return await golubin_parser.subscribe_batch_to_genadich(limit=limit, delay_seconds=delay)
 
 
+# ==========================================
+# ЭНДПОИНТЫ ПЛАНИРОВЩИКА АВТО-ПОДПИСОК
+# ==========================================
+
+from services.subscription_scheduler import subscription_scheduler
+
+
+@api_router.get("/scheduler/status")
+async def get_scheduler_status():
+    """Возвращает статус фонового планировщика подписок и лимиты аккаунтов."""
+    return await subscription_scheduler.get_status()
+
+
+@api_router.post("/scheduler/toggle")
+async def toggle_scheduler(payload: Dict[str, Any] = Body(default={})):
+    """Включение / выключение фонового планировщика авто-подписок."""
+    is_active = payload.get("is_active")
+    if is_active is None:
+        subscription_scheduler.is_active = not subscription_scheduler.is_active
+    else:
+        subscription_scheduler.is_active = bool(is_active)
+    return await subscription_scheduler.get_status()
+
+
+@api_router.post("/scheduler/set-interval")
+async def set_scheduler_interval(payload: Dict[str, Any] = Body(...)):
+    """Изменение интервала авто-подписки (в секундах)."""
+    interval = payload.get("interval_seconds")
+    if not interval or int(interval) < 10:
+        raise HTTPException(status_code=400, detail="Интервал должен быть не менее 10 секунд")
+    subscription_scheduler.interval_seconds = int(interval)
+    return await subscription_scheduler.get_status()
+
+
+@api_router.post("/scheduler/trigger-now")
+async def trigger_scheduler_step_now():
+    """Принудительный запуск одного шага авто-подписки прямо сейчас."""
+    return await subscription_scheduler.step_auto_subscribe()
+
+
+
 
 

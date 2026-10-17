@@ -585,6 +585,101 @@
                 <div id="golubinParseStatus" class="hidden p-3 rounded-xl text-xs font-mono"></div>
             </div>
 
+            <!-- БЛОК АВТО-ПОДПИСЧИКА ПО РАСПИСАНИЮ И МОНИТОРИНГА ЛИМИТОВ -->
+            <div class="vc-panel p-5 space-y-4 border border-emerald-500/30 bg-gradient-to-br from-zinc-900/90 via-zinc-950 to-zinc-950">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="vc-badge vc-badge-emerald font-mono text-[11px] flex items-center gap-1.5">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                                <span>Auto-Scheduler Live</span>
+                            </span>
+                            <h3 class="text-sm font-bold text-white">Автоматическая подписка по расписанию</h3>
+                        </div>
+                        <p class="text-xs text-zinc-400 mt-1">
+                            Система сама берет каналы из базы и постепенно подписывает аккаунты без риска FloodWait. При исчерпании лимитов запросит новый аккаунт.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="schedulerIntervalSelect" onchange="changeSchedulerInterval()" class="vc-input text-xs py-1.5">
+                            <option value="120">Темп: 1 канал / 2 мин</option>
+                            <option value="180" selected>Темп: 1 канал / 3 мин</option>
+                            <option value="300">Темп: 1 канал / 5 мин</option>
+                            <option value="600">Темп: 1 канал / 10 мин</option>
+                        </select>
+                        <button id="btnToggleScheduler" onclick="toggleSchedulerActive()" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5">
+                            <i data-lucide="pause" id="iconToggleScheduler" class="w-3.5 h-3.5 text-amber-400"></i>
+                            <span id="textToggleScheduler">Приостановить</span>
+                        </button>
+                        <button onclick="triggerSchedulerStepNow()" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5">
+                            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                            <span>⚡ Шаг сейчас</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Метрики работы планировщика -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-zinc-400">Очередь на авто-подписку:</div>
+                        <div class="font-bold text-cyan-300 font-mono text-base" id="schedPendingCount">
+                            Загрузка...
+                        </div>
+                        <div class="text-[10px] text-zinc-500">Каналов ждут очереди в базе</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-zinc-400">Авто-подписок за сегодня:</div>
+                        <div class="font-bold text-emerald-400 font-mono text-base flex items-center gap-1.5">
+                            <span id="schedTodayCount">0</span>
+                            <span class="text-[10px] text-zinc-500 font-normal">каналов</span>
+                        </div>
+                        <div class="text-[10px] text-zinc-500" id="schedLastSub">Последняя: —</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-zinc-400">Свободно слотов в пуле:</div>
+                        <div class="font-bold text-amber-300 font-mono text-base" id="schedSlotsTotal">
+                            —
+                        </div>
+                        <div class="text-[10px] text-zinc-500">До лимита Telegram (500/акк)</div>
+                    </div>
+                </div>
+
+                <!-- Список емкости подключенных аккаунтов -->
+                <div class="space-y-2 pt-1">
+                    <div class="text-xs font-semibold text-zinc-300 flex items-center justify-between">
+                        <span>Загруженность каналов по аккаунтам (Лимит Telegram: 500 чатов):</span>
+                        <button onclick="loadSchedulerStatus()" class="text-emerald-400 hover:text-emerald-300 text-[11px] flex items-center gap-1">
+                            <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                            <span>Обновить</span>
+                        </button>
+                    </div>
+                    <div id="schedAccountsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <!-- Динамические карточки емкости аккаунтов -->
+                    </div>
+                </div>
+
+                <!-- АЛЕРТ: ТРЕБУЕТСЯ ПОДКЛЮЧИТЬ ЕЩЕ АККАУНТ -->
+                <div id="schedCapacityAlert" class="hidden p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                    <div class="flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                            <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <div class="font-bold text-amber-300" id="schedAlertTitle">Внимание: лимит каналов почти исчерпан!</div>
+                            <div class="text-zinc-300 text-[11px] mt-0.5 leading-relaxed" id="schedAlertDesc">
+                                Аккаунт заполнен. Для непрерывного получения заявок из оставшихся каналов подключите дополнительный аккаунт.
+                            </div>
+                        </div>
+                    </div>
+                    <button onclick="openAuthModal()" class="vc-btn vc-btn-primary text-xs shrink-0 py-2">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>Подключить еще один аккаунт</span>
+                    </button>
+                </div>
+
+                <div id="schedulerLiveToast" class="hidden p-2.5 rounded-xl text-xs font-mono"></div>
+            </div>
+
             <!-- Блок ручного точечного сканирования пересылок -->
             <div class="vc-panel p-5 space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1337,8 +1432,9 @@
                 const msg = JSON.parse(event.data);
                 if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED'].includes(msg.event)) {
                     refreshAllData();
-                } else if (msg.event === 'NEW_DISCOVERED_CHANNEL' || msg.event === 'CHANNEL_SUBSCRIBED') {
+                } else if (['NEW_DISCOVERED_CHANNEL', 'CHANNEL_SUBSCRIBED', 'SCHEDULER_TICK', 'ACCOUNTS_CAPACITY_LIMIT'].includes(msg.event)) {
                     loadDiscoveredChannels();
+                    if (typeof loadSchedulerStatus === 'function') loadSchedulerStatus();
                 }
             };
 
@@ -1369,7 +1465,10 @@
             if (tab === 'allOrders') loadAllOrders();
             if (tab === 'accounts') loadAccounts();
             if (tab === 'channels') loadAccountDialogs();
-            if (tab === 'forwards') loadDiscoveredChannels();
+            if (tab === 'forwards') {
+                loadDiscoveredChannels();
+                if (typeof loadSchedulerStatus === 'function') loadSchedulerStatus();
+            }
             if (tab === 'settings') {
                 loadTelegramSettings();
                 loadAiSettings();
@@ -1619,6 +1718,195 @@
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ is_monitored: isMonitored })
             });
+        }
+
+        // ==========================================
+        // ПЛАНИРОВЩИК АВТО-ПОДПИСОК И КОНТРОЛЬ ЕМКОСТИ
+        // ==========================================
+        async function loadSchedulerStatus() {
+            try {
+                const res = await fetch('/api/scheduler/status');
+                const data = await res.json();
+
+                // 1. Очередь и счетчики
+                const pendingEl = document.getElementById('schedPendingCount');
+                if (pendingEl) pendingEl.innerText = `${data.pending_channels_count} каналов`;
+
+                const todayEl = document.getElementById('schedTodayCount');
+                if (todayEl) todayEl.innerText = data.subscribed_today_count;
+
+                const lastSubEl = document.getElementById('schedLastSub');
+                if (lastSubEl) {
+                    lastSubEl.innerText = data.last_subscribed_channel 
+                        ? `Посл.: ${data.last_subscribed_channel}` 
+                        : 'Последняя: —';
+                }
+
+                const slotsEl = document.getElementById('schedSlotsTotal');
+                if (slotsEl) {
+                    slotsEl.innerText = `${data.available_slots_total} слотов`;
+                    slotsEl.className = data.available_slots_total < 30 
+                        ? 'font-bold text-rose-400 font-mono text-base' 
+                        : 'font-bold text-amber-300 font-mono text-base';
+                }
+
+                // 2. Кнопка ВКЛ / ВЫКЛ
+                const btnToggle = document.getElementById('btnToggleScheduler');
+                const iconToggle = document.getElementById('iconToggleScheduler');
+                const textToggle = document.getElementById('textToggleScheduler');
+                if (btnToggle && textToggle) {
+                    if (data.is_active) {
+                        btnToggle.className = 'vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 border-amber-500/30 text-amber-300';
+                        if (iconToggle) iconToggle.setAttribute('data-lucide', 'pause');
+                        textToggle.innerText = 'Приостановить';
+                    } else {
+                        btnToggle.className = 'vc-btn vc-btn-primary text-xs flex items-center gap-1.5';
+                        if (iconToggle) iconToggle.setAttribute('data-lucide', 'play');
+                        textToggle.innerText = 'Возобновить';
+                    }
+                }
+
+                // 3. Селектор интервала
+                const intervalSel = document.getElementById('schedulerIntervalSelect');
+                if (intervalSel && intervalSel.value != data.interval_seconds) {
+                    intervalSel.value = data.interval_seconds;
+                }
+
+                // 4. Карточки загруженности аккаунтов (500 слотов Telegram)
+                const accountsContainer = document.getElementById('schedAccountsContainer');
+                if (accountsContainer && data.accounts) {
+                    if (data.accounts.length === 0) {
+                        accountsContainer.innerHTML = '<div class="text-xs text-zinc-500 p-2">Нет подключенных аккаунтов-харвестеров.</div>';
+                    } else {
+                        accountsContainer.innerHTML = data.accounts.map(acc => {
+                            const percent = Math.min(100, Math.round((acc.current_dialogs / acc.max_limit) * 100));
+                            const isDanger = acc.current_dialogs >= acc.safe_threshold;
+                            const isWarning = acc.current_dialogs >= 400 && !isDanger;
+                            
+                            let barColor = 'bg-emerald-400';
+                            let statusBadge = `<span class="vc-badge vc-badge-success text-[10px]">Свободно ${acc.free_slots}</span>`;
+                            if (isDanger) {
+                                barColor = 'bg-rose-500';
+                                statusBadge = `<span class="vc-badge vc-badge-danger text-[10px]">ЛИМИТ ИСЧЕРПАН</span>`;
+                            } else if (isWarning) {
+                                barColor = 'bg-amber-400';
+                                statusBadge = `<span class="vc-badge vc-badge-warning text-[10px]">Осталось ${acc.free_slots}</span>`;
+                            }
+
+                            const name = acc.username ? `@${acc.username}` : (acc.phone || `ID #${acc.account_id}`);
+                            return `
+                                <div class="p-3 rounded-xl bg-zinc-900/60 border ${isDanger ? 'border-rose-500/40 bg-rose-500/5' : 'border-white/5'} space-y-2">
+                                    <div class="flex items-center justify-between text-xs">
+                                        <div class="font-bold text-white flex items-center gap-1.5">
+                                            <i data-lucide="user" class="w-3.5 h-3.5 text-zinc-400"></i>
+                                            <span>${escapeHtml(name)}</span>
+                                            <span class="text-[10px] text-zinc-500 font-mono">(${acc.role})</span>
+                                        </div>
+                                        ${statusBadge}
+                                    </div>
+                                    <div class="space-y-1">
+                                        <div class="flex items-center justify-between text-[11px] font-mono text-zinc-400">
+                                            <span>Диалогов: <b class="text-white">${acc.current_dialogs}</b> / ${acc.max_limit}</span>
+                                            <span>${percent}%</span>
+                                        </div>
+                                        <div class="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                                            <div class="h-full ${barColor} transition-all duration-500" style="width: ${percent}%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('');
+                    }
+                }
+
+                // 5. Алерт о необходимости подключения нового аккаунта
+                const alertBox = document.getElementById('schedCapacityAlert');
+                const alertTitle = document.getElementById('schedAlertTitle');
+                const alertDesc = document.getElementById('schedAlertDesc');
+                if (alertBox) {
+                    if (data.needs_more_accounts || data.available_slots_total < 30) {
+                        alertBox.classList.remove('hidden');
+                        if (data.needs_more_accounts) {
+                            alertTitle.innerText = '🚨 Все аккаунты достигли лимита каналов Telegram (500)!';
+                            alertDesc.innerText = data.warning_message || 'Подключите дополнительный Telegram-аккаунт прямо сейчас, чтобы продолжить подписку на каналы и получение лидов.';
+                        } else {
+                            alertTitle.innerText = '⚠ Внимание: в пуле осталось менее 30 свободных слотов подписок!';
+                            alertDesc.innerText = `В очереди еще ${data.pending_channels_count} каналов, а свободно всего ${data.available_slots_total} слотов. Рекомендуется заблаговременно подключить еще один аккаунт.`;
+                        }
+                    } else {
+                        alertBox.classList.add('hidden');
+                    }
+                }
+
+                lucide.createIcons();
+            } catch (err) {
+                console.error('Ошибка загрузки статуса планировщика:', err);
+            }
+        }
+
+        async function toggleSchedulerActive() {
+            try {
+                const res = await fetch('/api/scheduler/toggle', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({})
+                });
+                await res.json();
+                loadSchedulerStatus();
+            } catch (e) {
+                alert('Ошибка переключения авто-подписки: ' + e.message);
+            }
+        }
+
+        async function changeSchedulerInterval() {
+            const sel = document.getElementById('schedulerIntervalSelect');
+            if (!sel) return;
+            try {
+                const res = await fetch('/api/scheduler/set-interval', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ interval_seconds: parseInt(sel.value) })
+                });
+                await res.json();
+                loadSchedulerStatus();
+            } catch (e) {
+                alert('Ошибка изменения интервала: ' + e.message);
+            }
+        }
+
+        async function triggerSchedulerStepNow() {
+            const toast = document.getElementById('schedulerLiveToast');
+            if (toast) {
+                toast.className = 'p-2.5 rounded-xl text-xs font-mono bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 block';
+                toast.innerText = '⏳ Выполняем шаг авто-подписки...';
+            }
+            try {
+                const res = await fetch('/api/scheduler/trigger-now', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({})
+                });
+                const data = await res.json();
+                if (toast) {
+                    if (data.status === 'success') {
+                        toast.className = 'p-2.5 rounded-xl text-xs font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 block';
+                        toast.innerText = `✅ Успешно: подписан канал ${data.channel} через ${data.account}!`;
+                    } else if (data.status === 'limit_reached') {
+                        toast.className = 'p-2.5 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400 block';
+                        toast.innerText = `🚨 ${data.message}`;
+                    } else {
+                        toast.className = 'p-2.5 rounded-xl text-xs font-mono bg-zinc-800 border border-white/10 text-zinc-300 block';
+                        toast.innerText = `ℹ️ ${data.channel || 'Канал'}: ${data.message}`;
+                    }
+                }
+                loadSchedulerStatus();
+                loadDiscoveredChannels();
+            } catch (e) {
+                if (toast) {
+                    toast.className = 'p-2.5 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400 block';
+                    toast.innerText = '❌ Ошибка сети: ' + e.message;
+                }
+            }
         }
 
         // ==========================================
