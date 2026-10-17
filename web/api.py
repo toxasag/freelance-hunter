@@ -132,6 +132,31 @@ async def get_accounts():
         return [a.to_dict() for a in accounts]
 
 
+@api_router.post("/accounts/{account_id}/role")
+async def update_account_role(account_id: int, payload: Dict[str, Any] = Body(...)):
+    """
+    Изменяет роль аккаунта:
+    - HARVESTER (сборщик вакансий: только чтение/мониторинг, отправка неконтактам заблокирована)
+    - SCOUT (разведчик каналов: поиск пересылок из ботов и чатов)
+    - OUTREACH (отправка откликов заказчикам с лимитом <= 10 сообщений/день)
+    """
+    new_role = payload.get("role", "HARVESTER").upper()
+    if new_role not in ["HARVESTER", "SCOUT", "OUTREACH"]:
+        raise HTTPException(status_code=400, detail="Недопустимая роль. Допустимы: HARVESTER, SCOUT, OUTREACH")
+
+    async with get_db_session() as session:
+        stmt = select(TelegramAccount).where(TelegramAccount.id == account_id)
+        res = await session.execute(stmt)
+        account = res.scalars().first()
+        if not account:
+            raise HTTPException(status_code=404, detail="Аккаунт не найден")
+
+        account.role = new_role
+        await session.commit()
+        return account.to_dict()
+
+
+
 @api_router.post("/simulate")
 async def simulate_incoming_order(payload: Dict[str, Any] = Body(default={})):
     """
@@ -349,6 +374,39 @@ async def simulate_forward_event(payload: Dict[str, Any] = Body(default={})):
         fwd_channel_title=fwd_channel
     )
     return res or {"message": "Канал уже в базе или не обнаружен"}
+
+
+@api_router.post("/forwards/scan")
+async def scan_scout_forwards(payload: Dict[str, Any] = Body(default={})):
+    """
+    Запуск сканирования пересылок на аккаунте-разведчике (или указанном аккаунте).
+    Ищет в ботах и каналах пересланные посты и инвайт-ссылки, регистрирует и подписывает целевой аккаунт (Genadich24037).
+    """
+    account_id = payload.get("account_id")
+    dialog_id = payload.get("dialog_id")
+    limit = int(payload.get("limit", 50))
+
+    if not account_id:
+        async with get_db_session() as session:
+            stmt = select(TelegramAccount).where(TelegramAccount.role == "SCOUT").order_by(TelegramAccount.id.asc())
+            res = await session.execute(stmt)
+            scout_acc = res.scalars().first()
+            if not scout_acc:
+                # Если аккаунта со статусом SCOUT нет, берем последний подключенный аккаунт
+                stmt_all = select(TelegramAccount).order_by(TelegramAccount.id.desc())
+                res_all = await session.execute(stmt_all)
+                scout_acc = res_all.scalars().first()
+            if not scout_acc:
+                raise HTTPException(status_code=400, detail="Нет доступных аккаунтов для сканирования")
+            account_id = scout_acc.id
+
+    res = await channel_manager.scan_scout_dialogs(
+        account_id=account_id,
+        dialog_id=dialog_id,
+        limit=limit
+    )
+    return res
+
 
 
 # ==========================================

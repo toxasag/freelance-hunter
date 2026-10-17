@@ -146,7 +146,13 @@ class TelegramAccount(Base):
     status = Column(String(50), default="ACTIVE")  # ACTIVE, COOLDOWN, BANNED
 
     def can_send(self) -> bool:
-        """Проверяет, готов ли аккаунт отправить еще одно сообщение."""
+        """
+        Проверяет, разрешено ли аккаунту отправлять исходящие сообщения.
+        Сборщики заказов (HARVESTER) и разведчики (SCOUT) защищены:
+        им СТРОГО запрещена отправка сообщений неконтактам во избежание банов.
+        """
+        if self.role in ["HARVESTER", "SCOUT"]:
+            return False
         if self.status != "ACTIVE":
             return False
         if self.cools_down_at and self.cools_down_at.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc):
@@ -165,7 +171,8 @@ class TelegramAccount(Base):
             "messages_sent_today": self.messages_sent_today,
             "daily_limit": settings.outreach_daily_limit,
             "status": self.status,
-            "can_send": self.can_send()
+            "can_send": self.can_send(),
+            "is_harvester": self.role in ["HARVESTER", "SCOUT"]
         }
 
 

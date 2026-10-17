@@ -17,6 +17,87 @@ from services.approval_notifier import notifier
 from services.telegram_auth import CLIENT_DEVICE_PARAMS
 
 
+def extract_channel_links(text: str, msg_obj: Any = None) -> List[Dict[str, Any]]:
+    """
+    Извлекает из текста сообщения и кнопок ссылки на каналы и пересылки:
+    - @username (исключая ботов)
+    - t.me/username
+    - Инвайт-ссылки: t.me/+hash или t.me/joinchat/hash
+    """
+    found = []
+    seen = set()
+
+    if text:
+        # 1. Приватные инвайт-ссылки: t.me/+... или t.me/joinchat/...
+        for m in re.finditer(r"(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(\+[a-zA-Z0-9_-]{10,32}|joinchat\/[a-zA-Z0-9_-]{10,32})", text):
+            raw = m.group(1)
+            clean_hash = raw.replace("joinchat/", "").lstrip("+")
+            if clean_hash not in seen:
+                seen.add(clean_hash)
+                found.append({
+                    "username": None,
+                    "invite_link": f"https://t.me/+{clean_hash}",
+                    "channel_title": f"Приватный канал (+{clean_hash[:6]}...)"
+                })
+
+        # 2. Публичные каналы (@username или t.me/username)
+        for m in re.finditer(r"(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,32})|@([a-zA-Z0-9_]{4,32})", text):
+            raw_u = m.group(1) or m.group(2)
+            if not raw_u:
+                continue
+            uname = raw_u.lower()
+            if (
+                uname not in seen
+                and not uname.endswith("bot")
+                and uname not in {"joinchat", "share", "addstickers", "c", "s", "proxy", "socks", "login", "auth", "telegram", "durov"}
+            ):
+                seen.add(uname)
+                found.append({
+                    "username": uname,
+                    "invite_link": None,
+                    "channel_title": f"Канал @{uname}"
+                })
+
+    # 3. Кнопки (inline buttons)
+    if msg_obj and getattr(msg_obj, "buttons", None):
+        try:
+            for row in msg_obj.buttons:
+                for btn in row:
+                    url = getattr(btn, "url", None)
+                    if url and ("t.me" in url or "telegram.me" in url):
+                        m_inv = re.search(r"(?:t\.me|telegram\.me)\/(\+[a-zA-Z0-9_-]{10,32}|joinchat\/[a-zA-Z0-9_-]{10,32})", url)
+                        if m_inv:
+                            clean_hash = m_inv.group(1).replace("joinchat/", "").lstrip("+")
+                            if clean_hash not in seen:
+                                seen.add(clean_hash)
+                                btn_text = getattr(btn, "text", "") or f"Приватный канал (+{clean_hash[:6]}...)"
+                                found.append({
+                                    "username": None,
+                                    "invite_link": f"https://t.me/+{clean_hash}",
+                                    "channel_title": btn_text
+                                })
+                        else:
+                            m_un = re.search(r"(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,32})", url)
+                            if m_un:
+                                uname = m_un.group(1).lower()
+                                if (
+                                    uname not in seen
+                                    and not uname.endswith("bot")
+                                    and uname not in {"joinchat", "share", "addstickers", "c", "s", "proxy", "socks", "login", "auth", "telegram"}
+                                ):
+                                    seen.add(uname)
+                                    btn_text = getattr(btn, "text", "") or f"Канал @{uname}"
+                                    found.append({
+                                        "username": uname,
+                                        "invite_link": None,
+                                        "channel_title": btn_text
+                                    })
+        except Exception:
+            pass
+
+    return found
+
+
 
 class ChannelManager:
     """
@@ -309,6 +390,7 @@ class ChannelManager:
             finally:
                 await client.disconnect()
 
+
     async def detect_and_handle_forward(
         self,
         found_in_account_id: int,
@@ -316,66 +398,108 @@ class ChannelManager:
         message_text: str,
         fwd_channel_username: Optional[str] = None,
         fwd_channel_title: Optional[str] = None,
-        fwd_peer_id: Optional[int] = None
-    ) -> Optional[Dict[str, Any]]:
+        fwd_peer_id: Optional[int] = None,
+        invite_link: Optional[str] = None,
+        msg_obj: Any = None
+    ) -> List[Dict[str, Any]]:
         """
         Проверяет пересланные сообщения:
-        1. Если сообщение переслано из другого канала — выявляет источник.
-        2. Ищет активное правило подписки (какой аккаунт должен подписаться).
-        3. Выполняет подписку либо ставит в очередь обнаруженных каналов.
+        1. Если сообщение переслано из другого канала (MTProto fwd_from) — выявляет источник.
+        2. Сканирует текст и кнопки на ссылки каналов и инвайт-ссылки.
+        3. Ищет активное правило подписки (по умолчанию аккаунт Genadich24037).
+        4. Выполняет подписку либо ставит в очередь обнаруженных каналов.
         """
-        # Если явный юзернейм не передан, попробуем извлечь из текста (@channel или t.me/channel)
-        if not fwd_channel_username:
-            m = re.search(r"(?:t\.me\/|@)([a-zA-Z0-9_]{4,32})", message_text)
-            if m:
-                extracted = m.group(1).lower()
-                # Исключаем служебных ботов
-                if not extracted.endswith("bot"):
-                    fwd_channel_username = extracted
+        candidates = []
+        if fwd_channel_username or fwd_peer_id or invite_link:
+            candidates.append({
+                "username": fwd_channel_username,
+                "invite_link": invite_link,
+                "channel_title": fwd_channel_title or (f"Канал @{fwd_channel_username}" if fwd_channel_username else "Канал"),
+                "peer_id": fwd_peer_id
+            })
 
-        if not fwd_channel_username and not fwd_peer_id:
-            return None
+        # Дополняем кандидатами из текста и кнопок
+        for item in extract_channel_links(message_text, msg_obj):
+            if not any(
+                (c["username"] and c["username"] == item["username"]) or
+                (c["invite_link"] and c["invite_link"] == item["invite_link"])
+                for c in candidates
+            ):
+                candidates.append({
+                    "username": item["username"],
+                    "invite_link": item["invite_link"],
+                    "channel_title": item["channel_title"],
+                    "peer_id": None
+                })
 
+        if not candidates:
+            return []
+
+        discovered_results = []
         async with get_db_session() as session:
-            # Проверяем, не находили ли мы уже этот канал
-            stmt = select(DiscoveredChannel).where(
-                DiscoveredChannel.channel_username == fwd_channel_username
-            )
-            res = await session.execute(stmt)
-            existing = res.scalars().first()
-            if existing:
-                return existing.to_dict()
-
-            # Ищем правило: какой аккаунт должен подписаться
+            # Ищем активное правило подписки
             rule_stmt = select(ForwardDiscoveryRule).where(ForwardDiscoveryRule.is_active == True)
             res_rules = await session.execute(rule_stmt)
             rule = res_rules.scalars().first()
-            
+
             target_account_id = rule.target_account_id if rule else None
             auto_sub = rule.auto_subscribe if rule else True
 
-            # Создаем запись об обнаруженном канале
-            discovered = DiscoveredChannel(
-                channel_title=fwd_channel_title or f"Канал @{fwd_channel_username}",
-                channel_username=fwd_channel_username,
-                channel_peer_id=fwd_peer_id,
-                found_in_account_id=found_in_account_id,
-                found_in_dialog_title=found_in_dialog_title,
-                assigned_subscriber_account_id=target_account_id,
-                status="DISCOVERED"
-            )
-            session.add(discovered)
+            # Если целевой аккаунт не задан правилом — выбираем первый активный HARVESTER (например, Genadich24037)
+            if not target_account_id:
+                harvester_stmt = select(TelegramAccount).where(
+                    TelegramAccount.role == "HARVESTER",
+                    TelegramAccount.status == "ACTIVE"
+                ).order_by(TelegramAccount.id.asc())
+                h_res = await session.execute(harvester_stmt)
+                h_acc = h_res.scalars().first()
+                if h_acc:
+                    target_account_id = h_acc.id
+
+            for cand in candidates:
+                uname = cand["username"]
+                inv = cand["invite_link"]
+
+                # Проверяем дубликат в базе
+                stmt = select(DiscoveredChannel)
+                if uname:
+                    stmt = stmt.where(DiscoveredChannel.channel_username == uname)
+                elif inv:
+                    stmt = stmt.where(DiscoveredChannel.invite_link == inv)
+                else:
+                    continue
+
+                res = await session.execute(stmt)
+                existing = res.scalars().first()
+                if existing:
+                    discovered_results.append(existing.to_dict())
+                    continue
+
+                discovered = DiscoveredChannel(
+                    channel_title=cand["channel_title"],
+                    channel_username=uname,
+                    channel_peer_id=cand["peer_id"],
+                    invite_link=inv,
+                    found_in_account_id=found_in_account_id,
+                    found_in_dialog_title=found_in_dialog_title,
+                    assigned_subscriber_account_id=target_account_id,
+                    status="DISCOVERED"
+                )
+                session.add(discovered)
+                await session.flush()
+                d_dict = discovered.to_dict()
+                discovered_results.append(d_dict)
+
+                await notifier.broadcast_ws("NEW_DISCOVERED_CHANNEL", d_dict)
+
+                # Если включена автоподписка и определен целевой аккаунт
+                if auto_sub and target_account_id:
+                    await session.commit()
+                    await self.subscribe_account_to_channel(discovered.id, target_account_id)
+
             await session.commit()
-            discovered_dict = discovered.to_dict()
 
-            # Оповещаем веб-интерфейс
-            await notifier.broadcast_ws("NEW_DISCOVERED_CHANNEL", discovered_dict)
-
-            # Если включена автоподписка и назначен целевой аккаунт — подписываемся
-            if auto_sub and target_account_id:
-                await self.subscribe_account_to_channel(discovered.id, target_account_id)
-
-            return discovered_dict
+        return discovered_results
 
     async def subscribe_account_to_channel(
         self,
@@ -383,7 +507,11 @@ class ChannelManager:
         target_account_id: int
     ) -> Tuple[bool, str]:
         """
-        Подписывает выбранный аккаунт на обнаруженный канал.
+        Подписывает выбранный аккаунт (например, Genadich24037) на обнаруженный канал:
+        - Публичный канал: JoinChannelRequest(username)
+        - Приватная инвайт-ссылка: ImportChatInviteRequest(hash)
+        - Обрабатывает UserAlreadyParticipantError
+        - Автоматически включает мониторинг канала в источниках целевого аккаунта
         """
         async with get_db_session() as session:
             stmt_disc = select(DiscoveredChannel).where(DiscoveredChannel.id == discovered_id)
@@ -406,19 +534,30 @@ class ChannelManager:
                 or (account.phone and account.phone.startswith(("+7999", "+user_")))
             )
 
-            # В реальном Telethon:
+            # Реальный вызов Telethon
             if not is_mock_acc and (account.api_id or (settings.telegram_api_id and settings.telegram_api_id != 2040)):
                 chosen_api_id = account.api_id or settings.telegram_api_id
                 chosen_api_hash = account.api_hash or settings.telegram_api_hash
                 client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
                 await client.connect()
                 try:
-                    await client(JoinChannelRequest(discovered.channel_username))
+                    if discovered.invite_link or (discovered.channel_username and str(discovered.channel_username).startswith("+")):
+                        raw_link = discovered.invite_link or discovered.channel_username
+                        hash_code = raw_link.replace("https://t.me/+", "").replace("https://t.me/joinchat/", "").replace("t.me/+", "").replace("t.me/joinchat/", "").lstrip("+")
+                        await client(ImportChatInviteRequest(hash_code))
+                    elif discovered.channel_username:
+                        clean_uname = discovered.channel_username.lstrip("@").replace("https://t.me/", "").replace("t.me/", "")
+                        await client(JoinChannelRequest(clean_uname))
                 except Exception as e:
-                    discovered.status = "FAILED"
-                    discovered.error_message = str(e)
-                    await session.commit()
-                    return False, f"Ошибка подписки через Telethon: {e}"
+                    err_str = str(e)
+                    # Если уже подписан (UserAlreadyParticipantError), считаем успешным!
+                    if "UserAlreadyParticipantError" in err_str or "already a participant" in err_str.lower():
+                        pass
+                    else:
+                        discovered.status = "FAILED"
+                        discovered.error_message = err_str
+                        await session.commit()
+                        return False, f"Ошибка подписки через Telethon: {e}"
                 finally:
                     await client.disconnect()
 
@@ -427,21 +566,157 @@ class ChannelManager:
             discovered.assigned_subscriber_account_id = target_account_id
             discovered.subscribed_at = datetime.now(timezone.utc)
             discovered.error_message = None
-            
-            # Добавляем этот канал в список диалогов целевого аккаунта
-            new_dialog = AccountDialog(
-                account_id=target_account_id,
-                peer_id=discovered.channel_peer_id or 1009999,
-                title=discovered.channel_title or f"@{discovered.channel_username}",
-                username=discovered.channel_username,
-                dialog_type="CHANNEL",
-                is_monitored=True
-            )
-            session.add(new_dialog)
-            await session.commit()
 
-            await notifier.broadcast_ws("CHANNEL_SUBSCRIBED", discovered.to_dict())
-            return True, f"Аккаунт {account.phone or account.username} успешно подписался на @{discovered.channel_username}!"
+            # Добавляем или активируем диалог в списке источников целевого аккаунта
+            clean_name = discovered.channel_username.lstrip("@") if discovered.channel_username else None
+            stmt_d = select(AccountDialog).where(
+                AccountDialog.account_id == target_account_id,
+                ((AccountDialog.username == clean_name) | (AccountDialog.title == discovered.channel_title))
+            )
+            res_d = await session.execute(stmt_d)
+            existing_dialog = res_d.scalars().first()
+
+            if existing_dialog:
+                existing_dialog.is_monitored = True
+            else:
+                new_dialog = AccountDialog(
+                    account_id=target_account_id,
+                    peer_id=discovered.channel_peer_id or 1009999,
+                    title=discovered.channel_title or (f"@{clean_name}" if clean_name else "Канал из пересылки"),
+                    username=clean_name,
+                    dialog_type="CHANNEL",
+                    is_monitored=True,
+                    description=f"Автоматически подключен из пересылок (найден в аккаунте #{discovered.found_in_account_id})"
+                )
+                session.add(new_dialog)
+
+            await session.commit()
+            d_dict = discovered.to_dict()
+            await notifier.broadcast_ws("CHANNEL_SUBSCRIBED", d_dict)
+            return True, f"Аккаунт {account.phone or account.username} успешно подписался на {discovered.channel_title}!"
+
+    async def scan_scout_dialogs(
+        self,
+        account_id: int,
+        dialog_id: Optional[int] = None,
+        limit: int = 50
+    ) -> Dict[str, Any]:
+        """
+        Сканирование аккаунта-разведчика (боты, каналы и чаты с пересылками):
+        1. Считывает последние сообщения из диалогов.
+        2. Извлекает исходные каналы пересланных постов (fwd_from MTProto) и ссылок.
+        3. Сохраняет найденные каналы и запускает подписку для основного аккаунта (Genadich24037).
+        """
+        async with get_db_session() as session:
+            stmt = select(TelegramAccount).where(TelegramAccount.id == account_id)
+            res = await session.execute(stmt)
+            account = res.scalars().first()
+            if not account:
+                return {"status": "error", "error": "Аккаунт не найден", "found_count": 0, "subscribed_count": 0}
+
+            stmt_d = select(AccountDialog).where(AccountDialog.account_id == account_id)
+            if dialog_id:
+                stmt_d = stmt_d.where(AccountDialog.id == dialog_id)
+            else:
+                # Если диалог не указан, сканируем мониторимые боты/каналы или все боты/каналы
+                stmt_d = stmt_d.where(AccountDialog.dialog_type.in_(["BOT", "CHANNEL", "GROUP"]))
+
+            res_d = await session.execute(stmt_d)
+            dialogs = res_d.scalars().all()
+            if not dialogs:
+                return {"status": "ok", "message": "Нет диалогов для сканирования", "found_count": 0, "subscribed_count": 0, "items": []}
+
+            raw_session = decrypt_session(account.encrypted_session)
+            is_mock = (
+                "dummy" in raw_session
+                or "mock" in raw_session
+                or not raw_session
+                or (account.phone and account.phone.startswith(("+7999", "+user_")))
+            )
+
+            total_msgs = 0
+            all_discovered = []
+
+            if is_mock:
+                # Симуляционный режим скаута
+                sample_channels = [
+                    {"username": "python_jobs_ru", "title": "Python Jobs & Заказы", "source": dialogs[0].title},
+                    {"username": "tg_freelance_feed", "title": "Freelance TG Feed", "source": dialogs[0].title}
+                ]
+                for sc in sample_channels:
+                    res_items = await self.detect_and_handle_forward(
+                        found_in_account_id=account_id,
+                        found_in_dialog_title=sc["source"],
+                        message_text=f"Переслано из @{sc['username']}: нужен парсер на Telethon",
+                        fwd_channel_username=sc["username"],
+                        fwd_channel_title=sc["title"]
+                    )
+                    all_discovered.extend(res_items)
+                return {
+                    "status": "ok",
+                    "success": True,
+                    "mode": "test_mock",
+                    "dialogs_scanned": len(dialogs),
+                    "messages_scanned": 10,
+                    "found_count": len(all_discovered),
+                    "items": all_discovered
+                }
+
+            chosen_api_id = account.api_id or settings.telegram_api_id
+            chosen_api_hash = account.api_hash or settings.telegram_api_hash
+            client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
+
+            await client.connect()
+            try:
+                for d in dialogs:
+                    peer = d.username or d.peer_id
+                    try:
+                        messages = await client.get_messages(peer, limit=limit)
+                        for msg in messages:
+                            if not msg or not msg.text:
+                                continue
+                            total_msgs += 1
+
+                            fwd_u = None
+                            fwd_title = None
+                            fwd_username = None
+
+                            if msg.fwd_from:
+                                fwd_title = msg.fwd_from.from_name or None
+                                if hasattr(msg.fwd_from, "from_id") and msg.fwd_from.from_id:
+                                    fwd_u = getattr(msg.fwd_from.from_id, "channel_id", None)
+                                    try:
+                                        fwd_ent = await client.get_entity(msg.fwd_from.from_id)
+                                        if fwd_ent:
+                                            fwd_username = getattr(fwd_ent, "username", None)
+                                            fwd_title = getattr(fwd_ent, "title", None) or fwd_title
+                                    except Exception:
+                                        pass
+
+                            disc = await self.detect_and_handle_forward(
+                                found_in_account_id=account_id,
+                                found_in_dialog_title=d.title,
+                                message_text=msg.text,
+                                fwd_channel_username=fwd_username,
+                                fwd_channel_title=fwd_title,
+                                fwd_peer_id=fwd_u,
+                                msg_obj=msg
+                            )
+                            all_discovered.extend(disc)
+                    except Exception:
+                        continue
+            finally:
+                await client.disconnect()
+
+            return {
+                "status": "ok",
+                "success": True,
+                "dialogs_scanned": len(dialogs),
+                "messages_scanned": total_msgs,
+                "found_count": len(all_discovered),
+                "items": all_discovered
+            }
 
 
 channel_manager = ChannelManager()
+

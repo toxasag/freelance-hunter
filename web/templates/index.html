@@ -527,33 +527,71 @@
 
         <!-- ВКЛАДКА 3: Форварды & Подписки -->
         <div id="tabForwards" class="hidden space-y-6">
+            <!-- Блок ручного сканирования аккаунта-разведчика -->
+            <div class="vc-panel p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i data-lucide="radar" class="w-4 h-4 text-emerald-400"></i>
+                            <span>Сканер пересылок аккаунта-разведчика (Scout)</span>
+                        </h3>
+                        <p class="text-xs text-zinc-400 mt-0.5">
+                            Считывает ботов и каналы второго аккаунта, находит оригиналы пересланных постов и инвайт-ссылки, после чего подписывает на них основной аккаунт Геннадий.
+                        </p>
+                    </div>
+                    <button id="btnScoutScan" onclick="triggerScoutScan()" class="vc-btn vc-btn-primary text-xs self-start sm:self-auto">
+                        <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                        <span>🔍 Сканировать пересылки</span>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    <div class="space-y-1.5">
+                        <label class="text-zinc-400">С какого аккаунта сканировать (Разведчик с ботами):</label>
+                        <select id="scoutAccountSelect" class="vc-input w-full text-xs">
+                            <!-- Список аккаунтов -->
+                        </select>
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="text-zinc-400">Глубина поиска в каждом источнике:</label>
+                        <select id="scoutScanLimit" class="vc-input w-full text-xs">
+                            <option value="50">Свежие 50 сообщений (быстро и безопасно)</option>
+                            <option value="100">100 сообщений</option>
+                            <option value="200">200 сообщений</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="scoutScanAlert" class="hidden p-3.5 rounded-xl text-xs"></div>
+            </div>
+
             <!-- Блок настройки правила подписки -->
             <div class="vc-panel p-5 space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h3 class="text-sm font-bold text-white flex items-center gap-2">
                             <i data-lucide="git-merge" class="w-4 h-4 text-cyan-400"></i>
-                            <span>Правило авто-подписки на пересылаемые каналы</span>
+                            <span>Правило подписки на найденные каналы</span>
                         </h3>
                         <p class="text-xs text-zinc-400 mt-0.5">
-                            Когда в боте или канале одного аккаунта появляется пересланное сообщение из другого канала — какой аккаунт должен подписаться?
+                            Укажи целевой аккаунт (по умолчанию Геннадий 24037) и режим автоподписки.
                         </p>
                     </div>
-                    <button onclick="saveForwardRule()" class="vc-btn vc-btn-primary text-xs self-start sm:self-auto">
+                    <button onclick="saveForwardRule()" class="vc-btn vc-btn-secondary text-xs self-start sm:self-auto">
                         Сохранить правило
                     </button>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                     <div class="space-y-1.5">
-                        <label class="text-zinc-400">Какой аккаунт подписывать на найденные каналы:</label>
+                        <label class="text-zinc-400">Целевой аккаунт для подписки (Сборщик вакансий):</label>
                         <select id="ruleTargetAccount" class="vc-input w-full text-xs">
                             <!-- Список аккаунтов -->
                         </select>
                     </div>
                     <div class="flex items-center gap-3 pt-4">
                         <input type="checkbox" id="ruleAutoSub" class="w-4 h-4 rounded bg-zinc-900 border-zinc-700 text-emerald-500 focus:ring-0" checked>
-                        <label for="ruleAutoSub" class="text-zinc-300 font-medium cursor-pointer">Автоматически подписываться без ручного подтверждения</label>
+                        <label for="ruleAutoSub" class="text-zinc-300 font-medium cursor-pointer">Автоматически подписывать целевой аккаунт без ручного клика</label>
                     </div>
                 </div>
             </div>
@@ -561,7 +599,10 @@
             <!-- Таблица обнаруженных каналов -->
             <div class="vc-panel overflow-hidden space-y-3 p-5">
                 <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-bold text-white">Обнаруженные каналы из пересылок (форвардов)</h3>
+                    <div>
+                        <h3 class="text-sm font-bold text-white">Обнаруженные каналы из пересылок и ботов</h3>
+                        <p class="text-xs text-zinc-400">Все каналы, найденные в сообщениях и кнопках ботов-агрегаторов.</p>
+                    </div>
                     <button onclick="loadDiscoveredChannels()" class="vc-btn vc-btn-secondary text-xs">
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                         <span>Обновить список</span>
@@ -571,9 +612,9 @@
                     <table class="w-full text-left text-xs">
                         <thead class="text-zinc-400 border-b border-white/5 bg-white/[0.02]">
                             <tr>
-                                <th class="p-3">Канал</th>
-                                <th class="p-3">Где обнаружен (Бот/Канал)</th>
-                                <th class="p-3">Пойман на аккаунте</th>
+                                <th class="p-3">Канал / Источник</th>
+                                <th class="p-3">Где обнаружен (Бот / Канал)</th>
+                                <th class="p-3">Аккаунт-разведчик</th>
                                 <th class="p-3">Статус</th>
                                 <th class="p-3">Действие</th>
                             </tr>
@@ -1235,19 +1276,30 @@
             
             const sel = document.getElementById('accountSelect');
             const ruleSel = document.getElementById('ruleTargetAccount');
+            const scoutSel = document.getElementById('scoutAccountSelect');
             
             if (!accounts || accounts.length === 0) {
                 if (sel) sel.innerHTML = '<option value="">Нет подключенных аккаунтов</option>';
                 if (ruleSel) ruleSel.innerHTML = '<option value="">Нет доступных аккаунтов</option>';
+                if (scoutSel) scoutSel.innerHTML = '<option value="">Нет аккаунтов</option>';
                 return [];
             }
             
-            const options = accounts.map(a => `<option value="${a.id}">${a.phone} (${a.username ? '@' + a.username : a.role})</option>`).join('');
+            const options = accounts.map(a => {
+                const roleBadge = a.role === 'HARVESTER' ? '🌾 Сборщик' : (a.role === 'SCOUT' ? '🛰 Разведчик' : '📤 Откликщик');
+                return `<option value="${a.id}">${a.phone} (${a.username ? '@' + a.username : roleBadge}) — ${roleBadge}</option>`;
+            }).join('');
+
             if (sel) sel.innerHTML = options;
-            if (ruleSel) ruleSel.innerHTML = options;
-            
-            if (accounts.length > 1 && ruleSel) {
-                ruleSel.value = accounts[1].id;
+            if (ruleSel) {
+                ruleSel.innerHTML = options;
+                const harvester = accounts.find(a => a.role === 'HARVESTER') || accounts[0];
+                if (harvester) ruleSel.value = harvester.id;
+            }
+            if (scoutSel) {
+                scoutSel.innerHTML = options;
+                const scout = accounts.find(a => a.role === 'SCOUT') || (accounts.length > 1 ? accounts[1] : accounts[0]);
+                if (scout) scoutSel.value = scout.id;
             }
             return accounts;
         }
@@ -1431,46 +1483,121 @@
             const res = await fetch('/api/forwards/discovered');
             const channels = await res.json();
             
-            document.getElementById('badgeDiscoveredCount').innerText = channels.length;
+            const badge = document.getElementById('badgeDiscoveredCount');
+            if (badge) badge.innerText = channels.length;
             const tbody = document.getElementById('discoveredTableBody');
             
             if (channels.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-zinc-500">Пока нет обнаруженных каналов из пересылок. Нажмите «Тест форварда» сверху!</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-zinc-500">Пока нет обнаруженных каналов из пересылок. Выберите аккаунт-скаут выше и нажмите «Сканировать пересылки»!</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = channels.map(c => `
-                <tr class="hover:bg-white/[0.03] transition">
-                    <td class="p-3.5 font-bold text-white font-mono">@${c.channel_username}</td>
-                    <td class="p-3.5 text-zinc-300">${c.found_in_dialog_title}</td>
-                    <td class="p-3.5 text-emerald-400 font-mono">Аккаунт #${c.found_in_account_id}</td>
-                    <td class="p-3.5">
-                        <span class="vc-badge ${c.status === 'SUBSCRIBED' ? 'vc-badge-success' : 'vc-badge-warning'}">
-                            ${c.status === 'SUBSCRIBED' ? 'ПОДПИСАН' : 'ОБНАРУЖЕН'}
-                        </span>
-                    </td>
-                    <td class="p-3.5">
-                        ${c.status !== 'SUBSCRIBED' ? `
-                            <button onclick="manualSubscribe(${c.id})" class="vc-btn vc-btn-primary text-xs py-1 px-3">
-                                Подписать
-                            </button>
-                        ` : '<span class="text-xs text-zinc-500 font-mono">В мониторинге</span>'}
-                    </td>
-                </tr>
-            `).join('');
+            tbody.innerHTML = channels.map(c => {
+                const chanDisplay = c.channel_username 
+                    ? `<span class="text-white font-bold font-mono">@${c.channel_username}</span>` 
+                    : `<span class="text-emerald-400 font-mono text-[11px] truncate max-w-xs block" title="${c.invite_link}">${c.invite_link || c.channel_title}</span>`;
+                const titleDisplay = c.channel_title ? `<div class="text-[11px] text-zinc-400 font-sans">${c.channel_title}</div>` : '';
+
+                let statusBadge = `<span class="vc-badge vc-badge-warning">ОБНАРУЖЕН</span>`;
+                if (c.status === 'SUBSCRIBED') {
+                    statusBadge = `<span class="vc-badge vc-badge-success">● ПОДПИСАН</span>`;
+                } else if (c.status === 'FAILED') {
+                    statusBadge = `<span class="vc-badge vc-badge-danger" title="${c.error_message || ''}">ОШИБКА</span>`;
+                }
+
+                const actionHtml = c.status === 'SUBSCRIBED' 
+                    ? `<span class="text-xs text-emerald-400 font-mono flex items-center gap-1"><i data-lucide="check" class="w-3.5 h-3.5"></i><span>В мониторинге</span></span>`
+                    : `<button onclick="manualSubscribe(${c.id})" class="vc-btn vc-btn-primary text-xs py-1 px-3">
+                           <i data-lucide="user-plus" class="w-3 h-3"></i>
+                           <span>Подписать Геннадия</span>
+                       </button>`;
+
+                return `
+                    <tr class="hover:bg-white/[0.03] transition">
+                        <td class="p-3.5">
+                            ${chanDisplay}
+                            ${titleDisplay}
+                        </td>
+                        <td class="p-3.5 text-zinc-300 font-sans text-xs">${c.found_in_dialog_title || 'Бот-агрегатор'}</td>
+                        <td class="p-3.5 text-cyan-400 font-mono text-xs">Аккаунт #${c.found_in_account_id}</td>
+                        <td class="p-3.5">${statusBadge}</td>
+                        <td class="p-3.5">${actionHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+            lucide.createIcons();
         }
 
         async function manualSubscribe(discoveredId) {
-            const targetAccId = document.getElementById('ruleTargetAccount').value || 2;
-            const res = await fetch('/api/forwards/subscribe', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ discovered_id: discoveredId, target_account_id: targetAccId })
-            });
-            if (res.ok) {
+            const ruleSel = document.getElementById('ruleTargetAccount');
+            const targetAccId = ruleSel && ruleSel.value ? parseInt(ruleSel.value) : 1;
+            try {
+                const res = await fetch('/api/forwards/subscribe', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ discovered_id: discoveredId, target_account_id: targetAccId })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    loadDiscoveredChannels();
+                    if (typeof loadAccountDialogs === 'function') loadAccountDialogs();
+                } else {
+                    alert('Ошибка подписки: ' + (data.detail || data.error || 'Проверьте соединение'));
+                }
+            } catch (e) {
+                alert('Ошибка вызова подписки: ' + e.message);
+            }
+        }
+
+        async function triggerScoutScan() {
+            const accSel = document.getElementById('scoutAccountSelect');
+            const limitSel = document.getElementById('scoutScanLimit');
+            const btn = document.getElementById('btnScoutScan');
+            const alertBox = document.getElementById('scoutScanAlert');
+            const accId = accSel ? accSel.value : null;
+            const limit = limitSel ? parseInt(limitSel.value) : 50;
+
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-black border-t-transparent rounded-full"></span><span>Поиск пересылок...</span>`;
+
+            try {
+                const res = await fetch('/api/forwards/scan', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ account_id: accId ? parseInt(accId) : null, limit: limit })
+                });
+                const data = await res.json();
+                if (alertBox) {
+                    alertBox.classList.remove('hidden');
+                    if (data.status === 'ok') {
+                        alertBox.className = 'p-3.5 rounded-xl text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center justify-between';
+                        alertBox.innerHTML = `
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                                <span><b>Сканирование завершено:</b> Проверено диалогов: ${data.dialogs_scanned || 0}, сообщений: ${data.messages_scanned || 0}. Обнаружено новых каналов: <b>${data.found_count || 0}</b>.</span>
+                            </div>
+                            <button onclick="this.parentElement.classList.add('hidden')" class="text-zinc-400 hover:text-white">&times;</button>
+                        `;
+                    } else {
+                        alertBox.className = 'p-3.5 rounded-xl text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-center justify-between';
+                        alertBox.innerHTML = `
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0"></i>
+                                <span>Ошибка сканирования: ${data.error || 'Неизвестная ошибка'}</span>
+                            </div>
+                            <button onclick="this.parentElement.classList.add('hidden')" class="text-zinc-400 hover:text-white">&times;</button>
+                        `;
+                    }
+                    lucide.createIcons();
+                }
                 loadDiscoveredChannels();
-            } else {
-                alert('Ошибка подписки');
+            } catch (err) {
+                alert('Ошибка сканирования: ' + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
             }
         }
 
@@ -1936,25 +2063,81 @@
             const accounts = await res.json();
             const container = document.getElementById('accountsGrid');
 
-            container.innerHTML = accounts.map(a => `
-                <div class="vc-panel p-4 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <span class="font-mono text-xs font-bold text-white">${a.phone}</span>
-                        <span class="vc-badge ${a.can_send ? 'vc-badge-success' : 'vc-badge-warning'} font-mono">${a.status}</span>
-                    </div>
-                    <div class="text-xs text-zinc-400">Роль: <span class="text-emerald-400 font-mono">${a.role}</span></div>
-                    <div class="space-y-1">
-                        <div class="flex justify-between text-xs font-mono text-zinc-400">
-                            <span>Лимит неконтактов:</span>
-                            <span class="text-white">${a.messages_sent_today} / ${a.daily_limit}</span>
+            container.innerHTML = accounts.map(a => {
+                const isHarvester = a.role === 'HARVESTER';
+                const isScout = a.role === 'SCOUT';
+                const isOutreach = a.role === 'OUTREACH';
+
+                const roleBadgeClass = isHarvester 
+                    ? 'vc-badge vc-badge-cyan' 
+                    : (isScout ? 'vc-badge vc-badge-warning' : 'vc-badge vc-badge-success');
+                const roleTitle = isHarvester 
+                    ? '🌾 Сборщик вакансий' 
+                    : (isScout ? '🛰 Разведчик каналов' : '📤 Отправка откликов');
+
+                const guardHtml = (isHarvester || isScout) 
+                    ? `<div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] flex items-center gap-1.5">
+                           <i data-lucide="shield-check" class="w-4 h-4 shrink-0 text-emerald-400"></i>
+                           <span><b>Anti-Ban:</b> Отправка неконтактам заблокирована. Аккаунт читает посты и защищен от банов.</span>
+                       </div>`
+                    : `<div class="space-y-1">
+                           <div class="flex justify-between text-xs font-mono text-zinc-400">
+                               <span>Лимит неконтактов:</span>
+                               <span class="text-white font-bold">${a.messages_sent_today} / ${a.daily_limit}</span>
+                           </div>
+                           <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                               <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full" style="width: ${(a.messages_sent_today / a.daily_limit) * 100}%"></div>
+                           </div>
+                       </div>`;
+
+                return `
+                    <div class="vc-panel p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="${isHarvester ? 'radio' : (isScout ? 'radar' : 'send')}" class="w-4 h-4 text-emerald-400"></i>
+                                <span class="font-mono text-xs font-bold text-white">${a.phone}</span>
+                            </div>
+                            <span class="${roleBadgeClass} font-mono">${roleTitle}</span>
                         </div>
-                        <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-                            <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full" style="width: ${(a.messages_sent_today / a.daily_limit) * 100}%"></div>
+                        
+                        <div class="space-y-1">
+                            <label class="text-[11px] text-zinc-400">Назначение / Роль в системе:</label>
+                            <select onchange="changeAccountRole(${a.id}, this.value)" class="vc-input text-xs py-1 px-2 w-full font-sans">
+                                <option value="HARVESTER" ${isHarvester ? 'selected' : ''}>🌾 Сборщик вакансий (только чтение, антибан)</option>
+                                <option value="SCOUT" ${isScout ? 'selected' : ''}>🛰 Разведчик каналов (поиск пересылок из ботов)</option>
+                                <option value="OUTREACH" ${isOutreach ? 'selected' : ''}>📤 Отправка откликов (пул рассылки заказчикам)</option>
+                            </select>
+                        </div>
+
+                        ${guardHtml}
+
+                        <div class="pt-1 flex items-center justify-between text-[11px] font-mono text-zinc-500 border-t border-white/5">
+                            <span>Юзернейм: <b class="text-zinc-300">${a.username ? '@' + a.username : '—'}</b></span>
+                            <span class="truncate max-w-[120px]">Proxy: ${a.proxy || 'Direct/Mobile'}</span>
                         </div>
                     </div>
-                    <div class="text-[11px] font-mono text-zinc-500 truncate">Proxy: ${a.proxy || 'Direct/Mobile'}</div>
-                </div>
-            `).join('');
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        async function changeAccountRole(accId, newRole) {
+            try {
+                const res = await fetch(`/api/accounts/${accId}/role`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ role: newRole })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    loadAccounts();
+                    populateAccountSelectors();
+                } else {
+                    alert('Ошибка смены роли: ' + (data.detail || data.error));
+                }
+            } catch (err) {
+                alert('Ошибка сети: ' + err.message);
+            }
         }
 
         let chartInstance = null;
