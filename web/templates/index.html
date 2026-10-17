@@ -1145,7 +1145,13 @@
                     <button onclick="submitQr2fa()" class="vc-btn vc-btn-primary w-full justify-center text-xs">Подтвердить пароль</button>
                 </div>
 
-                <div class="text-[11px] text-zinc-500 font-mono">Обновляется автоматически через Telethon API</div>
+                <div class="flex items-center justify-between text-[11px] text-zinc-500 font-mono px-2 pt-1">
+                    <span>Telethon Live Auth</span>
+                    <button type="button" onclick="startQrAuth()" class="text-emerald-400 hover:text-emerald-300 flex items-center gap-1 transition cursor-pointer">
+                        <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+                        <span>Обновить QR</span>
+                    </button>
+                </div>
             </div>
 
             <!-- ВАРИАНТ 2: ВХОД ПО НОМЕРУ ТЕЛЕФОНА -->
@@ -1878,60 +1884,89 @@
         async function startQrAuth() {
             const loader = document.getElementById('qrLoader');
             if (loader) loader.classList.remove('hidden');
+            const qr2fa = document.getElementById('qr2faSection');
+            if (qr2fa) qr2fa.classList.add('hidden');
             const apiIdVal = document.getElementById('customApiId')?.value;
             const apiHashVal = document.getElementById('customApiHash')?.value;
 
-            const res = await fetch('/api/auth/qr/start', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    api_id: apiIdVal ? parseInt(apiIdVal) : null,
-                    api_hash: apiHashVal ? apiHashVal.trim() : null
-                })
-            });
-            const data = await res.json();
-            currentAuthId = data.auth_id;
-            
-            const qrImg = document.getElementById('qrImage');
-            if (qrImg) qrImg.src = data.qr_image;
-            if (loader) loader.classList.add('hidden');
-
-            if (qrPollInterval) clearInterval(qrPollInterval);
-            qrPollInterval = setInterval(async () => {
-                if (!currentAuthId) return;
-                const statusRes = await fetch('/api/auth/qr/status', {
+            try {
+                const res = await fetch('/api/auth/qr/start', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ auth_id: currentAuthId })
+                    body: JSON.stringify({
+                        api_id: apiIdVal ? parseInt(apiIdVal) : null,
+                        api_hash: apiHashVal ? apiHashVal.trim() : null
+                    })
                 });
-                const s = await statusRes.json();
-                if (s.status === 'SUCCESS') {
-                    clearInterval(qrPollInterval);
-                    alert('Аккаунт успешно подключен!');
-                    closeAuthModal();
-                    loadAccounts();
-                    populateAccountSelectors();
-                } else if (s.status === 'NEEDS_2FA') {
-                    document.getElementById('qr2faSection').classList.remove('hidden');
-                }
-            }, 3000);
+                const data = await res.json();
+                currentAuthId = data.auth_id;
+                
+                const qrImg = document.getElementById('qrImage');
+                if (qrImg) qrImg.src = data.qr_image;
+                if (loader) loader.classList.add('hidden');
+
+                if (qrPollInterval) clearInterval(qrPollInterval);
+                qrPollInterval = setInterval(async () => {
+                    if (!currentAuthId) return;
+                    try {
+                        const statusRes = await fetch('/api/auth/qr/status', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({ auth_id: currentAuthId })
+                        });
+                        const s = await statusRes.json();
+                        if (s.status === 'SUCCESS') {
+                            clearInterval(qrPollInterval);
+                            alert('Аккаунт успешно подключен!');
+                            closeAuthModal();
+                            await loadAccounts();
+                            if (typeof populateAccountSelectors === 'function') populateAccountSelectors();
+                            if (typeof loadAccountDialogs === 'function') loadAccountDialogs();
+                        } else if (s.status === 'NEEDS_2FA') {
+                            const sec = document.getElementById('qr2faSection');
+                            if (sec) sec.classList.remove('hidden');
+                        } else if (s.status === 'EXPIRED') {
+                            clearInterval(qrPollInterval);
+                            alert('Срок действия QR-кода истек. Пожалуйста, обновите QR-код.');
+                        } else if (s.status === 'ERROR') {
+                            clearInterval(qrPollInterval);
+                            alert('Ошибка: ' + (s.error || 'Ошибка авторизации'));
+                        }
+                    } catch (e) {
+                        console.error('QR poll error:', e);
+                    }
+                }, 2000);
+            } catch (err) {
+                if (loader) loader.classList.add('hidden');
+                alert('Ошибка создания QR-кода: ' + err.message);
+            }
         }
 
         async function submitQr2fa() {
-            const pwd = document.getElementById('qr2faPassword').value;
-            const res = await fetch('/api/auth/qr/status', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ auth_id: currentAuthId, password: pwd })
-            });
-            const s = await res.json();
-            if (s.status === 'SUCCESS') {
-                alert('Аккаунт успешно подключен!');
-                closeAuthModal();
-                loadAccounts();
-                populateAccountSelectors();
-            } else {
-                alert('Ошибка 2FA: ' + (s.error || 'Неверный пароль'));
+            const pwd = document.getElementById('qr2faPassword')?.value;
+            if (!pwd) {
+                alert('Введите пароль 2FA');
+                return;
+            }
+            try {
+                const res = await fetch('/api/auth/qr/status', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ auth_id: currentAuthId, password: pwd })
+                });
+                const s = await res.json();
+                if (s.status === 'SUCCESS') {
+                    if (qrPollInterval) clearInterval(qrPollInterval);
+                    alert('Аккаунт успешно подключен!');
+                    closeAuthModal();
+                    await loadAccounts();
+                    if (typeof populateAccountSelectors === 'function') populateAccountSelectors();
+                    if (typeof loadAccountDialogs === 'function') loadAccountDialogs();
+                } else {
+                    alert('Ошибка 2FA: ' + (s.error || 'Неверный пароль'));
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
             }
         }
 
