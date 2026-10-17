@@ -633,3 +633,40 @@ async def trigger_safe_harvest(account_id: int):
     return res
 
 
+# ==========================================
+# ЭНДПОИНТЫ ПАРСИНГА GOLUBIN И МИГРАЦИИ ИСТОЧНИКОВ
+# ==========================================
+
+from services.golubin_parser import golubin_parser
+
+
+@api_router.get("/golubin/classify")
+async def get_golubin_classification(account_id: int = 2):
+    """Сегментация отмеченных источников на Golubin (Группа А) и остальные (Группа Б)."""
+    return await golubin_parser.classify_sources(account_id=account_id)
+
+
+@api_router.post("/golubin/parse")
+async def trigger_golubin_parse(payload: Dict[str, Any] = Body(default={})):
+    """Парсинг сообщений и первоисточников пересылок из каналов Golubin."""
+    account_id = payload.get("account_id", 2)
+    dialog_id = payload.get("dialog_id")
+    limit = payload.get("limit", 100)
+    sample_run = payload.get("sample_run", False)
+
+    return await golubin_parser.parse_golubin_channel(
+        account_id=account_id,
+        dialog_id=dialog_id,
+        limit_per_channel=limit,
+        sample_run=sample_run
+    )
+
+
+@api_router.post("/golubin/migrate")
+async def trigger_golubin_migration(payload: Dict[str, Any] = Body(default={})):
+    """Перенос источников Группы Б с remont_toua на Genadich24037."""
+    execute = payload.get("execute", False)
+    return await golubin_parser.migrate_group_b_to_genadich(execute=execute)
+
+
+

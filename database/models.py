@@ -67,6 +67,16 @@ class Order(Base):
     sent_at = Column(DateTime, nullable=True)
     response_time_seconds = Column(Float, nullable=True)
     
+    # Ротация и воронка лидов (10-20 аккаунтов, 10 сообщений/день)
+    assigned_account_id = Column(Integer, nullable=True, index=True)
+    lead_status = Column(String(50), default="NEW", index=True)  # NEW, CONTACTED, ANSWERED, MEETING_BOOKED
+    lead_contact = Column(String(255), nullable=True)
+    
+    # Первоисточник (канал-донор из пересылки)
+    donor_channel_title = Column(String(255), nullable=True)
+    donor_channel_username = Column(String(255), nullable=True, index=True)
+    donor_post_url = Column(String(500), nullable=True)
+
     # Конверсия
     client_replied = Column(Boolean, default=False)
     replied_at = Column(DateTime, nullable=True)
@@ -107,6 +117,12 @@ class Order(Base):
             "status": self.status,
             "proposed_pitch": self.proposed_pitch,
             "sent_pitch": self.sent_pitch,
+            "assigned_account_id": self.assigned_account_id,
+            "lead_status": self.lead_status,
+            "lead_contact": self.lead_contact,
+            "donor_channel_title": self.donor_channel_title,
+            "donor_channel_username": self.donor_channel_username,
+            "donor_post_url": self.donor_post_url,
             "detected_at": self.detected_at.isoformat() if self.detected_at else None,
             "decision_at": self.decision_at.isoformat() if self.decision_at else None,
             "sent_at": self.sent_at.isoformat() if self.sent_at else None,
