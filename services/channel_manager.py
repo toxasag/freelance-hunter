@@ -559,11 +559,18 @@ class ChannelManager:
                         await client(ImportChatInviteRequest(hash_code))
                     elif discovered.channel_username:
                         clean_uname = discovered.channel_username.lstrip("@").replace("https://t.me/", "").replace("t.me/", "")
-                        await client(JoinChannelRequest(clean_uname))
+                        from telethon.tl.types import Channel, Chat, User
+                        entity = await client.get_entity(clean_uname)
+                        if isinstance(entity, User):
+                            discovered.status = "SKIPPED"
+                            discovered.error_message = f"@{clean_uname} является личным контактом, а не каналом"
+                            await session.commit()
+                            return False, f"@{clean_uname} является личным контактом, а не каналом"
+                        await client(JoinChannelRequest(entity))
                 except Exception as e:
                     err_str = str(e)
-                    # Если уже подписан (UserAlreadyParticipantError), считаем успешным!
-                    if "UserAlreadyParticipantError" in err_str or "already a participant" in err_str.lower():
+                    # Если уже подписан (UserAlreadyParticipantError) или отправлена заявка, считаем успешным!
+                    if "UserAlreadyParticipantError" in err_str or "already a participant" in err_str.lower() or "successfully requested to join" in err_str.lower():
                         pass
                     else:
                         discovered.status = "FAILED"

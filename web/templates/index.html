@@ -527,6 +527,64 @@
 
         <!-- ВКЛАДКА 3: Форварды & Подписки -->
         <div id="tabForwards" class="hidden space-y-6">
+            <!-- БЛОК СЕГМЕНТАЦИИ И ПАРСИНГА GOLUBIN -->
+            <div class="vc-panel p-5 space-y-4 border border-cyan-500/30 bg-gradient-to-br from-zinc-900/90 to-zinc-950">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="vc-badge vc-badge-cyan font-mono text-[11px]">Golubin Radar</span>
+                            <h3 class="text-sm font-bold text-white">Сегментация и парсер пересылок Голубина</h3>
+                        </div>
+                        <p class="text-xs text-zinc-400 mt-1">
+                            Аккаунт <b>@Remont_toua</b> выделен под каналы Голубина (<span class="font-mono text-cyan-300">7 ботов</span>), а <b>27 остальных источников</b> перенесены на рабочий сборщик <b>@Genadich24037</b>.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="btnGolubinSample" onclick="runGolubinSampleParse()" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5">
+                            <i data-lucide="play" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>Тестовый парсинг (50 постов)</span>
+                        </button>
+                        <button id="btnGolubinFull" onclick="runGolubinFullParse()" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5">
+                            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                            <span>Полный парсинг всех 7 каналов</span>
+                        </button>
+                        <button id="btnGolubinSubBatch" onclick="runGolubinSubscribeBatch()" class="vc-btn vc-btn-secondary text-emerald-400 hover:text-emerald-300 text-xs flex items-center gap-1.5">
+                            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                            <span>Подписать Genadich (5 каналов)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Статус сегментации -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-zinc-400">Группа А (Каналы Голубина):</div>
+                        <div class="font-bold text-white font-mono text-sm flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span>
+                            <span>7 каналов / ботов</span>
+                        </div>
+                        <div class="text-[10px] text-zinc-500">Закреплены за @Remont_toua</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-zinc-400">Группа Б (Остальные источники):</div>
+                        <div class="font-bold text-white font-mono text-sm flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+                            <span>27 источников</span>
+                        </div>
+                        <div class="text-[10px] text-emerald-400">Перенесены на @Genadich24037</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-zinc-400">Обнаружено каналов-доноров:</div>
+                        <div class="font-bold text-cyan-300 font-mono text-sm" id="golubinDonorsCount">
+                            57 доноров
+                        </div>
+                        <div class="text-[10px] text-zinc-500">Первоисточники вакансий из пересылок</div>
+                    </div>
+                </div>
+
+                <div id="golubinParseStatus" class="hidden p-3 rounded-xl text-xs font-mono"></div>
+            </div>
+
             <!-- Блок ручного точечного сканирования пересылок -->
             <div class="vc-panel p-5 space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1145,7 +1203,13 @@
                     <button onclick="submitQr2fa()" class="vc-btn vc-btn-primary w-full justify-center text-xs">Подтвердить пароль</button>
                 </div>
 
-                <div class="text-[11px] text-zinc-500 font-mono">Обновляется автоматически через Telethon API</div>
+                <div class="flex items-center justify-between text-[11px] text-zinc-500 font-mono px-2 pt-1">
+                    <span>Telethon Live Auth</span>
+                    <button type="button" onclick="startQrAuth()" class="text-emerald-400 hover:text-emerald-300 flex items-center gap-1 transition cursor-pointer">
+                        <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+                        <span>Обновить QR</span>
+                    </button>
+                </div>
             </div>
 
             <!-- ВАРИАНТ 2: ВХОД ПО НОМЕРУ ТЕЛЕФОНА -->
@@ -1761,6 +1825,140 @@
             switchTab('forwards');
         }
 
+        async function runGolubinSampleParse() {
+            const btn = document.getElementById('btnGolubinSample');
+            const statusBox = document.getElementById('golubinParseStatus');
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-cyan-400 border-t-transparent rounded-full"></span><span>Парсинг 50 сообщений...</span>`;
+
+            if (statusBox) {
+                statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-cyan-500/10 border border-cyan-500/20 text-cyan-300';
+                statusBox.classList.remove('hidden');
+                statusBox.innerText = '⏳ Подключение к сессии @Remont_toua и парсинг пересылок...';
+            }
+
+            try {
+                const res = await fetch('/api/golubin/parse', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ account_id: 2, limit: 50, sample_run: true })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    if (statusBox) {
+                        statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-400';
+                        statusBox.innerText = `✅ Успешно! Считано ${data.total_posts_read} постов, сохранено ${data.total_orders_saved} заказов, обнаружен ${data.unique_donors_found} уникальный канал-донор.`;
+                    }
+                    const badge = document.getElementById('golubinDonorsCount');
+                    if (badge) badge.innerText = `${data.unique_donors_found} доноров`;
+                    loadDiscoveredChannels();
+                    if (typeof loadAllOrders === 'function') loadAllOrders();
+                    if (typeof loadPendingOrders === 'function') loadPendingOrders();
+                } else {
+                    if (statusBox) {
+                        statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
+                        statusBox.innerText = `❌ Ошибка: ${data.error || 'Сбой парсинга'}`;
+                    }
+                }
+            } catch (err) {
+                if (statusBox) {
+                    statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
+                    statusBox.innerText = `❌ Ошибка сети: ${err.message}`;
+                }
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
+        async function runGolubinFullParse() {
+            const btn = document.getElementById('btnGolubinFull');
+            const statusBox = document.getElementById('golubinParseStatus');
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full"></span><span>Парсинг всех 7 каналов...</span>`;
+
+            if (statusBox) {
+                statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-cyan-500/10 border border-cyan-500/20 text-cyan-300';
+                statusBox.classList.remove('hidden');
+                statusBox.innerText = '⏳ Парсинг всех 7 каналов Голубина (Разработка, Маркетинг, Сайты, ИИ, Чат-боты, SEO, Контекст)...';
+            }
+
+            try {
+                const res = await fetch('/api/golubin/parse', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ account_id: 2, limit: 150, sample_run: false })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    if (statusBox) {
+                        statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-400';
+                        statusBox.innerText = `✅ Полный парсинг завершен! Обработано ${data.total_posts_read} постов из ${data.dialogs_count} каналов Голубина. Найдено ${data.unique_donors_found} уникальных каналов-доноров, сохранено ${data.total_orders_saved} заказов!`;
+                    }
+                    const badge = document.getElementById('golubinDonorsCount');
+                    if (badge) badge.innerText = `${data.unique_donors_found} доноров`;
+                    loadDiscoveredChannels();
+                    if (typeof loadAllOrders === 'function') loadAllOrders();
+                    if (typeof loadPendingOrders === 'function') loadPendingOrders();
+                } else {
+                    if (statusBox) {
+                        statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
+                        statusBox.innerText = `❌ Ошибка: ${data.error || 'Сбой парсинга'}`;
+                    }
+                }
+            } catch (err) {
+                if (statusBox) {
+                    statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
+                    statusBox.innerText = `❌ Ошибка сети: ${err.message}`;
+                }
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
+        async function runGolubinSubscribeBatch() {
+            const btn = document.getElementById('btnGolubinSubBatch');
+            const statusBox = document.getElementById('golubinParseStatus');
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full"></span><span>Подписка (5 каналов)...</span>`;
+
+            if (statusBox) {
+                statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-cyan-500/10 border border-cyan-500/20 text-cyan-300';
+                statusBox.classList.remove('hidden');
+                statusBox.innerText = '⏳ Безопасная подписка Genadich24037 на очередные 5 каналов-доноров (паузы 4 сек)...';
+            }
+
+            try {
+                const res = await fetch('/api/golubin/subscribe-batch', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ limit: 5, delay: 4.0 })
+                });
+                const data = await res.json();
+                if (statusBox) {
+                    statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-400';
+                    statusBox.innerText = `✅ Обработано: ${data.total_processed}. Успешно подписано: ${data.subscribed}, пропущено личных контактов: ${data.skipped}, ошибок: ${data.failed}.`;
+                }
+                loadDiscoveredChannels();
+            } catch (err) {
+                if (statusBox) {
+                    statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
+                    statusBox.innerText = `❌ Ошибка сети: ${err.message}`;
+                }
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
+
         // ==========================================
         // МОДАЛКА АВТОРИЗАЦИИ TELETHON (QR / PHONE)
         // ==========================================
@@ -1878,60 +2076,89 @@
         async function startQrAuth() {
             const loader = document.getElementById('qrLoader');
             if (loader) loader.classList.remove('hidden');
+            const qr2fa = document.getElementById('qr2faSection');
+            if (qr2fa) qr2fa.classList.add('hidden');
             const apiIdVal = document.getElementById('customApiId')?.value;
             const apiHashVal = document.getElementById('customApiHash')?.value;
 
-            const res = await fetch('/api/auth/qr/start', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    api_id: apiIdVal ? parseInt(apiIdVal) : null,
-                    api_hash: apiHashVal ? apiHashVal.trim() : null
-                })
-            });
-            const data = await res.json();
-            currentAuthId = data.auth_id;
-            
-            const qrImg = document.getElementById('qrImage');
-            if (qrImg) qrImg.src = data.qr_image;
-            if (loader) loader.classList.add('hidden');
-
-            if (qrPollInterval) clearInterval(qrPollInterval);
-            qrPollInterval = setInterval(async () => {
-                if (!currentAuthId) return;
-                const statusRes = await fetch('/api/auth/qr/status', {
+            try {
+                const res = await fetch('/api/auth/qr/start', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ auth_id: currentAuthId })
+                    body: JSON.stringify({
+                        api_id: apiIdVal ? parseInt(apiIdVal) : null,
+                        api_hash: apiHashVal ? apiHashVal.trim() : null
+                    })
                 });
-                const s = await statusRes.json();
-                if (s.status === 'SUCCESS') {
-                    clearInterval(qrPollInterval);
-                    alert('Аккаунт успешно подключен!');
-                    closeAuthModal();
-                    loadAccounts();
-                    populateAccountSelectors();
-                } else if (s.status === 'NEEDS_2FA') {
-                    document.getElementById('qr2faSection').classList.remove('hidden');
-                }
-            }, 3000);
+                const data = await res.json();
+                currentAuthId = data.auth_id;
+                
+                const qrImg = document.getElementById('qrImage');
+                if (qrImg) qrImg.src = data.qr_image;
+                if (loader) loader.classList.add('hidden');
+
+                if (qrPollInterval) clearInterval(qrPollInterval);
+                qrPollInterval = setInterval(async () => {
+                    if (!currentAuthId) return;
+                    try {
+                        const statusRes = await fetch('/api/auth/qr/status', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({ auth_id: currentAuthId })
+                        });
+                        const s = await statusRes.json();
+                        if (s.status === 'SUCCESS') {
+                            clearInterval(qrPollInterval);
+                            alert('Аккаунт успешно подключен!');
+                            closeAuthModal();
+                            await loadAccounts();
+                            if (typeof populateAccountSelectors === 'function') populateAccountSelectors();
+                            if (typeof loadAccountDialogs === 'function') loadAccountDialogs();
+                        } else if (s.status === 'NEEDS_2FA') {
+                            const sec = document.getElementById('qr2faSection');
+                            if (sec) sec.classList.remove('hidden');
+                        } else if (s.status === 'EXPIRED') {
+                            clearInterval(qrPollInterval);
+                            alert('Срок действия QR-кода истек. Пожалуйста, обновите QR-код.');
+                        } else if (s.status === 'ERROR') {
+                            clearInterval(qrPollInterval);
+                            alert('Ошибка: ' + (s.error || 'Ошибка авторизации'));
+                        }
+                    } catch (e) {
+                        console.error('QR poll error:', e);
+                    }
+                }, 2000);
+            } catch (err) {
+                if (loader) loader.classList.add('hidden');
+                alert('Ошибка создания QR-кода: ' + err.message);
+            }
         }
 
         async function submitQr2fa() {
-            const pwd = document.getElementById('qr2faPassword').value;
-            const res = await fetch('/api/auth/qr/status', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ auth_id: currentAuthId, password: pwd })
-            });
-            const s = await res.json();
-            if (s.status === 'SUCCESS') {
-                alert('Аккаунт успешно подключен!');
-                closeAuthModal();
-                loadAccounts();
-                populateAccountSelectors();
-            } else {
-                alert('Ошибка 2FA: ' + (s.error || 'Неверный пароль'));
+            const pwd = document.getElementById('qr2faPassword')?.value;
+            if (!pwd) {
+                alert('Введите пароль 2FA');
+                return;
+            }
+            try {
+                const res = await fetch('/api/auth/qr/status', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ auth_id: currentAuthId, password: pwd })
+                });
+                const s = await res.json();
+                if (s.status === 'SUCCESS') {
+                    if (qrPollInterval) clearInterval(qrPollInterval);
+                    alert('Аккаунт успешно подключен!');
+                    closeAuthModal();
+                    await loadAccounts();
+                    if (typeof populateAccountSelectors === 'function') populateAccountSelectors();
+                    if (typeof loadAccountDialogs === 'function') loadAccountDialogs();
+                } else {
+                    alert('Ошибка 2FA: ' + (s.error || 'Неверный пароль'));
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
             }
         }
 

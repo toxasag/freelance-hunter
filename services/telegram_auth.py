@@ -538,7 +538,21 @@ class TelegramAuthManager:
 
             save_api_credentials_to_env(chosen_api_id, chosen_api_hash)
 
-            self.pending_auths[auth_id] = {
+            # Очищаем старые незавершенные попытки QR авторизации
+            for old_id, old_ctx in list(self.pending_auths.items()):
+                if old_ctx.get("type") == "qr":
+                    old_task = old_ctx.get("task")
+                    if old_task and not old_task.done():
+                        old_task.cancel()
+                    old_client = old_ctx.get("client")
+                    if old_client:
+                        try:
+                            await old_client.disconnect()
+                        except Exception:
+                            pass
+                    del self.pending_auths[old_id]
+
+            ctx = {
                 "type": "qr",
                 "client": client,
                 "qr": qr,
@@ -547,8 +561,14 @@ class TelegramAuthManager:
                 "api_id": chosen_api_id,
                 "api_hash": chosen_api_hash,
                 "created_at": datetime.now(timezone.utc),
-                "step": "WAIT_SCAN"
+                "step": "WAIT_SCAN",
+                "status": "WAIT_SCAN",
+                "account": None,
+                "error": None
             }
+            # Telethon требует, чтобы qr.wait() выполнялся непрерывно в фоне, иначе UpdateLoginToken теряется!
+            ctx["task"] = asyncio.create_task(self._qr_wait_worker(auth_id))
+            self.pending_auths[auth_id] = ctx
 
             return {
                 "auth_id": auth_id,
@@ -569,7 +589,8 @@ class TelegramAuthManager:
                 "api_id": chosen_api_id,
                 "api_hash": chosen_api_hash,
                 "created_at": datetime.now(timezone.utc),
-                "step": "WAIT_SCAN"
+                "step": "WAIT_SCAN",
+                "status": "WAIT_SCAN"
             }
             return {
                 "auth_id": auth_id,
@@ -579,6 +600,66 @@ class TelegramAuthManager:
                 "expires_in": 60
             }
 
+    async def _qr_wait_worker(self, auth_id: str):
+        """
+        Фоновый слушатель события сканирования QR-кода.
+        Критически важно: Telethon требует, чтобы qr.wait() выполнялся непрерывно
+        в момент подтверждения пользователем на телефоне. Прерывистый вызов с timeout=2
+        удаляет event_handler, из-за чего UpdateLoginToken от Telegram теряется!
+        """
+        ctx = self.pending_auths.get(auth_id)
+        if not ctx:
+            return
+        client: TelegramClient = ctx.get("client")
+        qr = ctx.get("qr")
+        if not client or not qr:
+            return
+
+        try:
+            # qr.wait() ждет подтверждения токена до момента истечения QR (~60-120 сек)
+            user = await qr.wait()
+            if user:
+                session_str = client.session.save()
+                account = await self._save_new_account(
+                    phone=user.phone or f"+user_{user.id}",
+                    username=user.username,
+                    raw_session=session_str,
+                    role="HARVESTER",
+                    proxy=ctx.get("proxy"),
+                    api_id=ctx.get("api_id"),
+                    api_hash=ctx.get("api_hash")
+                )
+                ctx["status"] = "SUCCESS"
+                ctx["account"] = account.to_dict()
+                try:
+                    await client.disconnect()
+                except Exception:
+                    pass
+                try:
+                    from services.channel_manager import channel_manager
+                    await channel_manager.sync_dialogs(account.id)
+                    await channel_manager.harvest_account_messages(account.id)
+                except Exception:
+                    pass
+        except SessionPasswordNeededError:
+            ctx["status"] = "NEEDS_2FA"
+            ctx["step"] = "WAIT_2FA"
+            # Не дисконнектим client: он нужен для client.sign_in(password=...)
+        except asyncio.TimeoutError:
+            ctx["status"] = "EXPIRED"
+            ctx["error"] = "Срок действия QR-кода истек. Обновите QR-код."
+            try:
+                await client.disconnect()
+            except Exception:
+                pass
+        except Exception as e:
+            ctx["status"] = "ERROR"
+            ctx["error"] = str(e)
+            try:
+                await client.disconnect()
+            except Exception:
+                pass
+
     async def check_qr_status(self, auth_id: str, password: Optional[str] = None) -> Dict[str, Any]:
         """
         Проверка статуса сканирования QR-кода.
@@ -587,6 +668,7 @@ class TelegramAuthManager:
         if not ctx:
             return {"status": "EXPIRED", "error": "Срок действия QR-кода истек. Обновите QR-код."}
 
+        # 1. Тестовый режим (демо заглушка)
         if ctx.get("is_test"):
             if ctx.get("simulate_approved") or password:
                 fake_session = f"mock_session_{uuid.uuid4().hex}"
@@ -609,11 +691,12 @@ class TelegramAuthManager:
                 ctx["step"] = "WAIT_2FA"
                 return {"status": "NEEDS_2FA", "message": "QR отсканирован! Введите облачный пароль (2FA):"}
 
-        qr = ctx.get("qr")
-        client: TelegramClient = ctx.get("client")
-
-        try:
-            if password:
+        # 2. Ввод пароля 2FA для реального аккаунта
+        if password:
+            client: TelegramClient = ctx.get("client")
+            if not client:
+                return {"status": "ERROR", "error": "Клиент авторизации не найден"}
+            try:
                 await client.sign_in(password=password)
                 me = await client.get_me()
                 session_str = client.session.save()
@@ -627,38 +710,35 @@ class TelegramAuthManager:
                     api_hash=ctx.get("api_hash")
                 )
                 del self.pending_auths[auth_id]
-                await client.disconnect()
+                try:
+                    await client.disconnect()
+                except Exception:
+                    pass
                 from services.channel_manager import channel_manager
                 await channel_manager.sync_dialogs(account.id)
                 await channel_manager.harvest_account_messages(account.id)
                 return {"status": "SUCCESS", "account": account.to_dict()}
+            except Exception as e:
+                return {"status": "ERROR", "error": f"Ошибка 2FA: {e}"}
 
-            user = await qr.wait(timeout=2)
-            if user:
-                session_str = client.session.save()
-                account = await self._save_new_account(
-                    phone=user.phone or f"+user_{user.id}",
-                    username=user.username,
-                    raw_session=session_str,
-                    role="HARVESTER",
-                    proxy=ctx.get("proxy"),
-                    api_id=ctx.get("api_id"),
-                    api_hash=ctx.get("api_hash")
-                )
-                del self.pending_auths[auth_id]
-                await client.disconnect()
-                from services.channel_manager import channel_manager
-                await channel_manager.sync_dialogs(account.id)
-                await channel_manager.harvest_account_messages(account.id)
-                return {"status": "SUCCESS", "account": account.to_dict()}
-            return {"status": "WAIT_SCAN"}
-        except SessionPasswordNeededError:
-            ctx["step"] = "WAIT_2FA"
+        # 3. Опрос текущего состояния из непрерывно работающего фонового слушателя
+        current_status = ctx.get("status", "WAIT_SCAN")
+        if current_status == "SUCCESS":
+            account_dict = ctx.get("account")
+            del self.pending_auths[auth_id]
+            return {"status": "SUCCESS", "account": account_dict}
+        elif current_status == "NEEDS_2FA":
             return {"status": "NEEDS_2FA", "message": "QR отсканирован! Введите облачный пароль (2FA):"}
-        except asyncio.TimeoutError:
+        elif current_status == "EXPIRED":
+            err = ctx.get("error", "Срок действия QR-кода истек. Обновите QR-код.")
+            del self.pending_auths[auth_id]
+            return {"status": "EXPIRED", "error": err}
+        elif current_status == "ERROR":
+            err = ctx.get("error", "Ошибка при обработке QR-авторизации")
+            del self.pending_auths[auth_id]
+            return {"status": "ERROR", "error": err}
+        else:
             return {"status": "WAIT_SCAN"}
-        except Exception as e:
-            return {"status": "ERROR", "error": str(e)}
 
     async def _save_new_account(
         self,
