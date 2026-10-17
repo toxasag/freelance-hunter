@@ -400,13 +400,15 @@ class ChannelManager:
         fwd_channel_title: Optional[str] = None,
         fwd_peer_id: Optional[int] = None,
         invite_link: Optional[str] = None,
-        msg_obj: Any = None
+        msg_obj: Any = None,
+        target_account_id: Optional[int] = None,
+        auto_subscribe: Optional[bool] = None
     ) -> List[Dict[str, Any]]:
         """
         Проверяет пересланные сообщения:
         1. Если сообщение переслано из другого канала (MTProto fwd_from) — выявляет источник.
         2. Сканирует текст и кнопки на ссылки каналов и инвайт-ссылки.
-        3. Ищет активное правило подписки (по умолчанию аккаунт Genadich24037).
+        3. Назначает целевой аккаунт для подписки (указанный пользователем или из правила).
         4. Выполняет подписку либо ставит в очередь обнаруженных каналов.
         """
         candidates = []
@@ -437,15 +439,20 @@ class ChannelManager:
 
         discovered_results = []
         async with get_db_session() as session:
-            # Ищем активное правило подписки
-            rule_stmt = select(ForwardDiscoveryRule).where(ForwardDiscoveryRule.is_active == True)
-            res_rules = await session.execute(rule_stmt)
-            rule = res_rules.scalars().first()
+            # Если целевой аккаунт или автоподписка не переданы явно, берем из сохраненного правила
+            if target_account_id is None:
+                rule_stmt = select(ForwardDiscoveryRule).where(ForwardDiscoveryRule.is_active == True)
+                res_rules = await session.execute(rule_stmt)
+                rule = res_rules.scalars().first()
+                target_account_id = rule.target_account_id if rule else None
+                if auto_subscribe is None:
+                    auto_sub = rule.auto_subscribe if rule else False
+                else:
+                    auto_sub = auto_subscribe
+            else:
+                auto_sub = auto_subscribe if auto_subscribe is not None else False
 
-            target_account_id = rule.target_account_id if rule else None
-            auto_sub = rule.auto_subscribe if rule else True
-
-            # Если целевой аккаунт не задан правилом — выбираем первый активный HARVESTER (например, Genadich24037)
+            # Если всё ещё не задан — берем первый активный аккаунт
             if not target_account_id:
                 harvester_stmt = select(TelegramAccount).where(
                     TelegramAccount.role == "HARVESTER",
@@ -453,6 +460,11 @@ class ChannelManager:
                 ).order_by(TelegramAccount.id.asc())
                 h_res = await session.execute(harvester_stmt)
                 h_acc = h_res.scalars().first()
+                if not h_acc:
+                    h_res_any = await session.execute(
+                        select(TelegramAccount).where(TelegramAccount.status == "ACTIVE").order_by(TelegramAccount.id.asc())
+                    )
+                    h_acc = h_res_any.scalars().first()
                 if h_acc:
                     target_account_id = h_acc.id
 
@@ -599,13 +611,15 @@ class ChannelManager:
         self,
         account_id: int,
         dialog_id: Optional[int] = None,
-        limit: int = 50
+        limit: int = 50,
+        target_account_id: Optional[int] = None,
+        auto_subscribe: Optional[bool] = None
     ) -> Dict[str, Any]:
         """
-        Сканирование аккаунта-разведчика (боты, каналы и чаты с пересылками):
-        1. Считывает последние сообщения из диалогов.
+        Сканирование аккаунта (боты, каналы и чаты с пересылками):
+        1. Считывает последние сообщения из указанного источника (или всех диалогов).
         2. Извлекает исходные каналы пересланных постов (fwd_from MTProto) и ссылок.
-        3. Сохраняет найденные каналы и запускает подписку для основного аккаунта (Genadich24037).
+        3. Сохраняет найденные каналы и назначает выбранный пользователем целевой аккаунт.
         """
         async with get_db_session() as session:
             stmt = select(TelegramAccount).where(TelegramAccount.id == account_id)
@@ -618,7 +632,6 @@ class ChannelManager:
             if dialog_id:
                 stmt_d = stmt_d.where(AccountDialog.id == dialog_id)
             else:
-                # Если диалог не указан, сканируем мониторимые боты/каналы или все боты/каналы
                 stmt_d = stmt_d.where(AccountDialog.dialog_type.in_(["BOT", "CHANNEL", "GROUP"]))
 
             res_d = await session.execute(stmt_d)
@@ -638,7 +651,6 @@ class ChannelManager:
             all_discovered = []
 
             if is_mock:
-                # Симуляционный режим скаута
                 sample_channels = [
                     {"username": "python_jobs_ru", "title": "Python Jobs & Заказы", "source": dialogs[0].title},
                     {"username": "tg_freelance_feed", "title": "Freelance TG Feed", "source": dialogs[0].title}
@@ -649,7 +661,9 @@ class ChannelManager:
                         found_in_dialog_title=sc["source"],
                         message_text=f"Переслано из @{sc['username']}: нужен парсер на Telethon",
                         fwd_channel_username=sc["username"],
-                        fwd_channel_title=sc["title"]
+                        fwd_channel_title=sc["title"],
+                        target_account_id=target_account_id,
+                        auto_subscribe=auto_subscribe
                     )
                     all_discovered.extend(res_items)
                 return {
@@ -700,7 +714,9 @@ class ChannelManager:
                                 fwd_channel_username=fwd_username,
                                 fwd_channel_title=fwd_title,
                                 fwd_peer_id=fwd_u,
-                                msg_obj=msg
+                                msg_obj=msg,
+                                target_account_id=target_account_id,
+                                auto_subscribe=auto_subscribe
                             )
                             all_discovered.extend(disc)
                     except Exception:

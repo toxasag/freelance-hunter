@@ -379,11 +379,20 @@ async def simulate_forward_event(payload: Dict[str, Any] = Body(default={})):
 @api_router.post("/forwards/scan")
 async def scan_scout_forwards(payload: Dict[str, Any] = Body(default={})):
     """
-    Запуск сканирования пересылок на аккаунте-разведчике (или указанном аккаунте).
-    Ищет в ботах и каналах пересланные посты и инвайт-ссылки, регистрирует и подписывает целевой аккаунт (Genadich24037).
+    Запуск сканирования пересылок на выбранном источнике.
+    Пользователь явно указывает:
+    - account_id: аккаунт для сканирования
+    - dialog_id: конкретный канал, бот или чат (или None/0 для всех)
+    - target_account_id: какой именно аккаунт должен подписаться
+    - auto_subscribe: подписывать ли сразу
+    - limit: лимит сообщений для проверки
     """
     account_id = payload.get("account_id")
-    dialog_id = payload.get("dialog_id")
+    dialog_id_raw = payload.get("dialog_id")
+    dialog_id = int(dialog_id_raw) if dialog_id_raw and str(dialog_id_raw) not in ["", "all", "0"] else None
+    target_account_id_raw = payload.get("target_account_id")
+    target_account_id = int(target_account_id_raw) if target_account_id_raw and str(target_account_id_raw) not in ["", "0"] else None
+    auto_subscribe = bool(payload.get("auto_subscribe", False))
     limit = int(payload.get("limit", 50))
 
     if not account_id:
@@ -392,8 +401,7 @@ async def scan_scout_forwards(payload: Dict[str, Any] = Body(default={})):
             res = await session.execute(stmt)
             scout_acc = res.scalars().first()
             if not scout_acc:
-                # Если аккаунта со статусом SCOUT нет, берем последний подключенный аккаунт
-                stmt_all = select(TelegramAccount).order_by(TelegramAccount.id.desc())
+                stmt_all = select(TelegramAccount).order_by(TelegramAccount.id.asc())
                 res_all = await session.execute(stmt_all)
                 scout_acc = res_all.scalars().first()
             if not scout_acc:
@@ -401,11 +409,54 @@ async def scan_scout_forwards(payload: Dict[str, Any] = Body(default={})):
             account_id = scout_acc.id
 
     res = await channel_manager.scan_scout_dialogs(
-        account_id=account_id,
+        account_id=int(account_id),
         dialog_id=dialog_id,
-        limit=limit
+        limit=limit,
+        target_account_id=target_account_id,
+        auto_subscribe=auto_subscribe
     )
     return res
+
+
+@api_router.post("/forwards/subscribe-all")
+async def subscribe_all_discovered(payload: Dict[str, Any] = Body(...)):
+    """
+    Массовая подписка выбранного пользователем аккаунта на все обнаруженные каналы.
+    """
+    target_account_id = payload.get("target_account_id")
+    if not target_account_id:
+        raise HTTPException(status_code=400, detail="Укажите target_account_id (какой аккаунт подписать)")
+
+    async with get_db_session() as session:
+        stmt = select(DiscoveredChannel).where(DiscoveredChannel.status != "SUBSCRIBED")
+        res = await session.execute(stmt)
+        channels = res.scalars().all()
+
+        if not channels:
+            return {"success": True, "message": "Нет неподписанных обнаруженных каналов", "subscribed": 0, "failed": 0}
+
+    subscribed_count = 0
+    failed_count = 0
+    errors = []
+
+    for c in channels:
+        success, msg = await channel_manager.subscribe_account_to_channel(
+            discovered_id=c.id,
+            target_account_id=int(target_account_id)
+        )
+        if success:
+            subscribed_count += 1
+        else:
+            failed_count += 1
+            errors.append(f"{c.channel_title or c.channel_username}: {msg}")
+
+    return {
+        "success": True,
+        "subscribed": subscribed_count,
+        "failed": failed_count,
+        "errors": errors,
+        "message": f"Подписано каналов: {subscribed_count}, ошибок: {failed_count}"
+    }
 
 
 
