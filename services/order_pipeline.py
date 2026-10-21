@@ -4,6 +4,7 @@ from typing import Dict, Any, Optional
 from sqlalchemy import select
 from database.connection import get_db_session
 from database.models import Order, ChannelStat
+from services.deduplication import compute_content_hash
 from services.ai_service import ai_service
 from services.approval_notifier import notifier
 from services.scoring import extract_order_contact
@@ -20,13 +21,25 @@ async def process_incoming_message(
     Единый конвейер обработки входящего поста из Telegram:
     - Скоринг привлекательности (0-100) (с ИИ или по правилам)
     - Выделение неадекватных лоукост-заказов («аналог ТГ за 5к»)
+    - Кросс-канальная дедупликация (исключает одинаковые посты от одного автора в разных каналах)
     - Сохранение в БД
     - Мгновенное оповещение фаундера (SLA 5 минут)
     """
-    eval_result = await ai_service.analyze_and_pitch(raw_text, source_channel=source_channel)
-    extracted_contact = extract_order_contact(author_username, raw_text)
-    
+    extracted_contact = extract_order_contact(author_username, raw_text, source_channel=source_channel)
+    content_hash = compute_content_hash(raw_text, contact=extracted_contact)
+
     async with get_db_session() as session:
+        # 1. Проверяем кросс-канальную дедупликацию по хэшу очищенного текста с учетом контакта
+        if content_hash:
+            dup_stmt = select(Order).where(Order.content_hash == content_hash)
+            dup_res = await session.execute(dup_stmt)
+            existing = dup_res.scalars().first()
+            if existing:
+                # Уже сохранено ранее из другого канала или повтора
+                return existing.to_dict()
+
+        eval_result = await ai_service.analyze_and_pitch(raw_text, source_channel=source_channel)
+
         # Сохраняем заказ в БД
         order = Order(
             source_channel=source_channel,
@@ -34,6 +47,7 @@ async def process_incoming_message(
             author_username=author_username,
             author_id=author_id,
             lead_contact=extracted_contact,
+            content_hash=content_hash,
             market_niche=eval_result.get("market_niche"),
             raw_text=raw_text,
             clean_text=eval_result["clean_text"],

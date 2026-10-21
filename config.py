@@ -1,7 +1,10 @@
 import os
 from typing import Optional
+from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from cryptography.fernet import Fernet
+
+load_dotenv()
 
 
 class Settings(BaseSettings):
@@ -25,12 +28,17 @@ class Settings(BaseSettings):
     
     # AI провайдер (Gemini / OpenAI / DeepSeek)
     ai_api_key: Optional[str] = os.getenv("AI_API_KEY", os.getenv("GEMINI_API_KEY", "")) or None
-    ai_model: str = os.getenv("AI_MODEL", "gemini-1.5-flash")
+    gemini_api_keys: Optional[str] = os.getenv("GEMINI_API_KEYS", "") or None
+    gemini_model: str = os.getenv("GEMINI_MODEL", os.getenv("AI_MODEL", "gemini-3-flash-preview"))
+    ai_model: str = os.getenv("AI_MODEL", os.getenv("GEMINI_MODEL", "gemini-3-flash-preview"))
     
     # Правила скоринга и тайминги SLA
     score_auto_threshold: int = 80       # Выше 80 - идеальный заказ
     score_approval_threshold: int = 20   # От 20 до 79 - неадекватный/спорный бюджет, СТРОГО на утверждение фаундеру
     sla_seconds: int = 300               # Жесткий SLA: 5 минут (300 секунд)
+    
+    # Генерация откликов (по умолчанию выключена — режим валидации и проверки всей системы)
+    generate_pitches: bool = os.getenv("GENERATE_PITCHES", "false").lower() in ("true", "1", "yes")
     
     # Безопасность пула аккаунтов
     outreach_daily_limit: int = 10       # Лимит исходящих не-контактам на 1 аккаунт в сутки
