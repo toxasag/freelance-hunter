@@ -19,6 +19,43 @@ GEMINI_FALLBACK_MODELS = [
 ]
 
 
+def is_foreign_text(text: str) -> bool:
+    """
+    Определяет, написан ли текст на иностранном языке (английский, узбекский, украинский, казахский и т.д.).
+    Использует морфологический анализ, спецсимволы и лексические маркеры.
+    """
+    if not text:
+        return False
+    t = text.lower()
+
+    # 1. Специфические символы украинского, белорусского, казахского, узбекского
+    if re.search(r"[ієїґўқғҳәңөұү]", t):
+        return True
+
+    # 2. Ключевые маркеры среднеазиатских языков на латинице (узбекский и т.д.)
+    if re.search(r"\b(kerak|kvartira|ishlar|ishchi|bolsa|qarz|uchun|mayli|oylik|ayol|kishi|yaqinroq|qizga|uylanish|xonaga|sotiladi|beriladi|kerag)\b", t):
+        return True
+
+    # 3. Подсчет букв
+    cyrillic = len(re.findall(r"[а-яё]", t))
+    latin = len(re.findall(r"[a-z]", t))
+    total = cyrillic + latin
+    if total < 10:
+        return False
+
+    # Если чистая латиница (английский, европейские языки)
+    if cyrillic == 0 and latin > 15:
+        return True
+
+    # Если латиницы больше 45% и нет базовых русских слов-связок
+    if (latin / total) > 0.45:
+        ru_stops = ["ищу", "нужен", "нужна", "нужно", "требуется", "оплата", "руб", "для", "работы", "разработчик", "привет", "заказ"]
+        if not any(w in t for w in ru_stops):
+            return True
+
+    return False
+
+
 class GeminiKeyPool:
     """
     Пул API-ключей Google Gemini с автоматической ротацией:
@@ -239,6 +276,81 @@ class AIService:
             }
 
         return {"success": False, "error": "Неизвестный провайдер"}
+
+    async def translate_to_russian(self, text: str) -> Optional[str]:
+        """
+        Переводит текст с любого иностранного языка на естественный русский.
+        Использует пул ключей Gemini (или OpenAI fallback).
+        """
+        if not text or not is_foreign_text(text):
+            return None
+
+        prompt = (
+            "Переведи текст сообщения на русский язык полностью и точно.\n"
+            "Сохраняй смысл, юзернеймы (@...), телефоны и ссылки.\n"
+            "Не добавляй отсебятины, пояснений и кавычек. Выведи только полный русский перевод:\n\n"
+            f"{text}"
+        )
+
+        # 1. Пробуем Gemini
+        if self.gemini_pool.keys:
+            candidates = [self.gemini_model]
+            for m in GEMINI_FALLBACK_MODELS:
+                if m not in candidates:
+                    candidates.append(m)
+
+            for _ in range(min(3, len(self.gemini_pool.keys))):
+                key = self.gemini_pool.get_active_key()
+                if not key:
+                    break
+                for model in candidates:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+                    payload = {
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 600}
+                    }
+                    try:
+                        async with httpx.AsyncClient(timeout=10.0) as client:
+                            resp = await client.post(url, json=payload)
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                                texts = [p.get("text", "").strip() for p in parts if p.get("text")]
+                                res = " ".join(texts).strip()
+                                if res:
+                                    return res
+                            elif resp.status_code == 429:
+                                self.gemini_pool.mark_key_exhausted(key, cooldown_seconds=60)
+                                break
+                    except Exception:
+                        continue
+
+        # 2. Фолбэк на OpenAI-совместимый API
+        if self.openai_api_key:
+            try:
+                base_url = self.openai_base_url.rstrip("/")
+                url = f"{base_url}/chat/completions"
+                payload = {
+                    "model": self.openai_model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.1,
+                    "max_tokens": 600
+                }
+                headers = {
+                    "Authorization": f"Bearer {self.openai_api_key}",
+                    "Content-Type": "application/json"
+                }
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    resp = await client.post(url, json=payload, headers=headers)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        translated = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                        if translated:
+                            return translated
+            except Exception:
+                pass
+
+        return None
 
     async def analyze_and_pitch(self, raw_text: str, source_channel: str = "@freelance_feed") -> Dict[str, Any]:
         """

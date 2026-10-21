@@ -5,7 +5,7 @@ from sqlalchemy import select
 from database.connection import get_db_session
 from database.models import Order, ChannelStat
 from services.deduplication import compute_content_hash
-from services.ai_service import ai_service
+from services.ai_service import ai_service, is_foreign_text
 from services.approval_notifier import notifier
 from services.scoring import extract_order_contact
 
@@ -38,7 +38,19 @@ async def process_incoming_message(
                 # Уже сохранено ранее из другого канала или повтора
                 return existing.to_dict()
 
-        eval_result = await ai_service.analyze_and_pitch(raw_text, source_channel=source_channel)
+        # 2. Проверяем необходимость перевода на русский язык
+        translated_text = None
+        if is_foreign_text(raw_text):
+            try:
+                translated_text = await ai_service.translate_to_russian(raw_text)
+            except Exception:
+                pass
+
+        # Скоринг проводим с учетом русского перевода
+        eval_text = f"{raw_text}\n{translated_text}" if translated_text else raw_text
+        eval_result = await ai_service.analyze_and_pitch(eval_text, source_channel=source_channel)
+        if eval_result.get("status") == "CHAT_CHATTER":
+            return {"status": "ignored", "reason": "CHAT_CHATTER"}
 
         # Сохраняем заказ в БД
         order = Order(
@@ -51,6 +63,7 @@ async def process_incoming_message(
             market_niche=eval_result.get("market_niche"),
             raw_text=raw_text,
             clean_text=eval_result["clean_text"],
+            translated_text=translated_text,
             budget_raw=eval_result["budget_raw"],
             budget_rub=eval_result["budget_rub"],
             score=eval_result["score"],

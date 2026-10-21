@@ -44,6 +44,7 @@ class Order(Base):
     # Текст заказа
     raw_text = Column(Text, nullable=False)
     clean_text = Column(Text, nullable=False)
+    translated_text = Column(Text, nullable=True)
     
     # Бюджет
     budget_raw = Column(String(100), nullable=True)
@@ -155,6 +156,7 @@ class Order(Base):
             "author_id": self.author_id,
             "raw_text": self.raw_text,
             "clean_text": self.clean_text,
+            "translated_text": self.translated_text,
             "budget_raw": self.budget_raw,
             "budget_rub": self.budget_rub,
             "score": self.score,
