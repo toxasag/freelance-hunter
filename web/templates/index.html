@@ -4568,6 +4568,7 @@
                     <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                         <div class="space-y-1.5 min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
+                                <span class="vc-badge font-mono font-bold text-xs bg-cyan-950/80 text-cyan-300 border border-cyan-500/30 select-all cursor-pointer hover:bg-cyan-900/60 hover:border-cyan-400 transition" title="Номер заказа (кликните, чтобы скопировать)" onclick="navigator.clipboard.writeText('#${o.id}'); showToast('Номер #${o.id} скопирован'); event.stopPropagation();">#${o.id}</span>
                                 <span class="vc-badge vc-badge-cyan font-mono">${escapeHtml(o.source_channel)}</span>
                                 ${o.donor_channel_title ? `<span class="vc-badge vc-badge-zinc text-[10px]" title="Первоисточник пересылки">Донор: ${escapeHtml(o.donor_channel_title)}</span>` : ''}
                                 ${o.post_url ? `
