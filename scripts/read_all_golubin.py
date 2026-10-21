@@ -204,6 +204,14 @@ async def read_and_process_all_golubin_messages():
         print(f"  • {item['bot']} ({item['username']}): {item['total_messages']} соо | +{item['new_orders']} заказов | +{item['new_donors']} доноров")
     print("=" * 60)
 
+    return {
+        "success": True,
+        "total_read_all": total_read_all,
+        "total_orders_saved": total_orders_saved,
+        "total_new_donors": total_new_donors,
+        "reports": report_by_bot
+    }
+
 
 if __name__ == "__main__":
     asyncio.run(read_and_process_all_golubin_messages())

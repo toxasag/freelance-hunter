@@ -408,6 +408,8 @@ async def simulate_forward_event(payload: Dict[str, Any] = Body(default={})):
         fwd_channel_username=fwd_channel,
         fwd_channel_title=fwd_channel
     )
+    if isinstance(res, list) and len(res) > 0:
+        return res[0]
     return res or {"message": "Канал уже в базе или не обнаружен"}
 
 
@@ -710,6 +712,17 @@ async def trigger_golubin_subscribe_batch(payload: Dict[str, Any] = Body(default
     limit = payload.get("limit", 5)
     delay = float(payload.get("delay", 4.0))
     return await golubin_parser.subscribe_batch_to_genadich(limit=limit, delay_seconds=delay)
+
+
+@api_router.post("/golubin/read-all")
+async def trigger_golubin_read_all():
+    """
+    Полное считывание всех сообщений из ботов/каналов Golubin (Группа А):
+    отправка Telegram Read Acknowledge, сброс unread_count=0, извлечение доноров и заказов.
+    """
+    from scripts.read_all_golubin import read_and_process_all_golubin_messages
+    res = await read_and_process_all_golubin_messages()
+    return res or {"success": True, "message": "Чтение завершено"}
 
 
 # ==========================================
