@@ -23,6 +23,7 @@ from database.models import (
 )
 from services.deduplication import compute_content_hash
 from services.scoring import evaluate_order, extract_order_contact
+from services.ai_service import ai_service
 from services.telegram_auth import CLIENT_DEVICE_PARAMS
 
 
@@ -320,7 +321,7 @@ class GolubinParserService:
                         existing_order = dup_res.scalars().first()
 
                         if not existing_order:
-                            eval_res = evaluate_order(meta["clean_text"], source_channel=source_tag)
+                            eval_res = await ai_service.analyze_and_pitch(meta["clean_text"], source_channel=source_tag)
                             new_order = Order(
                                 source_channel=source_tag,
                                 source_message_id=msg.id,
