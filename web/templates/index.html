@@ -455,6 +455,7 @@
                         <option value="Парсинг & Данные">Парсинг &amp; Данные</option>
                         <option value="Frontend & Web">Frontend &amp; Web</option>
                         <option value="Mobile Dev">Mobile Dev</option>
+                        <option value="Менеджеры">Менеджеры</option>
                         <option value="Дизайн & UI/UX">Дизайн &amp; UI/UX</option>
                         <option value="Маркетинг & Трафик">Маркетинг &amp; Трафик</option>
                         <option value="Копирайтинг">Копирайтинг</option>
@@ -4049,6 +4050,7 @@
             "Парсинг & Данные",
             "Frontend & Web",
             "Mobile Dev",
+            "Менеджеры",
             "Дизайн & UI/UX",
             "Маркетинг & Трафик",
             "Копирайтинг"
@@ -4368,6 +4370,8 @@
                 o.market_niche === 'Python & Backend' ? 'vc-badge-indigo' :
                 o.market_niche === 'Парсинг & Данные' ? 'vc-badge-cyan' :
                 o.market_niche === 'Frontend & Web' ? 'vc-badge-cyan' :
+                o.market_niche === 'Mobile Dev' ? 'vc-badge-indigo' :
+                o.market_niche === 'Менеджеры' ? 'vc-badge-emerald' :
                 o.market_niche === 'Дизайн & UI/UX' ? 'vc-badge-amber' :
                 o.market_niche === 'Маркетинг & Трафик' ? 'vc-badge-purple' :
                 'vc-badge-zinc';
@@ -4461,6 +4465,7 @@
                                 <option value="Парсинг & Данные" ${o.market_niche === 'Парсинг & Данные' ? 'selected' : ''}>Парсинг & Данные</option>
                                 <option value="Frontend & Web" ${o.market_niche === 'Frontend & Web' ? 'selected' : ''}>Frontend & Web</option>
                                 <option value="Mobile Dev" ${o.market_niche === 'Mobile Dev' ? 'selected' : ''}>Mobile Dev</option>
+                                <option value="Менеджеры" ${o.market_niche === 'Менеджеры' ? 'selected' : ''}>Менеджеры</option>
                                 <option value="Дизайн & UI/UX" ${o.market_niche === 'Дизайн & UI/UX' ? 'selected' : ''}>Дизайн & UI/UX</option>
                                 <option value="Маркетинг & Трафик" ${o.market_niche === 'Маркетинг & Трафик' ? 'selected' : ''}>Маркетинг & Трафик</option>
                                 <option value="Копирайтинг" ${o.market_niche === 'Копирайтинг' ? 'selected' : ''}>Копирайтинг</option>
