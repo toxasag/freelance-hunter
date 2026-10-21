@@ -71,6 +71,8 @@ class Order(Base):
     assigned_account_id = Column(Integer, nullable=True, index=True)
     lead_status = Column(String(50), default="NEW", index=True)  # NEW, CONTACTED, ANSWERED, MEETING_BOOKED
     lead_contact = Column(String(255), nullable=True)
+    market_niche = Column(String(100), nullable=True, index=True)
+    replied_message_text = Column(Text, nullable=True)
     
     # Первоисточник (канал-донор из пересылки)
     donor_channel_title = Column(String(255), nullable=True)
@@ -101,6 +103,18 @@ class Order(Base):
         return max(0, remaining)
 
     def to_dict(self) -> Dict[str, Any]:
+        from services.scoring import classify_market_niche, extract_order_contact, compute_order_stage
+
+        niche = self.market_niche or classify_market_niche(self.clean_text)
+        contact = self.lead_contact or extract_order_contact(self.author_username, self.clean_text, self.lead_contact)
+        stage = compute_order_stage({
+            "status": self.status,
+            "score": self.score,
+            "market_niche": niche,
+            "lead_contact": contact,
+            "client_replied": self.client_replied,
+            "lead_status": self.lead_status
+        })
         return {
             "id": self.id,
             "source_channel": self.source_channel,
@@ -115,11 +129,13 @@ class Order(Base):
             "score_reason": self.score_reason,
             "score_breakdown": json.loads(self.score_breakdown_json) if self.score_breakdown_json else {},
             "status": self.status,
+            "stage": stage,
+            "market_niche": niche,
+            "lead_contact": contact,
             "proposed_pitch": self.proposed_pitch,
             "sent_pitch": self.sent_pitch,
             "assigned_account_id": self.assigned_account_id,
             "lead_status": self.lead_status,
-            "lead_contact": self.lead_contact,
             "donor_channel_title": self.donor_channel_title,
             "donor_channel_username": self.donor_channel_username,
             "donor_post_url": self.donor_post_url,
@@ -128,7 +144,9 @@ class Order(Base):
             "sent_at": self.sent_at.isoformat() if self.sent_at else None,
             "response_time_seconds": self.response_time_seconds,
             "seconds_left_sla": self.seconds_left_sla,
-            "client_replied": self.client_replied
+            "client_replied": self.client_replied,
+            "replied_at": self.replied_at.isoformat() if self.replied_at else None,
+            "replied_message_text": self.replied_message_text
         }
 
 
