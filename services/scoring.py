@@ -7,38 +7,53 @@ from services.pitch_generator import generate_pitch
 
 def classify_market_niche(text: str) -> str:
     """
-    Автоматическая классификация ниши / категории рынка по тексту вакансии.
+    Автоматическая точная классификация ниши / категории рынка по тексту вакансии.
+    Использует границы слов, чтобы избежать ложных срабатываний (робота != бот, суббота != бот).
     """
     if not text:
         return "Не определена"
     t = text.lower()
-    # 1. Сбор данных / Парсинг / AI
-    if any(k in t for k in ["парсер", "парсинг", "скрейп", "scraping", "сбор данных", "краулер", "выгрузк"]):
+
+    # 1. Сбор данных / Парсинг
+    if any(k in t for k in ["парс", "скрейп", "scraping", "сбор данных", "краулер", "выгрузк"]):
         return "Парсинг & Данные"
-    # 2. Telegram боты
-    if any(k in t for k in ["телеграм бот", "telegram бот", "tg bot", "aiogram", "telethon", "pyrogram", "бот в тг", "бота в тг"]):
+
+    # 2. Telegram боты и Чат-боты (с защитой от слов работа/робота/суббота)
+    bot_pattern = re.compile(
+        r"(?<![а-яa-z0-9_])(бот|бота|боту|ботом|боте|боты|ботов|ботам|ботами|ботах|bot|bots)(?![а-яa-z0-9_])",
+        re.IGNORECASE
+    )
+    if any(k in t for k in ["телеграм бот", "telegram бот", "tg bot", "тг бот", "aiogram", "telethon", "pyrogram", "чат-бот", "чат бот", "создать бота", "написать бота"]) or (bot_pattern.search(t) and any(k in t for k in ["тг", "tg", "telegram", "телеграм", "чат", "разработ", "написа", "созда", "скрипт", "автопост"])):
         return "Telegram Боты"
+
     # 3. Python & Backend
-    if any(k in t for k in ["python", "пайтон", "питон", "fastapi", "django", "flask", "бэкенд", "backend", "fast api"]):
+    if any(k in t for k in ["python", "пайтон", "питон", "fastapi", "django", "flask", "бэкенд", "backend", "fast api", "баз[аы] данных", "sql", "postgresql", "node.js"]):
         return "Python & Backend"
+
     # 4. Frontend & Web
-    if any(k in t for k in ["frontend", "фронтенд", "react", "vue", "next.js", "верстк", "html", "css", "веб-сайт", "лендинг", "fullstack", "full stack"]):
+    if any(k in t for k in ["frontend", "фронтенд", "react", "vue", "next.js", "верстк", "html", "css", "веб-сайт", "лендинг", "fullstack", "full stack", "веб-разработ", "tilda", "тильд", "wordpress", "вордпресс"]):
         return "Frontend & Web"
+
     # 5. Mobile Dev
-    if any(k in t for k in ["flutter", "react native", "ios", "android", "мобильн", "swift", "kotlin"]):
+    if any(k in t for k in ["flutter", "react native", "ios", "android", "мобильн", "swift", "kotlin", "app store", "google play"]):
         return "Mobile Dev"
+
     # 6. Дизайн & UI/UX
-    if any(k in t for k in ["дизайн", "figma", "ui/ux", "логотип", "баннер", "интерфейс", "карточк"]):
+    if any(k in t for k in ["figma", "ui/ux", "ux/ui", "интерфейс", "прототип", "веб-дизайн", "редизайн"]) or (any(k in t for k in ["дизайн", "баннер", "логотип"]) and not any(k in t for k in ["дизайн карточек", "карточки товара", "инфографик"])):
         return "Дизайн & UI/UX"
+
     # 7. Маркетинг & Трафик
     if any(k in t for k in ["маркетинг", "smm", "трафик", "таргет", "реклам", "seo", "арбитраж"]):
         return "Маркетинг & Трафик"
-    # 8. Боты общего плана
-    if any(k in t for k in ["бот", "bot"]):
+
+    # 8. Боты общего плана (если слово бот стоит отдельно и не является частью другого слова)
+    if bot_pattern.search(t):
         return "Telegram Боты"
+
     # 9. Копирайтинг & Тексты
     if any(k in t for k in ["копирайт", "рерайт", "стать", "текст"]):
         return "Копирайтинг"
+
     return "Не определена"
 
 
@@ -206,14 +221,60 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
     # 2. Извлечение бюджета
     budget_raw, budget_rub = extract_budget(clean_text)
 
-    # 3. Анализ стека и категории
+    # 3. Анализ ниши
     market_niche = classify_market_niche(clean_text)
-    is_python_related = any(k in lower for k in ["python", "пайтон", "питон", "telethon", "fastapi", "django", "парсер", "бот", "ai", "сбор", "скрипт", "скрейп"])
-    is_design_or_copy = any(k in lower for k in [
-        "копирайт", "дизайн карточек", "набор текста", "курсов", "диплом", "рерайт",
-        "реферат", "эссе", "контрольн", "студент", "сессия", "сочинение"
+
+    # 4. Проверка на намерения заказа/вакансии (отсеиваем игровой чат-флуд и пустую болтовню)
+    has_order_intent = any(k in lower for k in [
+        "ищу", "ищем", "нужен", "нужна", "нужны", "нужно", "требует", "ваканси", "заказ", "проект",
+        "разработ", "сделать", "написать", "бот", "сайт", "тз", "оплат", "бюджет", "отклик",
+        "работа", "робота", "hiring", "looking for", "job", "remote"
     ])
-    
+    if (len(clean_text) < 25 and not has_order_intent) or (not has_order_intent and market_niche == "Не определена" and not budget_raw):
+        return {
+            "score": 0,
+            "status": "CHAT_CHATTER",
+            "score_reason": "Разговорный чат-флуд / нет признаков вакансии или заказа",
+            "market_niche": "Не определена",
+            "budget_raw": None,
+            "budget_rub": None,
+            "is_underpriced": False,
+            "requires_approval": False,
+            "clean_text": clean_text,
+            "proposed_pitch": None
+        }
+
+    # 5. Отсев непрофильного мусора (студенческие домашки, нелегальщина, физический труд)
+    is_illegal = any(k in lower for k in [
+        "водительск", "прав а", "права рф", "курьер наличных", "дроп", "обнал", "куплю тинькофф",
+        "куплю райф", "куплю альфа", "куплю карты", "18+ дроп"
+    ])
+    is_student_homework = any(k in lower for k in [
+        "курсов", "диплом", "реферат", "эссе", "контрольн", "студент", "сессия", "сочинение", "домашка", "лабораторн"
+    ])
+    is_manual_labor = any(k in lower for k in [
+        "уборка", "клининг", "прибиральниц", "грузчик", "разнорабоч", "фасовщи", "упаковщи", "склад", "ранер", "посудомой"
+    ])
+
+    if is_illegal or is_student_homework or is_manual_labor:
+        reason_desc = (
+            "Нелегальные услуги / дропы" if is_illegal else (
+                "Студенческие работы / рефераты" if is_student_homework else "Неквалифицированный / физический труд"
+            )
+        )
+        return {
+            "score": 10,
+            "status": "REJECTED",
+            "score_reason": f"Не наш профиль ({reason_desc})",
+            "market_niche": market_niche,
+            "budget_raw": budget_raw,
+            "budget_rub": budget_rub,
+            "is_underpriced": False,
+            "requires_approval": False,
+            "clean_text": clean_text,
+            "proposed_pitch": None
+        }
+
     # Высокосложные проекты
     is_highload_complex = any(k in lower for k in [
         "аналог telegram", "клон telegram", "копию telegram",
@@ -225,24 +286,12 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
     reasons = []
     is_underpriced = False
 
-    # Нецелевой заказ (текст, дизайн, курсовые)
-    if is_design_or_copy and not is_python_related:
-        score = 10
-        reasons.append("Не наш профиль (копирайтинг / дизайн / курсовые)")
-        return {
-            "score": score,
-            "status": "REJECTED",
-            "score_reason": "; ".join(reasons),
-            "market_niche": market_niche,
-            "budget_raw": budget_raw,
-            "budget_rub": budget_rub,
-            "is_underpriced": False,
-            "requires_approval": False,
-            "clean_text": clean_text,
-            "proposed_pitch": None
-        }
+    # 6. Анализ бюджета и скоринг по нишам
+    # Целевой стек: Telegram Боты, Python & Backend, Парсинг & Данные, Frontend & Web, Mobile Dev
+    is_tech_niche = market_niche in [
+        "Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"
+    ]
 
-    # 4. Анализ бюджета и скоринг: низкий чек не пугает — обсуждаем с клиентом объем и MVP
     if is_highload_complex and (budget_rub is not None and budget_rub <= 15000):
         score = 65
         is_underpriced = True
@@ -252,19 +301,31 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
         score = 70
         is_underpriced = True
         reasons.append("Сложная архитектура — обсудить детали ТЗ и разбить на спринты")
-    elif budget_rub is not None and budget_rub < 3000 and is_python_related:
-        score = 70
-        is_underpriced = True
-        reasons.append(f"Стартовый бюджет ({int(budget_rub)} ₽) — отличный повод для быстрого первого касания и апселла")
-    elif is_python_related:
+    elif is_tech_niche:
         score = 80
-        reasons.append("Целевой стек разработки (Python / Bots / Scraping)")
+        reasons.append(f"Целевая ниша разработки ({market_niche})")
         if budget_rub and budget_rub >= 20000:
             score += 15
             reasons.append(f"Отличный бюджет ({int(budget_rub)} ₽)")
         elif budget_raw == "Договорная":
             score += 5
             reasons.append("Гибкий бюджет (по договоренности)")
+        elif budget_rub and budget_rub < 3000:
+            score = 70
+            is_underpriced = True
+            reasons.append(f"Стартовый бюджет ({int(budget_rub)} ₽) — повод для первого касания и апселла")
+    elif market_niche == "Дизайн & UI/UX":
+        score = 75
+        reasons.append("Дизайн интерфейсов & UI/UX")
+        if budget_rub and budget_rub >= 20000:
+            score += 10
+            reasons.append(f"Хороший бюджет ({int(budget_rub)} ₽)")
+    elif market_niche == "Маркетинг & Трафик":
+        score = 65
+        reasons.append("Маркетинг & Трафик")
+    elif market_niche == "Копирайтинг":
+        score = 50
+        reasons.append("Копирайтинг / Тексты")
     else:
         score = 60
         reasons.append("Общая разработка без детального стека (уточнить задачу в ЛС)")

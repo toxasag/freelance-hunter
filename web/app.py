@@ -17,6 +17,36 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 
 
+async def continuous_harvest_loop():
+    """
+    Фоновый непрерывный сбор свежих постов из всех активных аккаунтов Telegram.
+    Каждые 60 секунд проверяет новые входящие сообщения в отслеживаемых диалогах.
+    """
+    await asyncio.sleep(10)
+    while True:
+        try:
+            from services.channel_manager import channel_manager
+            async with get_db_session() as session:
+                res = await session.execute(
+                    select(TelegramAccount).where(TelegramAccount.status == "ACTIVE")
+                )
+                active_accounts = res.scalars().all()
+                acc_ids = [a.id for a in active_accounts]
+
+            for acc_id in acc_ids:
+                try:
+                    await channel_manager.harvest_account_messages(acc_id)
+                except Exception:
+                    pass
+                await asyncio.sleep(2)
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            pass
+
+        await asyncio.sleep(60)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # 1. Инициализация таблиц БД
@@ -28,13 +58,21 @@ async def lifespan(app: FastAPI):
     # 3. Запуск фонового планировщика постепенных авто-подписок
     scheduler_task = subscription_scheduler.start()
 
+    # 4. Запуск непрерывного фонового сборщика вакансий по всем активным аккаунтам
+    harvest_task = asyncio.create_task(continuous_harvest_loop())
+
     yield
 
     # Остановка фоновых задач
     sla_task.cancel()
     subscription_scheduler.stop()
+    harvest_task.cancel()
     try:
         await sla_task
+    except asyncio.CancelledError:
+        pass
+    try:
+        await harvest_task
     except asyncio.CancelledError:
         pass
     try:

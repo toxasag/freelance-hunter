@@ -39,6 +39,8 @@ async def process_incoming_message(
                 return existing.to_dict()
 
         eval_result = await ai_service.analyze_and_pitch(raw_text, source_channel=source_channel)
+        if eval_result.get("status") == "CHAT_CHATTER":
+            return {"status": "ignored", "reason": "CHAT_CHATTER"}
 
         # Сохраняем заказ в БД
         order = Order(
