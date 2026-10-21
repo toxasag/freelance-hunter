@@ -198,13 +198,20 @@ class SubscriptionScheduler:
             })
             return {"status": "limit_reached", "message": self.warning_message}
 
-        # 2. Выбираем следующий канал из очереди
+        # 2. Выбираем следующий канал из очереди (приоритет: одобренные фаундером APPROVED, PENDING_SUBSCRIBE, затем DISCOVERED)
         async with get_db_session() as session:
             stmt_ch = select(DiscoveredChannel).where(
-                DiscoveredChannel.status.in_(["DISCOVERED", "PENDING_SUBSCRIBE"])
+                DiscoveredChannel.status.in_(["APPROVED", "PENDING_SUBSCRIBE"])
             ).order_by(DiscoveredChannel.id.asc()).limit(1)
             res_ch = await session.execute(stmt_ch)
             channel = res_ch.scalars().first()
+
+            if not channel:
+                stmt_ch2 = select(DiscoveredChannel).where(
+                    DiscoveredChannel.status == "DISCOVERED"
+                ).order_by(DiscoveredChannel.id.asc()).limit(1)
+                res_ch2 = await session.execute(stmt_ch2)
+                channel = res_ch2.scalars().first()
 
             if not channel:
                 return {"status": "idle", "message": "Очередь каналов для подписки пуста"}
