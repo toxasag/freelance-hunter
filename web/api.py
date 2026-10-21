@@ -201,17 +201,19 @@ async def get_orders(
         if niche and niche != "all":
             stmt = stmt.where(Order.market_niche == niche)
 
-        # Поиск по тексту или контакту
+        # Поиск по тексту, контакту или номеру ID
         if search and search.strip():
+            raw_s = search.strip().lstrip("#")
             q = f"%{search.strip()}%"
-            stmt = stmt.where(
-                or_(
-                    Order.clean_text.ilike(q),
-                    Order.author_username.ilike(q),
-                    Order.lead_contact.ilike(q),
-                    Order.source_channel.ilike(q)
-                )
-            )
+            conds = [
+                Order.clean_text.ilike(q),
+                Order.author_username.ilike(q),
+                Order.lead_contact.ilike(q),
+                Order.source_channel.ilike(q)
+            ]
+            if raw_s.isdigit():
+                conds.append(Order.id == int(raw_s))
+            stmt = stmt.where(or_(*conds))
 
         stmt = stmt.offset(offset).limit(limit)
         res = await session.execute(stmt)
