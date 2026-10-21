@@ -255,6 +255,7 @@ async def update_order_stage(
         elif target_stage == "spam":
             order.status = "REJECTED"
             order.decision_at = now
+            order.score_reason = payload.get("reason") or "Отклонено пользователем вручную"
         elif target_stage == "new":
             order.status = "NEW"
             order.client_replied = False
