@@ -4377,8 +4377,10 @@
                 o.score >= 50 ? 'vc-badge-amber' :
                 'vc-badge-rose';
 
-            const budgetDisplay = o.budget_raw || (o.budget_rub ? `${Math.round(o.budget_rub)} ₽` : 'Договорная');
-            const cleanContact = (o.lead_contact || (o.author_username ? `@${o.author_username}` : '')).trim();
+            const budgetDisplay = (o.budget_raw && o.budget_raw !== '0 ₽') ? o.budget_raw : (o.budget_rub && o.budget_rub > 0 ? `${Math.round(o.budget_rub)} ₽` : 'Договорная');
+            const rawContact = (o.lead_contact || '').trim();
+            const isBotContact = /bot$|_bot$|robot$|moderator$/i.test(rawContact) || ['vash_vacansy_bot', 'defensy_bot', 'botsbaseru', 'autoposb', 'getclient_tg_bot', 'no_scam_warn'].includes(rawContact.toLowerCase().replace(/^@/, ''));
+            const cleanContact = isBotContact ? '' : rawContact;
             const tgUsername = cleanContact ? cleanContact.replace(/^@/, '') : '';
 
             // Относительное время

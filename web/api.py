@@ -66,7 +66,7 @@ async def get_orders_pipeline_stats():
         # 2. Откликнулись (отправлен питч в ЛС)
         res_sent = await session.execute(
             select(func.count(Order.id)).where(
-                Order.status.in_(["SENT", "OUTREACH_FAILED"]),
+                Order.status == "SENT",
                 Order.client_replied != True,
                 ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
             )
@@ -92,7 +92,7 @@ async def get_orders_pipeline_stats():
                         Order.lead_contact.isnot(None)
                     )
                 ),
-                ~Order.status.in_(["SENT", "OUTREACH_FAILED", "SCAM_PROCLADKA", "REJECTED"]),
+                ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
                 Order.client_replied != True
             )
         )
@@ -102,13 +102,13 @@ async def get_orders_pipeline_stats():
         res_review = await session.execute(
             select(func.count(Order.id)).where(
                 or_(
-                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE"]),
+                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED"]),
                     ~Order.market_niche.in_(target_niches),
                     Order.market_niche == "Не определена",
                     Order.score < 65,
                     Order.lead_contact.is_(None)
                 ),
-                ~Order.status.in_(["SENT", "OUTREACH_FAILED", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
+                ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
                 Order.client_replied != True
             )
         )
@@ -158,7 +158,7 @@ async def get_orders(
             )
         elif stage == "sent":
             stmt = stmt.where(
-                Order.status.in_(["SENT", "OUTREACH_FAILED"]),
+                Order.status == "SENT",
                 Order.client_replied != True,
                 ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
             )
@@ -176,19 +176,19 @@ async def get_orders(
                         Order.lead_contact.isnot(None)
                     )
                 ),
-                ~Order.status.in_(["SENT", "OUTREACH_FAILED", "SCAM_PROCLADKA", "REJECTED"]),
+                ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
                 Order.client_replied != True
             )
         elif stage == "review":
             stmt = stmt.where(
                 or_(
-                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE"]),
+                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED"]),
                     ~Order.market_niche.in_(target_niches),
                     Order.market_niche == "Не определена",
                     Order.score < 65,
                     Order.lead_contact.is_(None)
                 ),
-                ~Order.status.in_(["SENT", "OUTREACH_FAILED", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
+                ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
                 Order.client_replied != True
             )
         elif stage == "new":
