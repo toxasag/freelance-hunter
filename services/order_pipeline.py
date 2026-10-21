@@ -115,11 +115,8 @@ async def process_incoming_message(
         except Exception as e:
             print(f"Ошибка авто-отписки от спам-канала {source_channel}: {e}")
 
-    # Если требуется ручной аппрув (неадекватный бюджет или спорный заказ) — триггерим алерт фаундеру
-    if eval_result["requires_approval"]:
+    # Уведомляем фаундера о новом заказе
+    if eval_result.get("requires_approval") or eval_result.get("status") == "APPROVED":
         await notifier.notify_founder(order_dict["id"])
-    elif eval_result["status"] == "APPROVED":
-        # Если настроен авто-аппрув высокобалльных заказов
-        await notifier.approve_order(order_dict["id"])
 
     return order_dict

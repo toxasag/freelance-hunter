@@ -119,14 +119,13 @@ class ApprovalNotifier:
                 order.assigned_account_name = acc_name
                 detected_tz = order.detected_at.replace(tzinfo=timezone.utc) if order.detected_at else now
                 order.response_time_seconds = round((now - detected_tz).total_seconds(), 1)
+                await session.commit()
+                order_data = order.to_dict()
+                await self.broadcast_ws("ORDER_APPROVED", order_data)
+                return {"success": True, "order": order_data, "outreach_message": message}
             else:
-                order.status = "OUTREACH_FAILED"
-
-            await session.commit()
-            order_data = order.to_dict()
-
-            await self.broadcast_ws("ORDER_APPROVED", order_data)
-            return {"success": True, "order": order_data, "outreach_message": message}
+                await session.commit()
+                return {"success": False, "error": message, "order": order.to_dict()}
 
     async def reject_order(self, order_id: int, reason: str = "Отклонено фаундером") -> Dict[str, Any]:
         """Фаундер отклоняет заказ."""
