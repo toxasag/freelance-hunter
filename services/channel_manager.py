@@ -19,16 +19,39 @@ from services.telegram_auth import CLIENT_DEVICE_PARAMS
 
 def extract_channel_links(text: str, msg_obj: Any = None) -> List[Dict[str, Any]]:
     """
-    Извлекает из текста сообщения и кнопок ссылки на каналы и пересылки:
-    - @username (исключая ботов)
-    - t.me/username
+    Извлекает из текста сообщения и кнопок только целевые каналы, чаты и боты:
+    - Форварды Golubin: [Переслано из Название](t.me/...)
     - Инвайт-ссылки: t.me/+hash или t.me/joinchat/hash
+    - Ссылки на публичные каналы/чаты: t.me/channel_name
+    - Исключает личные контакты заказчиков (@username после слов "писать", "контакт", "лс", "связь")
     """
     found = []
     seen = set()
 
     if text:
-        # 1. Приватные инвайт-ссылки: t.me/+... или t.me/joinchat/...
+        # 1. Форварды Golubin: [Переслано из Название](t.me/...)
+        for m in re.finditer(r'\[Переслано из ([^\]]+)\]\(((?:https?:\/\/)?(?:t\.me|telegram\.me)\/[^\)]+)\)', text, re.IGNORECASE):
+            fwd_title = m.group(1).strip()
+            url = m.group(2).strip()
+            uname = None
+            inv = None
+            if "/+" in url or "/joinchat/" in url or "/c/" in url:
+                inv = url
+            else:
+                u_m = re.search(r'(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,32})', url)
+                if u_m:
+                    uname = u_m.group(1).lower()
+
+            key = uname or inv
+            if key and key not in seen:
+                seen.add(key)
+                found.append({
+                    "username": uname,
+                    "invite_link": inv,
+                    "channel_title": fwd_title
+                })
+
+        # 2. Приватные инвайт-ссылки: t.me/+... или t.me/joinchat/...
         for m in re.finditer(r"(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(\+[a-zA-Z0-9_-]{10,32}|joinchat\/[a-zA-Z0-9_-]{10,32})", text):
             raw = m.group(1)
             clean_hash = raw.replace("joinchat/", "").lstrip("+")
@@ -40,15 +63,14 @@ def extract_channel_links(text: str, msg_obj: Any = None) -> List[Dict[str, Any]
                     "channel_title": f"Приватный канал (+{clean_hash[:6]}...)"
                 })
 
-        # 2. Публичные каналы (@username или t.me/username)
-        for m in re.finditer(r"(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,32})|@([a-zA-Z0-9_]{4,32})", text):
-            raw_u = m.group(1) or m.group(2)
+        # 3. Публичные каналы и чаты (явные ссылки t.me/channel_name)
+        for m in re.finditer(r"(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,32})", text):
+            raw_u = m.group(1)
             if not raw_u:
                 continue
             uname = raw_u.lower()
             if (
                 uname not in seen
-                and not uname.endswith("bot")
                 and uname not in {"joinchat", "share", "addstickers", "c", "s", "proxy", "socks", "login", "auth", "telegram", "durov"}
             ):
                 seen.add(uname)
@@ -572,6 +594,16 @@ class ChannelManager:
                     # Если уже подписан (UserAlreadyParticipantError) или отправлена заявка, считаем успешным!
                     if "UserAlreadyParticipantError" in err_str or "already a participant" in err_str.lower() or "successfully requested to join" in err_str.lower():
                         pass
+                    elif "No user has" in err_str or "UsernameNotOccupiedError" in err_str or "Cannot find any entity" in err_str:
+                        discovered.status = "UNAVAILABLE"
+                        discovered.error_message = "Канал не существует или удален из Telegram"
+                        await session.commit()
+                        return False, f"Канал не найден или удален из Telegram"
+                    elif "UsernameInvalidError" in err_str:
+                        discovered.status = "UNAVAILABLE"
+                        discovered.error_message = "Некорректный адрес канала"
+                        await session.commit()
+                        return False, "Некорректный адрес канала"
                     else:
                         discovered.status = "FAILED"
                         discovered.error_message = err_str
