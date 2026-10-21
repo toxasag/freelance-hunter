@@ -892,31 +892,46 @@
                     </p>
                 </div>
 
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div>
                         <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                            <span>Обнаруженные каналы и контакты</span>
+                            <span>Обнаруженные каналы из пересылок</span>
                             <span id="badgeDiscoveredHeaderCount" class="vc-badge vc-badge-cyan font-mono text-[11px]">0</span>
                         </h3>
-                        <p class="text-xs text-zinc-400">Все каналы, боты и контакты заказчиков, извлеченные из сообщений и кнопок.</p>
+                        <p class="text-xs text-zinc-400">Первоисточники (каналы, группы, боты) из вакансий Golubin и мониторинга (без личных контактов).</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <button onclick="approveAllDiscovered()" class="vc-btn vc-btn-secondary text-cyan-400 hover:text-cyan-300 text-xs flex items-center gap-1.5" title="Одобрить все найденные каналы в очередь авто-планировщика">
-                            <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
-                            <span>Одобрить все в авто-очередь</span>
+                        <!-- Кнопка глубокого сбора всех источников Golubin -->
+                        <button onclick="scanAllGolubin()" id="btnScanGolubin" class="vc-btn vc-btn-secondary text-cyan-300 hover:text-cyan-200 text-xs flex items-center gap-1.5 border border-cyan-500/30" title="Собрать все каналы-доноры из всех 8 ботов Golubin">
+                            <i data-lucide="scan-search" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>Собрать все из Golubin</span>
                         </button>
-                        <button onclick="subscribeAllDiscovered()" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5">
-                            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
-                            <span>Подписать все сейчас</span>
+                        <!-- Кнопка подписать все из Golubin -->
+                        <button onclick="subscribeAllGolubin()" id="btnSubGolubin" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5" title="Подписать целевой аккаунт на все каналы Golubin">
+                            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                            <span>Подписать все Golubin</span>
                         </button>
-                        <button onclick="enrichBatchDiscovered()" id="btnEnrichDiscovered" class="vc-btn vc-btn-secondary text-cyan-300 hover:text-cyan-200 text-xs flex items-center gap-1.5" title="Загрузить аватары, описания и разделить на каналы/контакты">
+                        <!-- Кнопка подписать выбранные чекбоксами -->
+                        <button onclick="subscribeSelectedChannels()" id="btnSubSelected" disabled class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 opacity-50 cursor-not-allowed text-emerald-400 hover:text-emerald-300 border-emerald-500/30 transition" title="Подписать выбранные галочками каналы">
+                            <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+                            <span>Подписать выбранные (<span id="selectedCount">0</span>)</span>
+                        </button>
+                        <!-- Одобрить все в авто-очередь -->
+                        <button onclick="approveAllDiscovered()" class="vc-btn vc-btn-secondary text-zinc-300 hover:text-white text-xs flex items-center gap-1.5" title="Одобрить все найденные каналы в очередь фонового планировщика">
+                            <i data-lucide="check-check" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>Одобрить все в очередь</span>
+                        </button>
+                        <!-- Обогатить био -->
+                        <button onclick="enrichBatchDiscovered()" id="btnEnrichDiscovered" class="vc-btn vc-btn-secondary text-zinc-300 hover:text-white text-xs flex items-center gap-1.5" title="Загрузить аватары и описания каналов">
                             <i data-lucide="sparkles" class="w-3.5 h-3.5 text-cyan-400"></i>
-                            <span>Обогатить аватары и био</span>
+                            <span>Обогатить био</span>
                         </button>
+                        <!-- Обновить -->
                         <button onclick="loadDiscoveredChannels()" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5">
                             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                             <span>Обновить</span>
                         </button>
+                        <!-- Экспорт -->
                         <a href="/api/forwards/export?format=csv" download="discovered_sources.csv" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 text-zinc-300 hover:text-white" title="Скачать все источники в CSV">
                             <i data-lucide="download" class="w-3.5 h-3.5 text-cyan-400"></i>
                             <span>Экспорт</span>
@@ -924,23 +939,29 @@
                     </div>
                 </div>
 
-                <!-- Строка фильтров: Статусы + Типы сущностей (Канал / Контакт / Бот) -->
+                <!-- Строка фильтров: Статусы + Быстрый фильтр Golubin + Типы сущностей (БЕЗ контактов) -->
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
                     <!-- Фильтр по статусу -->
-                    <div class="flex items-center gap-1 text-xs bg-black/40 p-1 rounded-lg border border-white/5">
-                        <button onclick="filterDiscovered('ALL')" id="fltAll" class="px-2 py-0.5 rounded font-mono text-[11px] bg-white/10 text-white">Все (<span id="cntAll">0</span>)</button>
+                    <div class="flex items-center gap-1 text-xs bg-black/40 p-1 rounded-lg border border-white/5 flex-wrap">
+                        <button onclick="filterDiscovered('ALL')" id="fltAll" class="px-2 py-0.5 rounded font-mono text-[11px] bg-white/20 text-white font-bold">Все (<span id="cntAll">0</span>)</button>
                         <button onclick="filterDiscovered('PENDING')" id="fltPending" class="px-2 py-0.5 rounded font-mono text-[11px] text-amber-400 hover:bg-white/5">Ждут решения (<span id="cntPending">0</span>)</button>
                         <button onclick="filterDiscovered('APPROVED')" id="fltApproved" class="px-2 py-0.5 rounded font-mono text-[11px] text-cyan-400 hover:bg-white/5">Одобрены (<span id="cntApproved">0</span>)</button>
                         <button onclick="filterDiscovered('SUBSCRIBED')" id="fltSubscribed" class="px-2 py-0.5 rounded font-mono text-[11px] text-emerald-400 hover:bg-white/5">Подписаны (<span id="cntSubscribed">0</span>)</button>
                         <button onclick="filterDiscovered('REJECTED')" id="fltRejected" class="px-2 py-0.5 rounded font-mono text-[11px] text-rose-400 hover:bg-white/5">Спам (<span id="cntRejected">0</span>)</button>
                     </div>
 
-                    <!-- Фильтр по типу сущности (Канал vs Контакт заказчика vs Бот) -->
-                    <div class="flex items-center gap-1 text-xs bg-black/40 p-1 rounded-lg border border-white/5">
-                        <button onclick="filterDiscoveredType('ALL')" id="fltTypeAll" class="px-2 py-0.5 rounded font-mono text-[11px] bg-white/20 text-white font-bold">Все типы (<span id="cntTypeAll">0</span>)</button>
-                        <button onclick="filterDiscoveredType('CHANNEL')" id="fltTypeChannel" class="px-2 py-0.5 rounded font-mono text-[11px] text-cyan-400 hover:bg-white/5">📢 Каналы (<span id="cntTypeChannel">0</span>)</button>
-                        <button onclick="filterDiscoveredType('USER')" id="fltTypeUser" class="px-2 py-0.5 rounded font-mono text-[11px] text-purple-400 hover:bg-white/5">👤 Контакты ЛС (<span id="cntTypeUser">0</span>)</button>
-                        <button onclick="filterDiscoveredType('BOT')" id="fltTypeBot" class="px-2 py-0.5 rounded font-mono text-[11px] text-amber-400 hover:bg-white/5">🤖 Боты (<span id="cntTypeBot">0</span>)</button>
+                    <!-- Быстрый фильтр Golubin + Типы каналов (Исключены контакты) -->
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button onclick="toggleGolubinFilter()" id="fltGolubinBtn" class="px-2.5 py-1 rounded-lg font-mono text-[11px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/20 flex items-center gap-1.5 transition font-bold" title="Показать только каналы-доноры ботов Golubin">
+                            <i data-lucide="zap" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>⚡ Только Golubin (<span id="cntGolubin">0</span>)</span>
+                        </button>
+                        <div class="flex items-center gap-1 text-xs bg-black/40 p-1 rounded-lg border border-white/5">
+                            <button onclick="filterDiscoveredType('ALL')" id="fltTypeAll" class="px-2 py-0.5 rounded font-mono text-[11px] bg-white/20 text-white font-bold">Все типы (<span id="cntTypeAll">0</span>)</button>
+                            <button onclick="filterDiscoveredType('CHANNEL')" id="fltTypeChannel" class="px-2 py-0.5 rounded font-mono text-[11px] text-cyan-400 hover:bg-white/5">📢 Каналы (<span id="cntTypeChannel">0</span>)</button>
+                            <button onclick="filterDiscoveredType('GROUP')" id="fltTypeGroup" class="px-2 py-0.5 rounded font-mono text-[11px] text-emerald-400 hover:bg-white/5">💬 Группы (<span id="cntTypeGroup">0</span>)</button>
+                            <button onclick="filterDiscoveredType('BOT')" id="fltTypeBot" class="px-2 py-0.5 rounded font-mono text-[11px] text-amber-400 hover:bg-white/5">🤖 Боты (<span id="cntTypeBot">0</span>)</button>
+                        </div>
                     </div>
                 </div>
 
@@ -964,7 +985,10 @@
                     <table class="w-full text-left text-xs">
                         <thead class="text-zinc-400 border-b border-white/5 bg-white/[0.02]">
                             <tr>
-                                <th class="p-3 w-2/5">Канал / Контакт / Описание</th>
+                                <th class="p-3 w-8 text-center">
+                                    <input type="checkbox" id="chkSelectAllDiscovered" onchange="toggleSelectAllDiscovered(this.checked)" class="w-4 h-4 rounded bg-zinc-900 border-zinc-700 text-emerald-500 focus:ring-0 cursor-pointer" title="Выбрать все каналы на странице">
+                                </th>
+                                <th class="p-3 w-2/5">Канал / Чат / Описание</th>
                                 <th class="p-3">Где обнаружен (Источник)</th>
                                 <th class="p-3">Аккаунт-скаут</th>
                                 <th class="p-3">Статус</th>
@@ -972,7 +996,7 @@
                             </tr>
                         </thead>
                         <tbody id="discoveredTableBody" class="divide-y divide-white/5 text-zinc-300 font-mono">
-                            <tr><td colspan="5" class="p-4 text-center text-zinc-500">Загрузка обнаруженных каналов...</td></tr>
+                            <tr><td colspan="6" class="p-4 text-center text-zinc-500">Загрузка обнаруженных каналов...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -2099,13 +2123,15 @@
         }
 
         // ==========================================
-        // ФОРВАРДЫ И АВТОПОДПИСКА
+        // ФОРВАРДЫ И АВТОПОДПИСКА (ДОНОРЫ GOLUBIN И КАНАЛЫ)
         // ==========================================
         let globalDiscoveredChannels = [];
         let currentDiscoveredFilter = 'ALL';
         let currentDiscoveredType = 'ALL';
         let currentDiscoveredSource = 'ALL';
         let currentDiscoveredSearch = '';
+        let onlyGolubinActive = false;
+        let selectedDiscoveredIds = new Set();
         let discoveredPage = 1;
         const discoveredPageSize = 50;
 
@@ -2144,7 +2170,7 @@
             const typeIds = {
                 'ALL': 'fltTypeAll',
                 'CHANNEL': 'fltTypeChannel',
-                'USER': 'fltTypeUser',
+                'GROUP': 'fltTypeGroup',
                 'BOT': 'fltTypeBot'
             };
 
@@ -2161,6 +2187,20 @@
             renderDiscoveredTable();
         }
 
+        function toggleGolubinFilter() {
+            onlyGolubinActive = !onlyGolubinActive;
+            const btn = document.getElementById('fltGolubinBtn');
+            if (btn) {
+                if (onlyGolubinActive) {
+                    btn.className = 'px-2.5 py-1 rounded-lg font-mono text-[11px] bg-cyan-500 text-black font-bold flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/20';
+                } else {
+                    btn.className = 'px-2.5 py-1 rounded-lg font-mono text-[11px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/20 flex items-center gap-1.5 transition font-bold';
+                }
+            }
+            discoveredPage = 1;
+            renderDiscoveredTable();
+        }
+
         function filterDiscoveredSource(source) {
             currentDiscoveredSource = source;
             discoveredPage = 1;
@@ -2171,6 +2211,179 @@
             currentDiscoveredSearch = (query || '').trim().toLowerCase();
             discoveredPage = 1;
             renderDiscoveredTable();
+        }
+
+        function toggleRowSelection(id, checked) {
+            if (checked) {
+                selectedDiscoveredIds.add(id);
+            } else {
+                selectedDiscoveredIds.delete(id);
+            }
+            updateSelectedCount();
+        }
+
+        function toggleSelectAllDiscovered(checked) {
+            const checkboxes = document.querySelectorAll('.disc-chk');
+            checkboxes.forEach(cb => {
+                const id = parseInt(cb.dataset.id);
+                cb.checked = checked;
+                if (checked) {
+                    selectedDiscoveredIds.add(id);
+                } else {
+                    selectedDiscoveredIds.delete(id);
+                }
+            });
+            updateSelectedCount();
+        }
+
+        function updateSelectedCount() {
+            const cnt = selectedDiscoveredIds.size;
+            const el = document.getElementById('selectedCount');
+            if (el) el.innerText = cnt;
+            const btn = document.getElementById('btnSubSelected');
+            if (btn) {
+                if (cnt > 0) {
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-50', 'cursor-not-allowed');
+                    btn.classList.add('bg-emerald-500/20', 'border-emerald-500/60', 'text-emerald-300');
+                } else {
+                    btn.disabled = true;
+                    btn.classList.add('opacity-50', 'cursor-not-allowed');
+                    btn.classList.remove('bg-emerald-500/20', 'border-emerald-500/60', 'text-emerald-300');
+                }
+            }
+        }
+
+        async function scanAllGolubin() {
+            const btn = document.getElementById('btnScanGolubin');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-cyan-400"></i><span>Сбор из ботов...</span>`;
+                lucide.createIcons();
+            }
+
+            try {
+                const res = await fetch('/api/forwards/scan-golubin', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ limit: 500 })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    alert(data.message || `Готово! Просканировано ${data.bots_scanned} ботов Golubin, добавлено ${data.added_count} новых каналов.`);
+                    onlyGolubinActive = true;
+                    const gBtn = document.getElementById('fltGolubinBtn');
+                    if (gBtn) gBtn.className = 'px-2.5 py-1 rounded-lg font-mono text-[11px] bg-cyan-500 text-black font-bold flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/20';
+                    await loadDiscoveredChannels();
+                } else {
+                    alert('Ошибка сбора Golubin: ' + (data.detail || data.error));
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        async function subscribeAllGolubin() {
+            const targetSel = document.getElementById('scoutTargetAccountSelect');
+            const targetAccId = targetSel && targetSel.value ? parseInt(targetSel.value) : 1;
+            const targetAcc = (globalAccounts || []).find(a => a.id == targetAccId);
+            const targetLabel = targetAcc ? (targetAcc.username ? '@' + targetAcc.username : targetAcc.phone) : `аккаунт #${targetAccId}`;
+
+            const golubinChannels = (globalDiscoveredChannels || []).filter(c => 
+                (c.found_in_dialog_title || '').toLowerCase().includes('golubin') && c.status !== 'SUBSCRIBED'
+            );
+            const count = golubinChannels.length;
+
+            if (count === 0) {
+                alert('Все каналы Golubin уже подписаны или отсутствуют в базе.');
+                return;
+            }
+
+            if (!confirm(`Подписать ${targetLabel} на все ${count} каналов из Golubin прямо сейчас?`)) return;
+
+            const btn = document.getElementById('btnSubGolubin');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Подписка...</span>`;
+                lucide.createIcons();
+            }
+
+            try {
+                const res = await fetch('/api/forwards/subscribe-all', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ target_account_id: targetAccId, only_golubin: true })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    alert(data.message || `Подписано: ${data.subscribed}, ошибок: ${data.failed}`);
+                    loadDiscoveredChannels();
+                    if (typeof loadAccountDialogs === 'function') loadAccountDialogs();
+                } else {
+                    alert('Ошибка массовой подписки: ' + (data.detail || data.error));
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        async function subscribeSelectedChannels() {
+            if (selectedDiscoveredIds.size === 0) return;
+            const targetSel = document.getElementById('scoutTargetAccountSelect');
+            const targetAccId = targetSel && targetSel.value ? parseInt(targetSel.value) : 1;
+            const targetAcc = (globalAccounts || []).find(a => a.id == targetAccId);
+            const targetLabel = targetAcc ? (targetAcc.username ? '@' + targetAcc.username : targetAcc.phone) : `аккаунт #${targetAccId}`;
+
+            const ids = Array.from(selectedDiscoveredIds);
+            if (!confirm(`Подписать ${targetLabel} на ${ids.length} выбранных каналов?`)) return;
+
+            const btn = document.getElementById('btnSubSelected');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Подписка...</span>`;
+                lucide.createIcons();
+            }
+
+            try {
+                const res = await fetch('/api/forwards/subscribe-all', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ target_account_id: targetAccId, channel_ids: ids })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    alert(data.message || `Подписано каналов: ${data.subscribed}, ошибок: ${data.failed}`);
+                    selectedDiscoveredIds.clear();
+                    updateSelectedCount();
+                    loadDiscoveredChannels();
+                    if (typeof loadAccountDialogs === 'function') loadAccountDialogs();
+                } else {
+                    alert('Ошибка подписки: ' + (data.detail || data.error));
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    lucide.createIcons();
+                }
+            }
         }
 
         async function enrichBatchDiscovered() {
@@ -2209,7 +2422,9 @@
         async function loadDiscoveredChannels() {
             try {
                 const res = await fetch('/api/forwards/discovered');
-                globalDiscoveredChannels = await res.json();
+                const rawList = await res.json();
+                // Гарантированно отсекаем любые личные контакты заказчиков
+                globalDiscoveredChannels = (rawList || []).filter(c => c.entity_type !== 'USER');
                 
                 const allCnt = globalDiscoveredChannels.length;
                 const pendingCnt = globalDiscoveredChannels.filter(c => c.status === 'DISCOVERED').length;
@@ -2217,10 +2432,11 @@
                 const subscribedCnt = globalDiscoveredChannels.filter(c => c.status === 'SUBSCRIBED').length;
                 const rejectedCnt = globalDiscoveredChannels.filter(c => c.status === 'REJECTED').length;
 
-                // Типы
+                // Типы (Каналы, Группы/Чаты, Боты)
                 const chCnt = globalDiscoveredChannels.filter(c => (c.entity_type || 'CHANNEL') === 'CHANNEL').length;
-                const userCnt = globalDiscoveredChannels.filter(c => c.entity_type === 'USER').length;
+                const grpCnt = globalDiscoveredChannels.filter(c => c.entity_type === 'GROUP').length;
                 const botCnt = globalDiscoveredChannels.filter(c => c.entity_type === 'BOT').length;
+                const golubinCnt = globalDiscoveredChannels.filter(c => (c.found_in_dialog_title || '').toLowerCase().includes('golubin')).length;
 
                 if (document.getElementById('cntAll')) document.getElementById('cntAll').innerText = allCnt;
                 if (document.getElementById('cntPending')) document.getElementById('cntPending').innerText = pendingCnt;
@@ -2230,8 +2446,9 @@
 
                 if (document.getElementById('cntTypeAll')) document.getElementById('cntTypeAll').innerText = allCnt;
                 if (document.getElementById('cntTypeChannel')) document.getElementById('cntTypeChannel').innerText = chCnt;
-                if (document.getElementById('cntTypeUser')) document.getElementById('cntTypeUser').innerText = userCnt;
+                if (document.getElementById('cntTypeGroup')) document.getElementById('cntTypeGroup').innerText = grpCnt;
                 if (document.getElementById('cntTypeBot')) document.getElementById('cntTypeBot').innerText = botCnt;
+                if (document.getElementById('cntGolubin')) document.getElementById('cntGolubin').innerText = golubinCnt;
 
                 const b1 = document.getElementById('badgeDiscoveredCount');
                 if (b1) b1.innerText = allCnt;
@@ -2269,7 +2486,7 @@
             const tbody = document.getElementById('discoveredTableBody');
             if (!tbody) return;
 
-            let filtered = globalDiscoveredChannels || [];
+            let filtered = (globalDiscoveredChannels || []).filter(c => c.entity_type !== 'USER');
 
             // 1. Фильтр по статусу
             if (currentDiscoveredFilter === 'PENDING') {
@@ -2282,21 +2499,26 @@
                 filtered = filtered.filter(c => c.status === 'REJECTED');
             }
 
-            // 2. Фильтр по типу сущности
+            // 2. Быстрый фильтр только Golubin
+            if (onlyGolubinActive) {
+                filtered = filtered.filter(c => (c.found_in_dialog_title || '').toLowerCase().includes('golubin'));
+            }
+
+            // 3. Фильтр по типу сущности (Канал / Группа / Бот)
             if (currentDiscoveredType === 'CHANNEL') {
                 filtered = filtered.filter(c => (c.entity_type || 'CHANNEL') === 'CHANNEL');
-            } else if (currentDiscoveredType === 'USER') {
-                filtered = filtered.filter(c => c.entity_type === 'USER');
+            } else if (currentDiscoveredType === 'GROUP') {
+                filtered = filtered.filter(c => c.entity_type === 'GROUP');
             } else if (currentDiscoveredType === 'BOT') {
                 filtered = filtered.filter(c => c.entity_type === 'BOT');
             }
 
-            // 3. Фильтр по источнику
+            // 4. Фильтр по источнику
             if (currentDiscoveredSource && currentDiscoveredSource !== 'ALL') {
                 filtered = filtered.filter(c => (c.found_in_dialog_title || '').trim() === currentDiscoveredSource);
             }
 
-            // 4. Текстовый поиск
+            // 5. Текстовый поиск
             if (currentDiscoveredSearch) {
                 filtered = filtered.filter(c => {
                     const title = (c.channel_title || '').toLowerCase();
@@ -2324,8 +2546,8 @@
             const pageInfo = document.getElementById('discoveredPageInfo');
             if (pageInfo) {
                 pageInfo.innerText = totalCount === 0 
-                    ? 'Показано 0 из 0 источников' 
-                    : `Показано ${startIndex + 1}–${endIndex} из ${totalCount} источников`;
+                    ? 'Показано 0 из 0 каналов' 
+                    : `Показано ${startIndex + 1}–${endIndex} из ${totalCount} каналов`;
             }
             const pageCurrent = document.getElementById('discoveredCurrentPage');
             if (pageCurrent) pageCurrent.innerText = `${discoveredPage} / ${totalPages}`;
@@ -2335,7 +2557,7 @@
             if (nextBtn) nextBtn.disabled = discoveredPage >= totalPages;
 
             if (totalCount === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-zinc-500 font-sans">По выбранным фильтрам ничего не найдено. Попробуйте сбросить фильтры.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-zinc-500 font-sans">По выбранным фильтрам каналы не найдены. Попробуйте сбросить фильтры или нажать «Собрать все из Golubin».</td></tr>`;
                 return;
             }
 
@@ -2347,18 +2569,18 @@
             const pageItems = filtered.slice(startIndex, endIndex);
 
             tbody.innerHTML = pageItems.map(c => {
-                const isUser = c.entity_type === 'USER';
                 const isBot = c.entity_type === 'BOT';
+                const isGroup = c.entity_type === 'GROUP';
 
-                // Бейдж типа сущности
+                // Бейдж типа сущности (Канал, Группа, Бот)
                 let typeBadge = '';
                 let typeIndicatorIcon = '';
-                if (isUser) {
-                    typeBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-sans px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/20"><i data-lucide="user" class="w-3 h-3 text-purple-400"></i><span>Контакт (ЛС)</span></span>`;
-                    typeIndicatorIcon = `<div class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-purple-600 border border-black flex items-center justify-center text-[9px] text-white" title="Личный контакт"><i data-lucide="user" class="w-2.5 h-2.5"></i></div>`;
-                } else if (isBot) {
+                if (isBot) {
                     typeBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-sans px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20"><i data-lucide="bot" class="w-3 h-3 text-amber-400"></i><span>Бот</span></span>`;
                     typeIndicatorIcon = `<div class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-amber-600 border border-black flex items-center justify-center text-[9px] text-white" title="Бот"><i data-lucide="bot" class="w-2.5 h-2.5"></i></div>`;
+                } else if (isGroup) {
+                    typeBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-sans px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20"><i data-lucide="message-square" class="w-3 h-3 text-emerald-400"></i><span>Группа</span></span>`;
+                    typeIndicatorIcon = `<div class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-600 border border-black flex items-center justify-center text-[9px] text-white" title="Группа/Чат"><i data-lucide="message-square" class="w-2.5 h-2.5"></i></div>`;
                 } else {
                     typeBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-sans px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/20"><i data-lucide="radio" class="w-3 h-3 text-cyan-400"></i><span>Канал</span></span>`;
                     typeIndicatorIcon = `<div class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-cyan-600 border border-black flex items-center justify-center text-[9px] text-white" title="Канал"><i data-lucide="radio" class="w-2.5 h-2.5"></i></div>`;
@@ -2367,9 +2589,7 @@
                 // Аватар
                 const avatarUrl = c.avatar_url || (c.channel_username ? `https://t.me/i/userpic/320/${c.channel_username}.jpg` : null);
                 const initial = (c.channel_title || c.channel_username || '?').trim().charAt(0).toUpperCase();
-                const gradient = isUser 
-                    ? 'from-purple-600 to-indigo-600' 
-                    : (isBot ? 'from-amber-600 to-orange-600' : 'from-emerald-600 to-cyan-600');
+                const gradient = isBot ? 'from-amber-600 to-orange-600' : (isGroup ? 'from-emerald-600 to-teal-600' : 'from-cyan-600 to-blue-600');
 
                 const avatarHtml = `
                     <div class="relative w-10 h-10 shrink-0">
@@ -2407,7 +2627,7 @@
                 const diagTitle = c.found_in_dialog_title || '';
                 const diagLower = diagTitle.toLowerCase();
                 if (diagLower.includes('golubin')) {
-                    originBadge = `<div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 font-sans"><i data-lucide="forward" class="w-3 h-3 text-cyan-400"></i><span>Форвард: <b>${escapeHtml(diagTitle)}</b></span></div>`;
+                    originBadge = `<div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 font-sans font-medium"><i data-lucide="forward" class="w-3 h-3 text-cyan-400"></i><span>Форвард: <b>${escapeHtml(diagTitle)}</b></span></div>`;
                 } else if (diagLower.includes('бот') || diagLower.includes('bot') || diagLower.includes('агрегатор')) {
                     originBadge = `<div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] bg-amber-500/10 text-amber-300 border border-amber-500/20 font-sans"><i data-lucide="bot" class="w-3 h-3 text-amber-400"></i><span>Бот: <b>${escapeHtml(diagTitle)}</b></span></div>`;
                 } else {
@@ -2438,7 +2658,7 @@
                     statusBadge = `<span class="vc-badge vc-badge-neutral">${escapeHtml(c.status)}</span>`;
                 }
 
-                // Кнопки действий: разделение для Контактов ЛС и Каналов
+                // Кнопки действий: тактильная кнопка Подписать в 1 клик
                 let actionHtml = '';
                 if (c.status === 'SUBSCRIBED') {
                     actionHtml = `
@@ -2447,31 +2667,19 @@
                             <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Удалить из списка"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                         </div>
                     `;
-                } else if (isUser) {
-                    actionHtml = `
-                        <div class="flex items-center justify-end gap-1.5 flex-wrap">
-                            <a href="https://t.me/${c.channel_username}" target="_blank" class="vc-btn vc-btn-secondary text-purple-300 hover:text-white text-xs py-1 px-2.5 flex items-center gap-1 font-sans" title="Открыть диалог с заказчиком в Telegram">
-                                <i data-lucide="send" class="w-3 h-3 text-purple-400"></i>
-                                <span>Написать в ЛС</span>
-                            </a>
-                            <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Удалить контакт">
-                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                            </button>
-                        </div>
-                    `;
                 } else {
                     actionHtml = `
                         <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                            <button onclick="manualSubscribe(${c.id})" class="vc-btn vc-btn-primary text-xs py-1 px-2.5 flex items-center gap-1 font-sans" title="Подписать ${targetName} немедленно">
+                                <i data-lucide="zap" class="w-3 h-3"></i>
+                                <span>Подписать</span>
+                            </button>
                             ${c.status !== 'APPROVED' ? `
-                                <button onclick="approveChannel(${c.id})" class="vc-btn vc-btn-secondary text-cyan-400 hover:text-cyan-300 text-xs py-1 px-2 flex items-center gap-1" title="Одобрить в очередь авто-подписки планировщика">
+                                <button onclick="approveChannel(${c.id})" class="vc-btn vc-btn-secondary text-cyan-400 hover:text-cyan-300 text-xs py-1 px-2 flex items-center gap-1" title="Одобрить в очередь безопасной авто-подписки">
                                     <i data-lucide="check" class="w-3 h-3"></i>
                                     <span>Одобрить</span>
                                 </button>
                             ` : ''}
-                            <button onclick="manualSubscribe(${c.id})" class="vc-btn vc-btn-primary text-xs py-1 px-2.5 flex items-center gap-1" title="Подписать ${targetName} немедленно">
-                                <i data-lucide="zap" class="w-3 h-3"></i>
-                                <span>Подписать</span>
-                            </button>
                             ${c.status !== 'REJECTED' ? `
                                 <button onclick="rejectChannel(${c.id})" class="p-1.5 rounded text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10 transition" title="Отклонить (спам / нецелевой)">
                                     <i data-lucide="slash" class="w-3.5 h-3.5"></i>
@@ -2484,8 +2692,13 @@
                     `;
                 }
 
+                const isChecked = selectedDiscoveredIds.has(c.id);
+
                 return `
                     <tr class="hover:bg-white/[0.03] transition">
+                        <td class="p-3.5 text-center">
+                            <input type="checkbox" class="disc-chk cursor-pointer w-4 h-4 rounded bg-zinc-900 border-zinc-700 text-emerald-500 focus:ring-0" data-id="${c.id}" ${isChecked ? 'checked' : ''} onchange="toggleRowSelection(${c.id}, this.checked)" />
+                        </td>
                         <td class="p-3.5">
                             <div class="flex items-start gap-3">
                                 ${avatarHtml}
@@ -2513,6 +2726,15 @@
                     </tr>
                 `;
             }).join('');
+
+            // Обновляем чекбокс «выбрать все»
+            const chkAll = document.getElementById('chkSelectAllDiscovered');
+            if (chkAll && pageItems.length > 0) {
+                chkAll.checked = pageItems.every(c => selectedDiscoveredIds.has(c.id));
+            } else if (chkAll) {
+                chkAll.checked = false;
+            }
+
             lucide.createIcons();
         }
 
@@ -2555,6 +2777,8 @@
             try {
                 const res = await fetch(`/api/forwards/${channelId}`, { method: 'DELETE' });
                 if (res.ok) {
+                    selectedDiscoveredIds.delete(channelId);
+                    updateSelectedCount();
                     loadDiscoveredChannels();
                 } else {
                     const err = await res.json();
@@ -2574,7 +2798,7 @@
                 const res = await fetch('/api/forwards/approve-all', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ target_account_id: targetAccId })
+                    body: JSON.stringify({ target_account_id: targetAccId, only_golubin: onlyGolubinActive })
                 });
                 const data = await res.json();
                 if (res.ok) {
@@ -2592,7 +2816,7 @@
             const targetSel = document.getElementById('scoutTargetAccountSelect');
             const targetAccId = targetSel && targetSel.value ? parseInt(targetSel.value) : 1;
             const targetAcc = (globalAccounts || []).find(a => a.id == targetAccId);
-            const targetLabel = targetAcc ? (targetAcc.phone || targetAcc.username) : `аккаунт #${targetAccId}`;
+            const targetLabel = targetAcc ? (targetAcc.username ? '@' + targetAcc.username : targetAcc.phone) : `аккаунт #${targetAccId}`;
 
             try {
                 const res = await fetch('/api/forwards/subscribe', {
@@ -2617,7 +2841,7 @@
             const targetSel = document.getElementById('scoutTargetAccountSelect');
             const targetAccId = targetSel && targetSel.value ? parseInt(targetSel.value) : 1;
             const targetAcc = (globalAccounts || []).find(a => a.id == targetAccId);
-            const targetLabel = targetAcc ? (targetAcc.phone || targetAcc.username) : `аккаунт #${targetAccId}`;
+            const targetLabel = targetAcc ? (targetAcc.username ? '@' + targetAcc.username : targetAcc.phone) : `аккаунт #${targetAccId}`;
 
             if (!confirm(`Подписать ${targetLabel} на все обнаруженные каналы прямо сейчас?`)) return;
 

@@ -352,9 +352,11 @@ async def toggle_dialog_monitoring(dialog_id: int, payload: Dict[str, Any] = Bod
 
 @api_router.get("/forwards/discovered")
 async def get_discovered_channels():
-    """Список каналов, обнаруженных через пересланные сообщения."""
+    """Список каналов, обнаруженных через пересланные сообщения (исключая контакты)."""
     async with get_db_session() as session:
-        stmt = select(DiscoveredChannel).order_by(DiscoveredChannel.discovered_at.desc())
+        stmt = select(DiscoveredChannel).where(
+            (DiscoveredChannel.entity_type != "USER") | (DiscoveredChannel.entity_type == None)
+        ).order_by(DiscoveredChannel.discovered_at.desc())
         res = await session.execute(stmt)
         channels = res.scalars().all()
         return [c.to_dict() for c in channels]
@@ -364,7 +366,9 @@ async def get_discovered_channels():
 async def export_discovered_channels(format: str = Query("csv")):
     """Экспорт всех обнаруженных каналов-доноров в CSV или JSON."""
     async with get_db_session() as session:
-        stmt = select(DiscoveredChannel).order_by(DiscoveredChannel.id.asc())
+        stmt = select(DiscoveredChannel).where(
+            (DiscoveredChannel.entity_type != "USER") | (DiscoveredChannel.entity_type == None)
+        ).order_by(DiscoveredChannel.id.asc())
         res = await session.execute(stmt)
         channels = res.scalars().all()
 
@@ -460,10 +464,16 @@ async def delete_discovered_channel(channel_id: int):
 
 @api_router.post("/forwards/approve-all")
 async def approve_all_discovered(payload: Dict[str, Any] = Body(default={})):
-    """Массовое одобрение всех найденных каналов в статус APPROVED."""
+    """Массовое одобрение всех найденных каналов в статус APPROVED (с поддержкой Golubin)."""
     target_account_id = payload.get("target_account_id")
+    only_golubin = payload.get("only_golubin", False)
     async with get_db_session() as session:
-        stmt = select(DiscoveredChannel).where(DiscoveredChannel.status == "DISCOVERED")
+        stmt = select(DiscoveredChannel).where(
+            DiscoveredChannel.status == "DISCOVERED",
+            (DiscoveredChannel.entity_type != "USER") | (DiscoveredChannel.entity_type == None)
+        )
+        if only_golubin:
+            stmt = stmt.where(DiscoveredChannel.found_in_dialog_title.ilike("%Golubin%"))
         res = await session.execute(stmt)
         channels = res.scalars().all()
         count = len(channels)
@@ -551,6 +561,121 @@ async def enrich_discovered_channels(payload: Dict[str, Any] = Body(default={}))
             "enriched_count": enriched_count,
             "message": f"Обогащено {enriched_count} источников (описания, аватары, типы)"
         }
+
+
+@api_router.post("/forwards/scan-golubin")
+async def scan_golubin_forwards(payload: Dict[str, Any] = Body(default={})):
+    """
+    Глубокое сканирование всех 8 ботов Golubin (* | Golubin)
+    и извлечение АБСОЛЮТНО ВСЕХ первоисточников (каналов, чатов, ботов),
+    откуда были пересланы сообщения. Исключает личные контакты.
+    """
+    import re
+    from telethon import TelegramClient
+    from telethon.sessions import StringSession
+    from config import settings
+    from database.models import decrypt_session
+
+    limit_per_bot = int(payload.get("limit", 500))
+
+    async with get_db_session() as session:
+        acc = await session.get(TelegramAccount, 2)
+        if not acc:
+            raise HTTPException(status_code=404, detail="Аккаунт-скаут #2 не найден")
+
+        raw_sess = decrypt_session(acc.encrypted_session)
+        api_id = acc.api_id or settings.telegram_api_id
+        api_hash = acc.api_hash or settings.telegram_api_hash
+
+        client = TelegramClient(StringSession(raw_sess), api_id, api_hash)
+        await client.connect()
+        try:
+            dialogs = await client.get_dialogs(limit=100)
+            golubin_bots = [
+                d for d in dialogs 
+                if "golubin" in (d.name or "").lower() or 
+                   (d.entity and getattr(d.entity, "username", "") and "golubin" in (getattr(d.entity, "username", "") or "").lower())
+            ]
+
+            fwd_regex = re.compile(r'\[Переслано из ([^\]]+)\]\(((?:https?:\/\/)?(?:t\.me|telegram\.me)\/[^\)]+)\)', re.IGNORECASE)
+            total_added = 0
+            scanned_bots = []
+
+            for bot_dialog in golubin_bots:
+                bot_title = bot_dialog.name
+                scanned_bots.append(bot_title)
+                msgs = await client.get_messages(bot_dialog.entity, limit=limit_per_bot)
+
+                for m in msgs:
+                    if not m.text:
+                        continue
+                    for match in fwd_regex.finditer(m.text):
+                        fwd_title = match.group(1).strip()
+                        url = match.group(2).strip()
+
+                        uname = None
+                        inv = None
+                        peer_id = None
+
+                        if "/c/" in url:
+                            c_match = re.search(r"t\.me\/c\/(\d+)", url)
+                            if c_match:
+                                peer_id = int(f"-100{c_match.group(1)}")
+                                inv = url
+                        elif "/+" in url or "/joinchat/" in url:
+                            inv = url
+                        else:
+                            u_match = re.search(r"t\.me\/([a-zA-Z0-9_]{4,32})", url)
+                            if u_match:
+                                uname = u_match.group(1).lower()
+
+                        if not uname and not inv:
+                            continue
+
+                        stmt = select(DiscoveredChannel)
+                        if uname:
+                            stmt = stmt.where(DiscoveredChannel.channel_username == uname)
+                        else:
+                            stmt = stmt.where(DiscoveredChannel.invite_link == inv)
+
+                        res = await session.execute(stmt)
+                        existing = res.scalars().first()
+
+                        etype = "BOT" if (uname and uname.endswith("bot")) else ("GROUP" if peer_id or "/c/" in (inv or "") else "CHANNEL")
+                        av = f"https://t.me/i/userpic/320/{uname}.jpg" if uname else None
+
+                        if not existing:
+                            ch = DiscoveredChannel(
+                                channel_title=fwd_title,
+                                channel_username=uname,
+                                channel_peer_id=peer_id,
+                                invite_link=inv,
+                                found_in_account_id=2,
+                                found_in_dialog_title=bot_title,
+                                assigned_subscriber_account_id=1,
+                                status="APPROVED",
+                                entity_type=etype,
+                                avatar_url=av
+                            )
+                            session.add(ch)
+                            total_added += 1
+                        else:
+                            if "Golubin" not in (existing.found_in_dialog_title or ""):
+                                existing.found_in_dialog_title = bot_title
+                            if not existing.avatar_url and av:
+                                existing.avatar_url = av
+                            if existing.entity_type == "USER":
+                                existing.entity_type = etype
+
+            await session.commit()
+            return {
+                "success": True,
+                "added_count": total_added,
+                "bots_scanned": len(scanned_bots),
+                "message": f"Просканировано {len(scanned_bots)} ботов Golubin, добавлено {total_added} новых источников для подписки"
+            }
+        finally:
+            await client.disconnect()
 
 
 @api_router.get("/forwards/rules")
@@ -655,19 +780,34 @@ async def scan_scout_forwards(payload: Dict[str, Any] = Body(default={})):
 @api_router.post("/forwards/subscribe-all")
 async def subscribe_all_discovered(payload: Dict[str, Any] = Body(...)):
     """
-    Массовая подписка выбранного пользователем аккаунта на все обнаруженные каналы.
+    Массовая подписка выбранного пользователем аккаунта на обнаруженные каналы.
+    Поддерживает:
+    - only_golubin: bool (только каналы из ботов Golubin)
+    - channel_ids: List[int] (выбранные пользователем ID каналов)
+    - target_account_id: int (какой аккаунт подписать)
     """
     target_account_id = payload.get("target_account_id")
     if not target_account_id:
         raise HTTPException(status_code=400, detail="Укажите target_account_id (какой аккаунт подписать)")
 
+    only_golubin = payload.get("only_golubin", False)
+    channel_ids = payload.get("channel_ids")
+
     async with get_db_session() as session:
-        stmt = select(DiscoveredChannel).where(DiscoveredChannel.status != "SUBSCRIBED")
+        stmt = select(DiscoveredChannel).where(
+            DiscoveredChannel.status != "SUBSCRIBED",
+            (DiscoveredChannel.entity_type != "USER") | (DiscoveredChannel.entity_type == None)
+        )
+        if only_golubin:
+            stmt = stmt.where(DiscoveredChannel.found_in_dialog_title.ilike("%Golubin%"))
+        if channel_ids and isinstance(channel_ids, list) and len(channel_ids) > 0:
+            stmt = stmt.where(DiscoveredChannel.id.in_([int(cid) for cid in channel_ids]))
+
         res = await session.execute(stmt)
         channels = res.scalars().all()
 
         if not channels:
-            return {"success": True, "message": "Нет неподписанных обнаруженных каналов", "subscribed": 0, "failed": 0}
+            return {"success": True, "message": "Нет подходящих неподписанных каналов", "subscribed": 0, "failed": 0}
 
     subscribed_count = 0
     failed_count = 0
