@@ -136,10 +136,18 @@ class Order(Base):
         return max(0, remaining)
 
     def to_dict(self) -> Dict[str, Any]:
-        from services.scoring import classify_market_niche, extract_order_contact, compute_order_stage
+        from services.scoring import classify_market_niche, extract_order_contact, compute_order_stage, extract_budget
 
         niche = self.market_niche or classify_market_niche(self.clean_text)
-        contact = self.lead_contact or extract_order_contact(self.author_username, self.clean_text, self.lead_contact, source_channel=self.source_channel)
+        contact = extract_order_contact(self.author_username, self.clean_text, self.lead_contact, source_channel=self.source_channel)
+        
+        # Исправляем отображение бюджета, если ранее ошибочно сохранилось '0 ₽'
+        b_raw, b_rub = self.budget_raw, self.budget_rub
+        if b_raw == "0 ₽" or b_rub == 0 or (not b_raw and not b_rub):
+            dyn_raw, dyn_rub = extract_budget(self.clean_text)
+            if dyn_raw:
+                b_raw, b_rub = dyn_raw, dyn_rub
+
         stage = compute_order_stage({
             "status": self.status,
             "score": self.score,
@@ -157,8 +165,8 @@ class Order(Base):
             "raw_text": self.raw_text,
             "clean_text": self.clean_text,
             "translated_text": self.translated_text,
-            "budget_raw": self.budget_raw,
-            "budget_rub": self.budget_rub,
+            "budget_raw": b_raw,
+            "budget_rub": b_rub,
             "score": self.score,
             "score_reason": self.score_reason,
             "score_breakdown": json.loads(self.score_breakdown_json) if self.score_breakdown_json else {},

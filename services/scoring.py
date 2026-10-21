@@ -230,14 +230,13 @@ def extract_order_contact(
 ) -> Optional[str]:
     """
     Точно и надежно извлекает прямой контакт заказчика:
-    1. Ищет контекстные маркеры в тексте (отклик, писать в лс, связь, контакт, тг, tg, telegram, резюме)
-    2. Исключает ботов (_bot, bot), каналы и служебные аккаунты
-    3. Использует author_username ТОЛЬКО если это реальный пользователь (не бот)
+    1. Ищет контекстные маркеры отклика в тексте (отклик, писать в лс, связь, контакт, тг, tg, telegram, резюме) - ВЫСШИЙ ПРИОРИТЕТ!
+    2. Проверяет lead_contact, если он не является ботом или каналом
+    3. Ищет ссылки t.me/username и упоминания @username в тексте (не боты)
+    4. Исключает ботов (_bot, bot), каналы и служебные аккаунты
+    5. Использует author_username ТОЛЬКО если это реальный пользователь (не бот)
     """
     from services.deduplication import is_bot_or_service_username
-
-    if lead_contact and lead_contact.strip() and not is_bot_or_service_username(lead_contact):
-        return lead_contact.strip()
 
     def is_valid_candidate(u: str) -> bool:
         if not u:
@@ -251,8 +250,9 @@ def extract_order_contact(
             return False
         return True
 
+    # ПРИОРИТЕТ 1: Явные маркеры связи в самом тексте вакансии!
+    # (Для отклика пишите в ЛС: @karijun, связь: @user, писать: @client)
     if text:
-        # 1. Поиск по явным маркерам связи
         marker_patterns = [
             r"(?:отклик[а-я]*|пишите|писать|написать|связь|контакт[а-я]*|в\s+лс|в\s+личку|личк[аеу]|тг|tg|telegram|резюме|менеджер|hr|обращаться)\s*[:—–\-]?\s*(?:в\s+лс\s*|в\s+тг\s*)?(?:@|https?:\/\/t\.me\/)([a-zA-Z0-9_]{4,32})",
             r"(?:@|https?:\/\/t\.me\/)([a-zA-Z0-9_]{4,32})\s*[:—–\-]?\s*(?:для\s+отклика|для\s+связи|лс|пишите)"
@@ -262,17 +262,22 @@ def extract_order_contact(
             if m and is_valid_candidate(m.group(1)):
                 return "@" + m.group(1).lstrip("@")
 
-        # 2. Поиск любой ссылки t.me/username, не являющейся ботом
+    # ПРИОРИТЕТ 2: Проверяем переданный ранее контакт (если он валидный и не бот)
+    if lead_contact and lead_contact.strip() and is_valid_candidate(lead_contact):
+        return "@" + lead_contact.strip().lstrip("@")
+
+    # ПРИОРИТЕТ 3: Поиск любой ссылки t.me/username в тексте (не бот)
+    if text:
         for m in re.finditer(r"t\.me\/([a-zA-Z0-9_]{4,32})", text, re.IGNORECASE):
             if is_valid_candidate(m.group(1)):
                 return "@" + m.group(1).lstrip("@")
 
-        # 3. Поиск любого юзернейма @username в тексте (не бот)
+        # ПРИОРИТЕТ 4: Любой @username в тексте (не бот)
         for m in re.finditer(r"@([a-zA-Z0-9_]{4,32})", text):
             if is_valid_candidate(m.group(1)):
                 return "@" + m.group(1).lstrip("@")
 
-    # 4. Фоллбек на author_username ТОЛЬКО если автор не является ботом
+    # ПРИОРИТЕТ 5: Фоллбек на автора сообщения (только если не бот и не канал)
     if author_username and is_valid_candidate(author_username):
         return "@" + author_username.strip().lstrip("@")
 
@@ -330,30 +335,60 @@ def compute_order_stage(order_dict_or_obj: Any) -> str:
 def extract_budget(text: str) -> Tuple[Optional[str], Optional[float]]:
     """
     Извлекает строку бюджета и числовой эквивалент в рублях.
-    Примеры: '5000 руб', '5 000 ₽', '45 000 руб', '100$', '50к', '30 000 рублей'.
+    Поддерживает разделители тысяч точками, запятыми и пробелами:
+    - '30.000₽' -> ('30000 ₽', 30000.0)
+    - '30 000 руб' -> ('30000 ₽', 30000.0)
+    - '2.000р' -> ('2000 ₽', 2000.0)
+    - '50к' -> ('50000 ₽', 50000.0)
+    - '$100' -> ('$100', 9500.0)
+    - 'договорная' -> ('Договорная', None)
+    Никогда не возвращает ложное '0 ₽' при ошибках парсинга.
     """
-    # 50к / 50k
-    m_k = re.search(r"(\d+)(?:к|k)\b", text, re.IGNORECASE)
+    if not text:
+        return None, None
+    t = text
+
+    # 1. k / к (50к, 50k, 150к руб)
+    m_k = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:к|k)\b(?:\s*(?:руб|рублей|р\b|₽))?", t, re.IGNORECASE)
     if m_k:
-        val = float(m_k.group(1)) * 1000
-        return f"{m_k.group(1)}к руб", val
+        try:
+            val = float(m_k.group(1).replace(",", ".")) * 1000
+            if val > 0:
+                return f"{int(val)} ₽", val
+        except ValueError:
+            pass
 
-    # Сумма (с возможными пробелами в тысячах: 45 000) + руб/₽/$
-    m_rub = re.search(r"(\d[\d\s_]*\d|\d+)\s*(?:руб|рублей|р\b|₽)", text, re.IGNORECASE)
+    # 2. Сумма в рублях с точками, пробелами или запятыми в тысячах (30.000₽, 30 000 руб, 2.000р, 45,000₽)
+    m_rub = re.search(r"(?:бюджет|оплата|ставка|зп|зарплата|цена)?\s*[:—–\-]?\s*(?:от|до)?\s*(\d[\d\s.,_]*\d|\d+)\s*(?:руб|рублей|рубля|р\b|₽)", t, re.IGNORECASE)
     if m_rub:
-        raw_digits = re.sub(r"[\s_]", "", m_rub.group(1))
-        if raw_digits.isdigit():
-            val = float(raw_digits)
-            return f"{int(val)} ₽", val
+        raw_str = m_rub.group(1)
+        clean_str = re.sub(r"[\s_]", "", raw_str)
+        # Если формат тысяч с разделителем (например 30.000 или 30,000 или 1.500.000)
+        if re.match(r"^\d{1,3}(?:[.,]\d{3})+$", clean_str):
+            clean_str = re.sub(r"[.,]", "", clean_str)
+        elif "." in clean_str or "," in clean_str:
+            clean_str = re.sub(r"[,]", ".", clean_str)
+        try:
+            val = float(clean_str)
+            if val > 0:
+                return f"{int(val)} ₽", val
+        except ValueError:
+            pass
 
-    m_usd = re.search(r"\$\s*(\d[\d\s_]*\d|\d+)", text) or re.search(r"(\d[\d\s_]*\d|\d+)\s*\$", text)
+    # 3. USD ($100, 100$)
+    m_usd = re.search(r"\$\s*(\d[\d\s.,_]*\d|\d+)", t) or re.search(r"(\d[\d\s.,_]*\d|\d+)\s*\$", t)
     if m_usd:
-        raw_digits = re.sub(r"[\s_]", "", m_usd.group(1))
-        if raw_digits.isdigit():
-            val = float(raw_digits) * 95.0
-            return f"${int(float(raw_digits))}", val
+        raw_str = re.sub(r"[\s_]", "", m_usd.group(1))
+        if re.match(r"^\d{1,3}(?:[.,]\d{3})+$", raw_str):
+            raw_str = re.sub(r"[.,]", "", raw_str)
+        try:
+            val = float(raw_str) * 95.0
+            if val > 0:
+                return f"${int(float(raw_str))}", val
+        except ValueError:
+            pass
 
-    if any(k in text.lower() for k in ["договорная", "по договоренности", "обсудим"]):
+    if any(k in t.lower() for k in ["договорная", "по договоренности", "обсудим", "сдельная"]):
         return "Договорная", None
 
     return None, None
