@@ -548,6 +548,10 @@
                             <i data-lucide="zap" class="w-3.5 h-3.5"></i>
                             <span>Полный парсинг всех 7 каналов</span>
                         </button>
+                        <button id="btnGolubinReadAll" onclick="runGolubinReadAll()" class="vc-btn vc-btn-secondary text-amber-400 hover:text-amber-300 text-xs flex items-center gap-1.5">
+                            <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+                            <span>Вычитать историю & обнулить</span>
+                        </button>
                         <button id="btnGolubinSubBatch" onclick="runGolubinSubscribeBatch()" class="vc-btn vc-btn-secondary text-emerald-400 hover:text-emerald-300 text-xs flex items-center gap-1.5">
                             <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
                             <span>Подписать Genadich (5 каналов)</span>
@@ -2293,6 +2297,52 @@
                     if (statusBox) {
                         statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
                         statusBox.innerText = `❌ Ошибка: ${data.error || 'Сбой парсинга'}`;
+                    }
+                }
+            } catch (err) {
+                if (statusBox) {
+                    statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
+                    statusBox.innerText = `❌ Ошибка сети: ${err.message}`;
+                }
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
+        async function runGolubinReadAll() {
+            const btn = document.getElementById('btnGolubinReadAll');
+            const statusBox = document.getElementById('golubinParseStatus');
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-amber-400 border-t-transparent rounded-full"></span><span>Чтение всей истории...</span>`;
+
+            if (statusBox) {
+                statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-amber-500/10 border border-amber-500/20 text-amber-300';
+                statusBox.classList.remove('hidden');
+                statusBox.innerText = '⏳ Подключение к @Remont_toua, чтение всех сообщений Golubin, отметка Read Acknowledge и сброс счетчиков...';
+            }
+
+            try {
+                const res = await fetch('/api/golubin/read-all', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                const data = await res.json();
+                if (data.success) {
+                    if (statusBox) {
+                        statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-400';
+                        statusBox.innerText = `✅ Чтение завершено! Прочитано: ${data.total_read_all} сообщений, новых заказов: ${data.total_orders_saved}, новых доноров: ${data.total_new_donors}. Счетчики диалогов обнулены!`;
+                    }
+                    loadDiscoveredChannels();
+                    if (typeof loadAllOrders === 'function') loadAllOrders();
+                    if (typeof loadPendingOrders === 'function') loadPendingOrders();
+                    if (typeof loadChannels === 'function') loadChannels();
+                } else {
+                    if (statusBox) {
+                        statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
+                        statusBox.innerText = `❌ Ошибка: ${data.error || data.message || 'Сбой чтения'}`;
                     }
                 }
             } catch (err) {
