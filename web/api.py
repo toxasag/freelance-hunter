@@ -563,6 +563,21 @@ async def enrich_discovered_channels(payload: Dict[str, Any] = Body(default={}))
         }
 
 
+@api_router.post("/forwards/cleanup-failed")
+async def cleanup_failed_discovered():
+    """Удаляет из очереди каналы со статусом FAILED или UNAVAILABLE (несуществующие в TG)."""
+    async with get_db_session() as session:
+        stmt = delete(DiscoveredChannel).where(DiscoveredChannel.status.in_(["FAILED", "UNAVAILABLE"]))
+        res = await session.execute(stmt)
+        deleted_count = res.rowcount
+        await session.commit()
+        return {
+            "success": True,
+            "deleted_count": deleted_count,
+            "message": f"Удалено {deleted_count} недоступных каналов из очереди"
+        }
+
+
 @api_router.post("/forwards/scan-golubin")
 async def scan_golubin_forwards(payload: Dict[str, Any] = Body(default={})):
     """
@@ -579,9 +594,15 @@ async def scan_golubin_forwards(payload: Dict[str, Any] = Body(default={})):
     limit_per_bot = int(payload.get("limit", 500))
 
     async with get_db_session() as session:
-        acc = await session.get(TelegramAccount, 2)
+        # Ищем активный аккаунт для сканирования (сначала SCOUT, затем любой ACTIVE, иначе аккаунт #2 если доступен)
+        stmt_acc = select(TelegramAccount).where(TelegramAccount.status == "ACTIVE")
+        res_acc = await session.execute(stmt_acc)
+        active_accs = res_acc.scalars().all()
+        acc = next((a for a in active_accs if a.role == "SCOUT"), None) or (active_accs[0] if active_accs else None)
         if not acc:
-            raise HTTPException(status_code=404, detail="Аккаунт-скаут #2 не найден")
+            acc = await session.get(TelegramAccount, 2)
+        if not acc:
+            raise HTTPException(status_code=400, detail="Нет доступных аккаунтов для сканирования")
 
         raw_sess = decrypt_session(acc.encrypted_session)
         api_id = acc.api_id or settings.telegram_api_id

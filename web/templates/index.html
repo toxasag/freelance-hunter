@@ -936,6 +936,11 @@
                             <i data-lucide="download" class="w-3.5 h-3.5 text-cyan-400"></i>
                             <span>Экспорт</span>
                         </a>
+                        <!-- Очистить ошибки -->
+                        <button onclick="cleanupFailedChannels()" id="btnCleanupErrors" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 text-zinc-400 hover:text-rose-400" title="Удалить недействительные каналы, которых больше нет в Telegram">
+                            <i data-lucide="trash" class="w-3.5 h-3.5"></i>
+                            <span>Очистить ошибки</span>
+                        </button>
                     </div>
                 </div>
 
@@ -992,7 +997,7 @@
                                 <th class="p-3">Где обнаружен (Источник)</th>
                                 <th class="p-3">Аккаунт-скаут</th>
                                 <th class="p-3">Статус</th>
-                                <th class="p-3 text-right">Действие</th>
+                                <th class="p-3 text-right w-48 whitespace-nowrap">Действие</th>
                             </tr>
                         </thead>
                         <tbody id="discoveredTableBody" class="divide-y divide-white/5 text-zinc-300 font-mono">
@@ -1708,26 +1713,30 @@
                 return [];
             }
             
+            const activeAccs = accounts.filter(a => a.status === 'ACTIVE');
+            const defaultAcc = activeAccs[0] || accounts[0];
+
             const options = accounts.map(a => {
                 const roleBadge = a.role === 'HARVESTER' ? '🌾 Сборщик' : (a.role === 'SCOUT' ? '🛰 Разведчик' : '📤 Откликщик');
-                return `<option value="${a.id}">${a.phone} (${a.username ? '@' + a.username : roleBadge}) — ${roleBadge}</option>`;
+                const disBadge = a.status === 'DISABLED' ? ' [ОТКЛЮЧЕН]' : '';
+                return `<option value="${a.id}">${a.phone} (${a.username ? '@' + a.username : roleBadge})${disBadge} — ${roleBadge}</option>`;
             }).join('');
 
             if (sel) sel.innerHTML = options;
             if (ruleSel) {
                 ruleSel.innerHTML = options;
-                const harvester = accounts.find(a => a.role === 'HARVESTER') || accounts[0];
+                const harvester = activeAccs.find(a => a.role === 'HARVESTER') || defaultAcc;
                 if (harvester) ruleSel.value = harvester.id;
             }
             if (scoutSel) {
                 scoutSel.innerHTML = options;
-                const scout = accounts.find(a => a.role === 'SCOUT') || (accounts.length > 1 ? accounts[1] : accounts[0]);
+                const scout = activeAccs.find(a => a.role === 'SCOUT') || defaultAcc;
                 if (scout) scoutSel.value = scout.id;
             }
             if (targetSel) {
                 targetSel.innerHTML = options;
-                const harvester = accounts.find(a => a.role === 'HARVESTER') || accounts[0];
-                if (harvester) targetSel.value = harvester.id;
+                const target = activeAccs.find(a => a.role === 'HARVESTER') || defaultAcc;
+                if (target) targetSel.value = target.id;
             }
             onScoutAccountChange();
             return accounts;
@@ -2592,13 +2601,11 @@
                 const gradient = isBot ? 'from-amber-600 to-orange-600' : (isGroup ? 'from-emerald-600 to-teal-600' : 'from-cyan-600 to-blue-600');
 
                 const avatarHtml = `
-                    <div class="relative w-10 h-10 shrink-0">
+                    <div class="relative w-10 h-10 shrink-0 rounded-xl overflow-hidden bg-gradient-to-br ${gradient} border border-white/10 flex items-center justify-center font-bold text-xs text-white shadow select-none">
+                        <span class="absolute inset-0 flex items-center justify-center font-bold text-xs text-white select-none">${escapeHtml(initial)}</span>
                         ${avatarUrl ? `
-                            <img src="${avatarUrl}" class="w-10 h-10 rounded-xl object-cover border border-white/10 shadow bg-zinc-900" onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                            <img src="${avatarUrl}" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove();" />
                         ` : ''}
-                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br ${gradient} border border-white/10 ${avatarUrl ? 'hidden' : 'flex'} items-center justify-center font-bold text-xs text-white shadow">
-                            ${escapeHtml(initial)}
-                        </div>
                         ${typeIndicatorIcon}
                     </div>
                 `;
@@ -2636,7 +2643,15 @@
 
                 // Скаут аккаунт
                 const scoutAcc = (globalAccounts || []).find(a => a.id === c.found_in_account_id);
-                const scoutLabel = scoutAcc ? (scoutAcc.username ? '@' + scoutAcc.username : scoutAcc.phone) : `Аккаунт #${c.found_in_account_id}`;
+                let scoutLabel = '';
+                if (scoutAcc) {
+                    scoutLabel = scoutAcc.username ? '@' + scoutAcc.username : scoutAcc.phone;
+                    if (scoutAcc.status === 'DISABLED') scoutLabel += ' (выкл)';
+                } else if (c.found_in_account_id === 2) {
+                    scoutLabel = '@Remont_toua (сохранен в базе)';
+                } else {
+                    scoutLabel = `Аккаунт #${c.found_in_account_id}`;
+                }
 
                 // Статус
                 let statusBadge = '';
@@ -2650,10 +2665,17 @@
                     const subAcc = (globalAccounts || []).find(a => a.id === c.assigned_subscriber_account_id);
                     const subLabel = subAcc ? (subAcc.username ? '@' + subAcc.username : subAcc.phone) : `аккаунт #${c.assigned_subscriber_account_id}`;
                     statusBadge = `<span class="vc-badge vc-badge-success" title="Подписан ${subLabel}">● ПОДПИСАН (${subLabel})</span>`;
+                } else if (c.status === 'UNAVAILABLE') {
+                    statusBadge = `<span class="vc-badge vc-badge-neutral text-zinc-400 font-mono text-[10px]" title="${escapeHtml(c.error_message || '')}">💨 НЕ НАЙДЕН В TG</span>`;
                 } else if (c.status === 'REJECTED') {
                     statusBadge = `<span class="vc-badge vc-badge-danger">🛑 ОТКЛОНЕН</span>`;
                 } else if (c.status === 'FAILED') {
-                    statusBadge = `<span class="vc-badge vc-badge-danger" title="${escapeHtml(c.error_message || '')}">❌ ОШИБКА</span>`;
+                    const isDead = (c.error_message || '').includes('No user has') || (c.error_message || '').includes('UsernameNotOccupied') || (c.error_message || '').includes('Cannot find any entity');
+                    if (isDead) {
+                        statusBadge = `<span class="vc-badge vc-badge-neutral text-zinc-400 font-mono text-[10px]" title="${escapeHtml(c.error_message || '')}">💨 НЕ НАЙДЕН В TG</span>`;
+                    } else {
+                        statusBadge = `<span class="vc-badge vc-badge-danger font-mono text-[10px]" title="${escapeHtml(c.error_message || '')}">❌ ОШИБКА</span>`;
+                    }
                 } else {
                     statusBadge = `<span class="vc-badge vc-badge-neutral">${escapeHtml(c.status)}</span>`;
                 }
@@ -2662,30 +2684,30 @@
                 let actionHtml = '';
                 if (c.status === 'SUBSCRIBED') {
                     actionHtml = `
-                        <div class="flex items-center justify-end gap-1.5">
+                        <div class="flex items-center justify-end gap-1.5 whitespace-nowrap">
                             <span class="text-xs text-emerald-400 font-mono flex items-center gap-1 mr-2"><i data-lucide="check-check" class="w-3.5 h-3.5"></i><span>В мониторинге</span></span>
                             <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Удалить из списка"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                         </div>
                     `;
                 } else {
                     actionHtml = `
-                        <div class="flex items-center justify-end gap-1.5 flex-wrap">
-                            <button onclick="manualSubscribe(${c.id})" class="vc-btn vc-btn-primary text-xs py-1 px-2.5 flex items-center gap-1 font-sans" title="Подписать ${targetName} немедленно">
+                        <div class="flex items-center justify-end gap-1.5 flex-nowrap shrink-0 whitespace-nowrap">
+                            <button onclick="manualSubscribe(${c.id})" class="vc-btn vc-btn-primary text-xs py-1 px-2.5 flex items-center gap-1 font-sans shrink-0" title="Подписать ${targetName} немедленно">
                                 <i data-lucide="zap" class="w-3 h-3"></i>
                                 <span>Подписать</span>
                             </button>
                             ${c.status !== 'APPROVED' ? `
-                                <button onclick="approveChannel(${c.id})" class="vc-btn vc-btn-secondary text-cyan-400 hover:text-cyan-300 text-xs py-1 px-2 flex items-center gap-1" title="Одобрить в очередь безопасной авто-подписки">
+                                <button onclick="approveChannel(${c.id})" class="vc-btn vc-btn-secondary text-cyan-400 hover:text-cyan-300 text-xs py-1 px-2 flex items-center gap-1 shrink-0" title="Одобрить в очередь безопасной авто-подписки">
                                     <i data-lucide="check" class="w-3 h-3"></i>
                                     <span>Одобрить</span>
                                 </button>
                             ` : ''}
                             ${c.status !== 'REJECTED' ? `
-                                <button onclick="rejectChannel(${c.id})" class="p-1.5 rounded text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10 transition" title="Отклонить (спам / нецелевой)">
+                                <button onclick="rejectChannel(${c.id})" class="p-1.5 rounded text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10 transition shrink-0" title="Отклонить (спам / нецелевой)">
                                     <i data-lucide="slash" class="w-3.5 h-3.5"></i>
                                 </button>
                             ` : ''}
-                            <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Удалить навсегда">
+                            <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition shrink-0" title="Удалить навсегда">
                                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                             </button>
                         </div>
@@ -2721,8 +2743,8 @@
                                 <span>${scoutLabel}</span>
                             </span>
                         </td>
-                        <td class="p-3.5 whitespace-nowrap">${statusBadge}</td>
-                        <td class="p-3.5 text-right">${actionHtml}</td>
+                        <td class="p-3.5 whitespace-nowrap text-center">${statusBadge}</td>
+                        <td class="p-3.5 text-right whitespace-nowrap">${actionHtml}</td>
                     </tr>
                 `;
             }).join('');
@@ -2858,6 +2880,22 @@
                     if (typeof loadAccountDialogs === 'function') loadAccountDialogs();
                 } else {
                     alert('Ошибка массовой подписки: ' + (data.detail || data.error));
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
+            }
+        }
+
+        async function cleanupFailedChannels() {
+            if (!confirm('Очистить из очереди недействительные каналы, которых больше нет в Telegram?')) return;
+            try {
+                const res = await fetch('/api/forwards/cleanup-failed', { method: 'POST' });
+                const data = await res.json();
+                if (res.ok) {
+                    alert(data.message || `Очищено ${data.deleted_count} каналов`);
+                    loadDiscoveredChannels();
+                } else {
+                    alert('Ошибка очистки: ' + (data.detail || data.error));
                 }
             } catch (e) {
                 alert('Ошибка сети: ' + e.message);

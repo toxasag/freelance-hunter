@@ -594,6 +594,16 @@ class ChannelManager:
                     # Если уже подписан (UserAlreadyParticipantError) или отправлена заявка, считаем успешным!
                     if "UserAlreadyParticipantError" in err_str or "already a participant" in err_str.lower() or "successfully requested to join" in err_str.lower():
                         pass
+                    elif "No user has" in err_str or "UsernameNotOccupiedError" in err_str or "Cannot find any entity" in err_str:
+                        discovered.status = "UNAVAILABLE"
+                        discovered.error_message = "Канал не существует или удален из Telegram"
+                        await session.commit()
+                        return False, f"Канал не найден или удален из Telegram"
+                    elif "UsernameInvalidError" in err_str:
+                        discovered.status = "UNAVAILABLE"
+                        discovered.error_message = "Некорректный адрес канала"
+                        await session.commit()
+                        return False, "Некорректный адрес канала"
                     else:
                         discovered.status = "FAILED"
                         discovered.error_message = err_str
