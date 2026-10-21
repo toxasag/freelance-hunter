@@ -11,10 +11,10 @@ from services.scoring import evaluate_order
 
 # Список поддерживаемых и fallback-моделей Gemini в API v1beta
 GEMINI_FALLBACK_MODELS = [
-    "gemini-3-flash-preview",
-    "gemini-flash-latest",
     "gemini-3.5-flash",
-    "gemini-2.5-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-flash-latest",
     "gemma-4-26b-a4b-it",
 ]
 
@@ -107,7 +107,7 @@ class AIService:
     def __init__(self):
         gemini_raw = os.getenv("GEMINI_API_KEYS") or getattr(settings, "gemini_api_keys", "") or getattr(settings, "ai_api_key", "") or ""
         self.gemini_pool = GeminiKeyPool(gemini_raw)
-        self.gemini_model = os.getenv("GEMINI_MODEL") or getattr(settings, "gemini_model", "gemini-3-flash-preview")
+        self.gemini_model = os.getenv("GEMINI_MODEL") or getattr(settings, "gemini_model", "gemini-3.5-flash")
         self.openai_base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         self.openai_api_key = os.getenv("OPENAI_API_KEY", "")
         self.openai_model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
@@ -168,64 +168,65 @@ class AIService:
             if not key:
                 return {"success": False, "error": "Не указан ни один API ключ Gemini"}
 
-            requested_model = (gemini_model or self.gemini_model or "gemini-3-flash-preview").strip()
-            # Цепочка кандидатов: запрошенная модель первая, затем остальные fallback-модели
+            requested_model = (gemini_model or (self.gemini_model if self.gemini_model in GEMINI_FALLBACK_MODELS else "gemini-3.5-flash")).strip()
             candidates = [requested_model]
             for m in GEMINI_FALLBACK_MODELS:
                 if m not in candidates:
                     candidates.append(m)
 
+            keys_to_try = pool.keys[:3] if pool.keys else ([key] if key else [])
             last_error = ""
-            for model_name in candidates:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
-                payload = {
-                    "contents": [{"parts": [{"text": "Тест связи. Ответь одним словом: РАБОТАЕТ"}]}],
-                    "generationConfig": {
-                        "temperature": 0.1,
-                        "maxOutputTokens": 100,
-                        "thinkingConfig": {"thinkingBudget": 0}
+            for k in keys_to_try:
+                for model_name in candidates:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={k}"
+                    payload = {
+                        "contents": [{"parts": [{"text": "Тест связи. Ответь одним словом: РАБОТАЕТ"}]}],
+                        "generationConfig": {
+                            "temperature": 0.1,
+                            "maxOutputTokens": 100,
+                            "thinkingConfig": {"thinkingBudget": 0}
+                        }
                     }
-                }
 
-                try:
-                    async with httpx.AsyncClient(timeout=15.0) as client:
-                        resp = await client.post(url, json=payload)
-                        latency = round((time.time() - start_t) * 1000, 1)
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                            texts = [p.get("text", "").strip() for p in parts if p.get("text")]
-                            text = " ".join(texts)
-                            switched_note = ""
-                            if model_name != requested_model:
-                                switched_note = f" (автоматически переключено с устаревшей модели {requested_model})"
-                            
-                            self.gemini_model = model_name
-                            return {
-                                "success": True,
-                                "provider": "Google Gemini",
-                                "model": model_name,
-                                "fallback_applied": model_name != requested_model,
-                                "latency_ms": latency,
-                                "reply": text or "РАБОТАЕТ",
-                                "message": f"Связь с Gemini API установлена за {latency} мс! Модель {model_name}{switched_note} ответила: '{text or 'РАБОТАЕТ'}'"
-                            }
-                        elif resp.status_code == 404:
-                            # 404 означает, что модель устарела или недоступна в v1beta, пробуем следующую
-                            last_error = f"Модель {model_name} не найдена (404)"
-                            continue
-                        elif resp.status_code == 503:
-                            # 503 означает временную перегрузку модели
-                            last_error = f"Модель {model_name} перегружена (503 Service Unavailable)"
-                            continue
-                        elif resp.status_code == 429:
-                            return {"success": False, "error": "Превышен лимит квоты (429 Quota Exceeded). Добавьте дополнительный ключ в пул."}
-                        else:
-                            last_error = f"Код {resp.status_code}: {resp.text[:180]}"
-                except Exception as e:
-                    last_error = f"Ошибка сети при обращении к {model_name}: {str(e)}"
+                    try:
+                        async with httpx.AsyncClient(timeout=15.0) as client:
+                            resp = await client.post(url, json=payload)
+                            latency = round((time.time() - start_t) * 1000, 1)
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                                texts = [p.get("text", "").strip() for p in parts if p.get("text")]
+                                text = " ".join(texts)
+                                switched_note = ""
+                                if model_name != requested_model:
+                                    switched_note = f" (автоматически переключено с устаревшей модели {requested_model})"
+                                
+                                self.gemini_model = model_name
+                                return {
+                                    "success": True,
+                                    "provider": "Google Gemini",
+                                    "model": model_name,
+                                    "fallback_applied": model_name != requested_model,
+                                    "latency_ms": latency,
+                                    "reply": text or "РАБОТАЕТ",
+                                    "message": f"Связь с Gemini API установлена за {latency} мс! Модель {model_name}{switched_note} ответила: '{text or 'РАБОТАЕТ'}'"
+                                }
+                            elif resp.status_code == 404:
+                                last_error = f"Модель {model_name} не найдена (404)"
+                                continue
+                            elif resp.status_code == 503:
+                                last_error = f"Модель {model_name} перегружена (503 Service Unavailable)"
+                                continue
+                            elif resp.status_code == 429:
+                                pool.mark_key_exhausted(k, cooldown_seconds=60)
+                                last_error = "Превышен лимит квоты (429 Quota Exceeded)"
+                                break
+                            else:
+                                last_error = f"Код {resp.status_code}: {resp.text[:180]}"
+                    except Exception as e:
+                        last_error = f"Ошибка сети при обращении к {model_name}: {str(e)}"
 
-            return {"success": False, "error": f"Ни одна модель Gemini не ответила. Последняя ошибка: {last_error}"}
+            return {"success": False, "error": f"Ни один ключ/модель Gemini не ответила. Последняя ошибка: {last_error}"}
 
         elif provider == "openai":
             base_url = (openai_base_url or self.openai_base_url).rstrip("/")
@@ -373,19 +374,140 @@ class AIService:
             heuristic_res["ai_model"] = "heuristic_v1"
             return heuristic_res
 
-        # 2. Пытаемся обогатить через Gemini или OpenAI только если включена генерация откликов
-        if getattr(settings, "generate_pitches", False):
+        # 2. Двухуровневая воронка: Zero-Cost Pre-filter + AI Verifier
+        # Если заказ прошел пре-фильтр и претендует на «Отобранные» (score >= 65), перепроверяем ИИ
+        if heuristic_res.get("score", 0) >= 65 and heuristic_res.get("status") not in ["SCAM_PROCLADKA", "REJECTED", "CHAT_CHATTER"]:
+            heuristic_res = await self.verify_order_with_ai(raw_text, heuristic_res)
+
+        # 3. Пытаемся сгенерировать отклик (если включено в настройках)
+        if getattr(settings, "generate_pitches", False) and heuristic_res.get("status") != "REJECTED":
             ai_pitch = await self._generate_ai_pitch(raw_text, heuristic_res)
             if ai_pitch:
                 heuristic_res["proposed_pitch"] = ai_pitch
-                heuristic_res["ai_used"] = True
-                heuristic_res["ai_model"] = self.openai_model if self.active_provider == "openai" else self.gemini_model
-            else:
-                heuristic_res["ai_used"] = False
         else:
-            heuristic_res["ai_used"] = False
             heuristic_res["proposed_pitch"] = None
 
+        return heuristic_res
+
+    async def verify_order_with_ai(self, text: str, heuristic_res: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Двухуровневая ИИ-верификация потенциального целевого заказа (скоринг >= 65).
+        Использует легкую модель (Gemini 3.5 Flash / Flash Lite) в строгом JSON-режиме:
+        - Проверяет, реальный ли это заказчик с ТЗ/бюджетом, или скрытая реклама/лид-магнит/продажа/экспертный пост.
+        - Если это лид-магнит/спам: понижает статус до REJECTED, предотвращая попадание в «Отобранные».
+        - Если это реальный клиент: подтверждает заказ и дополняет скоринг.
+        - При сбое API: прозрачный fallback на эвристику (zero crash).
+        """
+        prompt = (
+            "Ты — строгий AI-аудитор заказов freelance биржи.\n"
+            "Определи, является ли этот пост РЕАЛЬНЫМ заказом/вакансией от заказчика, который ищет исполнителя и готов платить деньги за разработку/дизайн/услуги, ИЛИ это реклама/спам/продажа/экспертный пост/лид-магнит/предложение услуг исполнителя.\n\n"
+            f"Текст поста:\n{text[:1500]}\n\n"
+            "Ответь СТРОГО в формате JSON без разметки и кавычек markdown:\n"
+            "{\n"
+            '  "is_real_client_order": true,\n'
+            '  "confidence": 95,\n'
+            '  "category": "client_order",\n'
+            '  "market_niche": "Telegram Боты",\n'
+            '  "reason": "Краткое объяснение на русском"\n'
+            "}"
+        )
+
+        # 1. Попытка через Google Gemini (пул ключей с авторотацией)
+        if self.gemini_pool.keys and self.active_provider in ["auto", "gemini"]:
+            candidates = [self.gemini_model]
+            for m in GEMINI_FALLBACK_MODELS:
+                if m not in candidates:
+                    candidates.append(m)
+
+            for _ in range(min(3, len(self.gemini_pool.keys))):
+                key = self.gemini_pool.get_active_key()
+                if not key:
+                    break
+
+                for model_name in candidates:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                    payload = {
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {
+                            "temperature": 0.1,
+                            "maxOutputTokens": 300,
+                            "responseMimeType": "application/json"
+                        }
+                    }
+                    try:
+                        async with httpx.AsyncClient(timeout=10.0) as client:
+                            resp = await client.post(url, json=payload)
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                                raw_json = "".join(p.get("text", "") for p in parts if p.get("text")).strip()
+                                parsed = json.loads(raw_json)
+
+                                is_real = parsed.get("is_real_client_order", True)
+                                reason = parsed.get("reason") or "Проверено ИИ"
+                                niche = parsed.get("market_niche")
+
+                                heuristic_res["ai_verified"] = is_real
+                                heuristic_res["ai_used"] = True
+                                heuristic_res["ai_model"] = model_name
+
+                                if not is_real:
+                                    heuristic_res["status"] = "REJECTED"
+                                    heuristic_res["score"] = 10
+                                    heuristic_res["score_reason"] = f"[ИИ Спам-Фильтр]: {reason}"
+                                else:
+                                    heuristic_res["score_reason"] = f"[ИИ Подтверждено]: {reason}"
+                                    if niche and heuristic_res.get("market_niche") == "Не определена":
+                                        heuristic_res["market_niche"] = niche
+
+                                return heuristic_res
+                            elif resp.status_code in [429, 500, 502, 503, 504]:
+                                continue
+                    except Exception:
+                        continue
+
+        # 2. Попытка через OpenAI/DeepSeek если настроен
+        if self.openai_api_key and self.active_provider in ["auto", "openai"]:
+            try:
+                url = f"{self.openai_base_url}/chat/completions"
+                headers = {"Authorization": f"Bearer {self.openai_api_key}"}
+                payload = {
+                    "model": self.openai_model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.1,
+                    "max_tokens": 250,
+                    "response_format": {"type": "json_object"}
+                }
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    resp = await client.post(url, json=payload, headers=headers)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        raw_json = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+                        parsed = json.loads(raw_json)
+
+                        is_real = parsed.get("is_real_client_order", True)
+                        reason = parsed.get("reason") or "Проверено ИИ"
+                        niche = parsed.get("market_niche")
+
+                        heuristic_res["ai_verified"] = is_real
+                        heuristic_res["ai_used"] = True
+                        heuristic_res["ai_model"] = self.openai_model
+
+                        if not is_real:
+                            heuristic_res["status"] = "REJECTED"
+                            heuristic_res["score"] = 10
+                            heuristic_res["score_reason"] = f"[ИИ Спам-Фильтр]: {reason}"
+                        else:
+                            heuristic_res["score_reason"] = f"[ИИ Подтверждено]: {reason}"
+                            if niche and heuristic_res.get("market_niche") == "Не определена":
+                                heuristic_res["market_niche"] = niche
+
+                        return heuristic_res
+            except Exception:
+                pass
+
+        # При сбое ИИ - мягкий фоллбэк на эвристику
+        heuristic_res["ai_used"] = False
         return heuristic_res
 
     async def _generate_ai_pitch(self, text: str, heuristic_res: Dict[str, Any]) -> Optional[str]:
@@ -435,8 +557,7 @@ class AIService:
                                 # Модель не найдена в API, пробуем следующий кандидат
                                 continue
                             elif resp.status_code in [429, 500, 502, 503, 504]:
-                                self.gemini_pool.mark_key_exhausted(key, cooldown_seconds=60)
-                                break
+                                continue
                     except Exception:
                         continue
 
