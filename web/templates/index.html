@@ -548,6 +548,10 @@
                             <i data-lucide="zap" class="w-3.5 h-3.5"></i>
                             <span>Полный парсинг всех 7 каналов</span>
                         </button>
+                        <button id="btnGolubinReadAll" onclick="runGolubinReadAll()" class="vc-btn vc-btn-secondary text-amber-400 hover:text-amber-300 text-xs flex items-center gap-1.5">
+                            <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+                            <span>Вычитать историю & обнулить</span>
+                        </button>
                         <button id="btnGolubinSubBatch" onclick="runGolubinSubscribeBatch()" class="vc-btn vc-btn-secondary text-emerald-400 hover:text-emerald-300 text-xs flex items-center gap-1.5">
                             <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
                             <span>Подписать Genadich (5 каналов)</span>
@@ -583,6 +587,195 @@
                 </div>
 
                 <div id="golubinParseStatus" class="hidden p-3 rounded-xl text-xs font-mono"></div>
+            </div>
+
+            <!-- БЛОК АВТО-ПОДПИСЧИКА ПО РАСПИСАНИЮ И МОНИТОРИНГА ЛИМИТОВ -->
+            <div class="vc-panel p-5 space-y-4 border border-emerald-500/30 bg-gradient-to-br from-zinc-900/90 via-zinc-950 to-zinc-950">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="vc-badge vc-badge-emerald font-mono text-[11px] flex items-center gap-1.5">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                                <span>Auto-Scheduler Live</span>
+                            </span>
+                            <h3 class="text-sm font-bold text-white">Автоматическая подписка по расписанию</h3>
+                        </div>
+                        <p class="text-xs text-zinc-400 mt-1">
+                            Система сама берет каналы из базы и постепенно подписывает аккаунты без риска FloodWait. При исчерпании лимитов запросит новый аккаунт.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="schedulerIntervalSelect" onchange="changeSchedulerInterval()" class="vc-input text-xs py-1.5">
+                            <option value="120">Темп: 1 канал / 2 мин</option>
+                            <option value="180" selected>Темп: 1 канал / 3 мин</option>
+                            <option value="300">Темп: 1 канал / 5 мин</option>
+                            <option value="600">Темп: 1 канал / 10 мин</option>
+                        </select>
+                        <button id="btnToggleScheduler" onclick="toggleSchedulerActive()" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5">
+                            <i data-lucide="pause" id="iconToggleScheduler" class="w-3.5 h-3.5 text-amber-400"></i>
+                            <span id="textToggleScheduler">Приостановить</span>
+                        </button>
+                        <button onclick="triggerSchedulerStepNow()" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5">
+                            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                            <span>⚡ Шаг сейчас</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Метрики работы планировщика -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-zinc-400">Очередь на авто-подписку:</div>
+                        <div class="font-bold text-cyan-300 font-mono text-base" id="schedPendingCount">
+                            Загрузка...
+                        </div>
+                        <div class="text-[10px] text-zinc-500">Каналов ждут очереди в базе</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-zinc-400">Авто-подписок за сегодня:</div>
+                        <div class="font-bold text-emerald-400 font-mono text-base flex items-center gap-1.5">
+                            <span id="schedTodayCount">0</span>
+                            <span class="text-[10px] text-zinc-500 font-normal">каналов</span>
+                        </div>
+                        <div class="text-[10px] text-zinc-500" id="schedLastSub">Последняя: —</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-zinc-400">Свободно слотов в пуле:</div>
+                        <div class="font-bold text-amber-300 font-mono text-base" id="schedSlotsTotal">
+                            —
+                        </div>
+                        <div class="text-[10px] text-zinc-500">До лимита Telegram (500/акк)</div>
+                    </div>
+                </div>
+
+                <!-- Список емкости подключенных аккаунтов -->
+                <div class="space-y-2 pt-1">
+                    <div class="text-xs font-semibold text-zinc-300 flex items-center justify-between">
+                        <span>Загруженность каналов по аккаунтам (Лимит Telegram: 500 чатов):</span>
+                        <button onclick="loadSchedulerStatus()" class="text-emerald-400 hover:text-emerald-300 text-[11px] flex items-center gap-1">
+                            <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                            <span>Обновить</span>
+                        </button>
+                    </div>
+                    <div id="schedAccountsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <!-- Динамические карточки емкости аккаунтов -->
+                    </div>
+                </div>
+
+                <!-- АЛЕРТ: ТРЕБУЕТСЯ ПОДКЛЮЧИТЬ ЕЩЕ АККАУНТ -->
+                <div id="schedCapacityAlert" class="hidden p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                    <div class="flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                            <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <div class="font-bold text-amber-300" id="schedAlertTitle">Внимание: лимит каналов почти исчерпан!</div>
+                            <div class="text-zinc-300 text-[11px] mt-0.5 leading-relaxed" id="schedAlertDesc">
+                                Аккаунт заполнен. Для непрерывного получения заявок из оставшихся каналов подключите дополнительный аккаунт.
+                            </div>
+                        </div>
+                    </div>
+                    <button onclick="openAuthModal()" class="vc-btn vc-btn-primary text-xs shrink-0 py-2">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>Подключить еще один аккаунт</span>
+                    </button>
+                </div>
+
+                <div id="schedulerLiveToast" class="hidden p-2.5 rounded-xl text-xs font-mono"></div>
+            </div>
+
+            <!-- БЛОК АУДИТА ИСТОЧНИКОВ, ПОХОЖИХ КАНАЛОВ И САНИТАРНОЙ ОЧИСТКИ -->
+            <div class="vc-panel p-5 space-y-4 border border-cyan-500/30 bg-gradient-to-br from-zinc-900/90 to-zinc-950">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="vc-badge vc-badge-cyan font-mono text-[11px]">Sanitary Guard</span>
+                            <h3 class="text-sm font-bold text-white">Аудит активности, Similar Channels & Очистка спама</h3>
+                        </div>
+                        <p class="text-xs text-zinc-400 mt-1">
+                            Контроль TTL 30 дней для отписки от мертвых каналов, поиск новых источников через Telegram Recommendations API и очистка спам-чатов.
+                        </p>
+                    </div>
+
+                    <!-- Переключатель режима Dry-Run -->
+                    <div class="flex items-center gap-2 bg-zinc-900/80 p-1.5 px-3 rounded-xl border border-white/10 shrink-0">
+                        <input type="checkbox" id="auditDryRunCheckbox" class="w-4 h-4 rounded bg-zinc-950 border-zinc-700 text-cyan-500 focus:ring-0" checked>
+                        <label for="auditDryRunCheckbox" class="text-xs text-zinc-300 font-medium cursor-pointer flex items-center gap-1.5">
+                            <i data-lucide="shield" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>🛡️ Режим Dry-Run (Симуляция)</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 3 Инженерных модуля аудита -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                    <!-- Модуль 1: TTL 30 дней и отписка -->
+                    <div class="p-4 rounded-xl bg-zinc-900/60 border border-white/5 space-y-3 flex flex-col justify-between">
+                        <div class="space-y-1.5">
+                            <div class="font-bold text-white flex items-center gap-1.5">
+                                <i data-lucide="clock" class="w-4 h-4 text-amber-400"></i>
+                                <span>1. Проверка активности (TTL 30д)</span>
+                            </div>
+                            <p class="text-zinc-400 text-[11px] leading-relaxed">
+                                Сканирует дату последнего поста. Если постов нет более 30 дней — отписывается от мертвого канала для экономии слотов (500 лимит).
+                            </p>
+                        </div>
+                        <button id="btnAuditPrune" onclick="runSourceAuditPrune()" class="vc-btn vc-btn-secondary text-xs w-full justify-center text-amber-300 border-amber-500/20">
+                            <i data-lucide="user-minus" class="w-3.5 h-3.5"></i>
+                            <span>Проверить активность (TTL)</span>
+                        </button>
+                    </div>
+
+                    <!-- Модуль 2: Telegram Similar Channels -->
+                    <div class="p-4 rounded-xl bg-zinc-900/60 border border-white/5 space-y-3 flex flex-col justify-between">
+                        <div class="space-y-1.5">
+                            <div class="font-bold text-white flex items-center gap-1.5">
+                                <i data-lucide="sparkles" class="w-4 h-4 text-cyan-400"></i>
+                                <span>2. Similar Channels Discovery</span>
+                            </div>
+                            <p class="text-zinc-400 text-[11px] leading-relaxed">
+                                Официальный MTProto API рекомендаций Telegram. Ищет похожие каналы для ключевых источников вакансий со скорингом релевантности.
+                            </p>
+                        </div>
+                        <button id="btnAuditSimilar" onclick="runSimilarChannelsDiscovery()" class="vc-btn vc-btn-secondary text-xs w-full justify-center text-cyan-300 border-cyan-500/20">
+                            <i data-lucide="compass" class="w-3.5 h-3.5"></i>
+                            <span>Найти похожие каналы</span>
+                        </button>
+                    </div>
+
+                    <!-- Модуль 3: Очистка спама на парсере -->
+                    <div class="p-4 rounded-xl bg-zinc-900/60 border border-white/5 space-y-3 flex flex-col justify-between">
+                        <div class="space-y-1.5">
+                            <div class="font-bold text-white flex items-center gap-1.5">
+                                <i data-lucide="trash-2" class="w-4 h-4 text-rose-400"></i>
+                                <span>3. Санитарная очистка спама</span>
+                            </div>
+                            <p class="text-zinc-400 text-[11px] leading-relaxed">
+                                Парсинг-аккаунт изолирован от переписки. Выявляет входящие DMs и левые группы (крипта, эскорт, казино), удаляет чаты и банит спамеров.
+                            </p>
+                        </div>
+                        <button id="btnAuditSpam" onclick="runSpamClean()" class="vc-btn vc-btn-secondary text-xs w-full justify-center text-rose-300 border-rose-500/20">
+                            <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+                            <span>Очистить спам и забанить</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Консоль логов и отчетов аудита -->
+                <div id="auditLogContainer" class="hidden space-y-2 pt-2 border-t border-white/5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-mono text-zinc-400 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                            <span id="auditLogTitle">Результаты аудита</span>
+                        </span>
+                        <button onclick="document.getElementById('auditLogContainer').classList.add('hidden')" class="text-zinc-500 hover:text-white text-[11px]">
+                            Скрыть лог
+                        </button>
+                    </div>
+                    <div id="auditLogContent" class="p-3.5 rounded-xl bg-zinc-950 border border-white/10 font-mono text-[11px] text-zinc-300 max-h-64 overflow-y-auto vc-scroll leading-relaxed space-y-1">
+                        <!-- Логи в реальном времени -->
+                    </div>
+                </div>
             </div>
 
             <!-- Блок ручного точечного сканирования пересылок -->
@@ -705,6 +898,10 @@
                             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                             <span>Обновить</span>
                         </button>
+                        <a href="/api/forwards/export?format=csv" download="discovered_sources.csv" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 text-zinc-300 hover:text-white" title="Скачать все источники в CSV">
+                            <i data-lucide="download" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>Экспорт в CSV</span>
+                        </a>
                     </div>
                 </div>
                 <div class="overflow-x-auto">
@@ -1333,8 +1530,9 @@
                 const msg = JSON.parse(event.data);
                 if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED'].includes(msg.event)) {
                     refreshAllData();
-                } else if (msg.event === 'NEW_DISCOVERED_CHANNEL' || msg.event === 'CHANNEL_SUBSCRIBED') {
+                } else if (['NEW_DISCOVERED_CHANNEL', 'CHANNEL_SUBSCRIBED', 'SCHEDULER_TICK', 'ACCOUNTS_CAPACITY_LIMIT'].includes(msg.event)) {
                     loadDiscoveredChannels();
+                    if (typeof loadSchedulerStatus === 'function') loadSchedulerStatus();
                 }
             };
 
@@ -1365,7 +1563,10 @@
             if (tab === 'allOrders') loadAllOrders();
             if (tab === 'accounts') loadAccounts();
             if (tab === 'channels') loadAccountDialogs();
-            if (tab === 'forwards') loadDiscoveredChannels();
+            if (tab === 'forwards') {
+                loadDiscoveredChannels();
+                if (typeof loadSchedulerStatus === 'function') loadSchedulerStatus();
+            }
             if (tab === 'settings') {
                 loadTelegramSettings();
                 loadAiSettings();
@@ -1615,6 +1816,195 @@
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ is_monitored: isMonitored })
             });
+        }
+
+        // ==========================================
+        // ПЛАНИРОВЩИК АВТО-ПОДПИСОК И КОНТРОЛЬ ЕМКОСТИ
+        // ==========================================
+        async function loadSchedulerStatus() {
+            try {
+                const res = await fetch('/api/scheduler/status');
+                const data = await res.json();
+
+                // 1. Очередь и счетчики
+                const pendingEl = document.getElementById('schedPendingCount');
+                if (pendingEl) pendingEl.innerText = `${data.pending_channels_count} каналов`;
+
+                const todayEl = document.getElementById('schedTodayCount');
+                if (todayEl) todayEl.innerText = data.subscribed_today_count;
+
+                const lastSubEl = document.getElementById('schedLastSub');
+                if (lastSubEl) {
+                    lastSubEl.innerText = data.last_subscribed_channel 
+                        ? `Посл.: ${data.last_subscribed_channel}` 
+                        : 'Последняя: —';
+                }
+
+                const slotsEl = document.getElementById('schedSlotsTotal');
+                if (slotsEl) {
+                    slotsEl.innerText = `${data.available_slots_total} слотов`;
+                    slotsEl.className = data.available_slots_total < 30 
+                        ? 'font-bold text-rose-400 font-mono text-base' 
+                        : 'font-bold text-amber-300 font-mono text-base';
+                }
+
+                // 2. Кнопка ВКЛ / ВЫКЛ
+                const btnToggle = document.getElementById('btnToggleScheduler');
+                const iconToggle = document.getElementById('iconToggleScheduler');
+                const textToggle = document.getElementById('textToggleScheduler');
+                if (btnToggle && textToggle) {
+                    if (data.is_active) {
+                        btnToggle.className = 'vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 border-amber-500/30 text-amber-300';
+                        if (iconToggle) iconToggle.setAttribute('data-lucide', 'pause');
+                        textToggle.innerText = 'Приостановить';
+                    } else {
+                        btnToggle.className = 'vc-btn vc-btn-primary text-xs flex items-center gap-1.5';
+                        if (iconToggle) iconToggle.setAttribute('data-lucide', 'play');
+                        textToggle.innerText = 'Возобновить';
+                    }
+                }
+
+                // 3. Селектор интервала
+                const intervalSel = document.getElementById('schedulerIntervalSelect');
+                if (intervalSel && intervalSel.value != data.interval_seconds) {
+                    intervalSel.value = data.interval_seconds;
+                }
+
+                // 4. Карточки загруженности аккаунтов (500 слотов Telegram)
+                const accountsContainer = document.getElementById('schedAccountsContainer');
+                if (accountsContainer && data.accounts) {
+                    if (data.accounts.length === 0) {
+                        accountsContainer.innerHTML = '<div class="text-xs text-zinc-500 p-2">Нет подключенных аккаунтов-харвестеров.</div>';
+                    } else {
+                        accountsContainer.innerHTML = data.accounts.map(acc => {
+                            const percent = Math.min(100, Math.round((acc.current_dialogs / acc.max_limit) * 100));
+                            const isDanger = acc.current_dialogs >= acc.safe_threshold;
+                            const isWarning = acc.current_dialogs >= 400 && !isDanger;
+                            
+                            let barColor = 'bg-emerald-400';
+                            let statusBadge = `<span class="vc-badge vc-badge-success text-[10px]">Свободно ${acc.free_slots}</span>`;
+                            if (isDanger) {
+                                barColor = 'bg-rose-500';
+                                statusBadge = `<span class="vc-badge vc-badge-danger text-[10px]">ЛИМИТ ИСЧЕРПАН</span>`;
+                            } else if (isWarning) {
+                                barColor = 'bg-amber-400';
+                                statusBadge = `<span class="vc-badge vc-badge-warning text-[10px]">Осталось ${acc.free_slots}</span>`;
+                            }
+
+                            const name = acc.username ? `@${acc.username}` : (acc.phone || `ID #${acc.account_id}`);
+                            return `
+                                <div class="p-3 rounded-xl bg-zinc-900/60 border ${isDanger ? 'border-rose-500/40 bg-rose-500/5' : 'border-white/5'} space-y-2">
+                                    <div class="flex items-center justify-between text-xs">
+                                        <div class="font-bold text-white flex items-center gap-1.5">
+                                            <i data-lucide="user" class="w-3.5 h-3.5 text-zinc-400"></i>
+                                            <span>${escapeHtml(name)}</span>
+                                            <span class="text-[10px] text-zinc-500 font-mono">(${acc.role})</span>
+                                        </div>
+                                        ${statusBadge}
+                                    </div>
+                                    <div class="space-y-1">
+                                        <div class="flex items-center justify-between text-[11px] font-mono text-zinc-400">
+                                            <span>Диалогов: <b class="text-white">${acc.current_dialogs}</b> / ${acc.max_limit}</span>
+                                            <span>${percent}%</span>
+                                        </div>
+                                        <div class="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                                            <div class="h-full ${barColor} transition-all duration-500" style="width: ${percent}%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('');
+                    }
+                }
+
+                // 5. Алерт о необходимости подключения нового аккаунта
+                const alertBox = document.getElementById('schedCapacityAlert');
+                const alertTitle = document.getElementById('schedAlertTitle');
+                const alertDesc = document.getElementById('schedAlertDesc');
+                if (alertBox) {
+                    if (data.needs_more_accounts || data.available_slots_total < 30) {
+                        alertBox.classList.remove('hidden');
+                        if (data.needs_more_accounts) {
+                            alertTitle.innerText = '🚨 Все аккаунты достигли лимита каналов Telegram (500)!';
+                            alertDesc.innerText = data.warning_message || 'Подключите дополнительный Telegram-аккаунт прямо сейчас, чтобы продолжить подписку на каналы и получение лидов.';
+                        } else {
+                            alertTitle.innerText = '⚠ Внимание: в пуле осталось менее 30 свободных слотов подписок!';
+                            alertDesc.innerText = `В очереди еще ${data.pending_channels_count} каналов, а свободно всего ${data.available_slots_total} слотов. Рекомендуется заблаговременно подключить еще один аккаунт.`;
+                        }
+                    } else {
+                        alertBox.classList.add('hidden');
+                    }
+                }
+
+                lucide.createIcons();
+            } catch (err) {
+                console.error('Ошибка загрузки статуса планировщика:', err);
+            }
+        }
+
+        async function toggleSchedulerActive() {
+            try {
+                const res = await fetch('/api/scheduler/toggle', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({})
+                });
+                await res.json();
+                loadSchedulerStatus();
+            } catch (e) {
+                alert('Ошибка переключения авто-подписки: ' + e.message);
+            }
+        }
+
+        async function changeSchedulerInterval() {
+            const sel = document.getElementById('schedulerIntervalSelect');
+            if (!sel) return;
+            try {
+                const res = await fetch('/api/scheduler/set-interval', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ interval_seconds: parseInt(sel.value) })
+                });
+                await res.json();
+                loadSchedulerStatus();
+            } catch (e) {
+                alert('Ошибка изменения интервала: ' + e.message);
+            }
+        }
+
+        async function triggerSchedulerStepNow() {
+            const toast = document.getElementById('schedulerLiveToast');
+            if (toast) {
+                toast.className = 'p-2.5 rounded-xl text-xs font-mono bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 block';
+                toast.innerText = '⏳ Выполняем шаг авто-подписки...';
+            }
+            try {
+                const res = await fetch('/api/scheduler/trigger-now', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({})
+                });
+                const data = await res.json();
+                if (toast) {
+                    if (data.status === 'success') {
+                        toast.className = 'p-2.5 rounded-xl text-xs font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 block';
+                        toast.innerText = `✅ Успешно: подписан канал ${data.channel} через ${data.account}!`;
+                    } else if (data.status === 'limit_reached') {
+                        toast.className = 'p-2.5 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400 block';
+                        toast.innerText = `🚨 ${data.message}`;
+                    } else {
+                        toast.className = 'p-2.5 rounded-xl text-xs font-mono bg-zinc-800 border border-white/10 text-zinc-300 block';
+                        toast.innerText = `ℹ️ ${data.channel || 'Канал'}: ${data.message}`;
+                    }
+                }
+                loadSchedulerStatus();
+                loadDiscoveredChannels();
+            } catch (e) {
+                if (toast) {
+                    toast.className = 'p-2.5 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400 block';
+                    toast.innerText = '❌ Ошибка сети: ' + e.message;
+                }
+            }
         }
 
         // ==========================================
@@ -1921,6 +2311,52 @@
             }
         }
 
+        async function runGolubinReadAll() {
+            const btn = document.getElementById('btnGolubinReadAll');
+            const statusBox = document.getElementById('golubinParseStatus');
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-amber-400 border-t-transparent rounded-full"></span><span>Чтение всей истории...</span>`;
+
+            if (statusBox) {
+                statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-amber-500/10 border border-amber-500/20 text-amber-300';
+                statusBox.classList.remove('hidden');
+                statusBox.innerText = '⏳ Подключение к @Remont_toua, чтение всех сообщений Golubin, отметка Read Acknowledge и сброс счетчиков...';
+            }
+
+            try {
+                const res = await fetch('/api/golubin/read-all', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                const data = await res.json();
+                if (data.success) {
+                    if (statusBox) {
+                        statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-400';
+                        statusBox.innerText = `✅ Чтение завершено! Прочитано: ${data.total_read_all} сообщений, новых заказов: ${data.total_orders_saved}, новых доноров: ${data.total_new_donors}. Счетчики диалогов обнулены!`;
+                    }
+                    loadDiscoveredChannels();
+                    if (typeof loadAllOrders === 'function') loadAllOrders();
+                    if (typeof loadPendingOrders === 'function') loadPendingOrders();
+                    if (typeof loadChannels === 'function') loadChannels();
+                } else {
+                    if (statusBox) {
+                        statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
+                        statusBox.innerText = `❌ Ошибка: ${data.error || data.message || 'Сбой чтения'}`;
+                    }
+                }
+            } catch (err) {
+                if (statusBox) {
+                    statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
+                    statusBox.innerText = `❌ Ошибка сети: ${err.message}`;
+                }
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
         async function runGolubinSubscribeBatch() {
             const btn = document.getElementById('btnGolubinSubBatch');
             const statusBox = document.getElementById('golubinParseStatus');
@@ -1951,6 +2387,268 @@
                     statusBox.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/10 border border-rose-500/20 text-rose-400';
                     statusBox.innerText = `❌ Ошибка сети: ${err.message}`;
                 }
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
+
+        // ==========================================
+        // МОДУЛЬ АУДИТА, SIMILAR CHANNELS И ОЧИСТКИ СПАМА
+        // ==========================================
+        function getAuditTargetAccountId() {
+            const scoutTarget = document.getElementById('scoutTargetAccountSelect');
+            if (scoutTarget && scoutTarget.value) return parseInt(scoutTarget.value);
+            const harvester = (globalAccounts || []).find(a => a.role === 'HARVESTER');
+            if (harvester) return harvester.id;
+            if (globalAccounts && globalAccounts.length > 0) return globalAccounts[0].id;
+            return 1;
+        }
+
+        async function runSourceAuditPrune() {
+            const btn = document.getElementById('btnAuditPrune');
+            const logBox = document.getElementById('auditLogContainer');
+            const logTitle = document.getElementById('auditLogTitle');
+            const logContent = document.getElementById('auditLogContent');
+            const dryRun = document.getElementById('auditDryRunCheckbox').checked;
+            const accountId = getAuditTargetAccountId();
+
+            if (!dryRun && !confirm('Внимание! Отключен режим Dry-Run. Будет выполнена РЕАЛЬНАЯ отписка от неактивных более 30 дней каналов в Telegram. Продолжить?')) {
+                return;
+            }
+
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-amber-400 border-t-transparent rounded-full"></span><span>Проверка активности...</span>`;
+
+            logBox.classList.remove('hidden');
+            logTitle.innerText = `Аудит активности каналов (TTL 30 дней) — ${dryRun ? '🛡️ Режим Dry-Run' : '⚡ Боевой режим'}`;
+            logContent.innerHTML = `<div class="text-zinc-400">⏳ Подключение к сессии Telethon и проверка даты последнего поста в каналах (порог: 30 дней)...</div>`;
+
+            try {
+                const res = await fetch('/api/audit/prune', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        account_id: accountId,
+                        days_threshold: 30,
+                        dry_run: dryRun,
+                        limit: 50
+                    })
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    logContent.innerHTML = `<div class="text-rose-400">❌ Ошибка аудита: ${escapeHtml(data.error || 'Неизвестная ошибка')}</div>`;
+                    return;
+                }
+
+                let html = `
+                    <div class="p-2.5 rounded-lg bg-zinc-900 border border-white/5 space-y-1 mb-2">
+                        <div class="font-bold ${data.dead_count > 0 ? 'text-amber-400' : 'text-emerald-400'}">
+                            ${data.dry_run ? '🛡️ Симуляция (Dry-Run)' : '⚡ Выполнено в Telegram'}: Проверено каналов: ${data.total_checked} | Активных: ${data.alive_count} | Неактивных (>30д): ${data.dead_count}
+                        </div>
+                        <div class="text-[10px] text-zinc-400">
+                            ${data.dry_run ? 'Ни один канал не был отписан. Чтобы отписаться, снимите галочку Dry-Run.' : `Успешно отписано от каналов: ${data.pruned_count}`}
+                        </div>
+                    </div>
+                `;
+
+                if (data.dead_count === 0) {
+                    html += `<div class="text-emerald-400">✅ Все проверенные каналы живые и регулярно публикуют новые посты! Мертвых источников не обнаружено.</div>`;
+                } else {
+                    html += `<div class="space-y-1">`;
+                    (data.channels || []).filter(c => !c.is_alive).forEach(c => {
+                        const actionBadge = c.action_taken === 'PRUNED_SUCCESS' 
+                            ? '<span class="text-rose-400 font-mono">[ОТПИСАН]</span>' 
+                            : '<span class="text-amber-400 font-mono">[КАНДИДАТ НА ОТПИСКУ]</span>';
+                        html += `
+                            <div class="flex items-center justify-between p-2 rounded bg-zinc-900/50 border border-white/5 text-[11px]">
+                                <span class="truncate mr-2">📢 <b>${escapeHtml(c.title || 'Канал')}</b> ${c.username ? '(@' + escapeHtml(c.username) + ')' : ''}</span>
+                                <div class="shrink-0 flex items-center gap-2">
+                                    <span class="text-zinc-500">${escapeHtml(c.reason || '')}</span>
+                                    ${actionBadge}
+                                </div>
+                            </div>
+                        `;
+                    });
+                    html += `</div>`;
+                }
+                logContent.innerHTML = html;
+                if (!dryRun && data.pruned_count > 0) {
+                    if (typeof loadAccountDialogs === 'function') loadAccountDialogs();
+                }
+            } catch (err) {
+                logContent.innerHTML = `<div class="text-rose-400">❌ Ошибка сети: ${escapeHtml(err.message)}</div>`;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
+        async function runSimilarChannelsDiscovery() {
+            const btn = document.getElementById('btnAuditSimilar');
+            const logBox = document.getElementById('auditLogContainer');
+            const logTitle = document.getElementById('auditLogTitle');
+            const logContent = document.getElementById('auditLogContent');
+            const dryRun = document.getElementById('auditDryRunCheckbox').checked;
+            const accountId = getAuditTargetAccountId();
+
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-cyan-400 border-t-transparent rounded-full"></span><span>Поиск похожих каналов...</span>`;
+
+            logBox.classList.remove('hidden');
+            logTitle.innerText = `Дискавери похожих каналов (Telegram Recommendations API) — ${dryRun ? '🛡️ Режим Dry-Run' : '⚡ Боевой режим'}`;
+            logContent.innerHTML = `<div class="text-zinc-400">⏳ Опрос официального MTProto метода GetChannelRecommendationsRequest для ключевых IT/фриланс каналов...</div>`;
+
+            try {
+                const res = await fetch('/api/audit/similar', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        account_id: accountId,
+                        dry_run: dryRun,
+                        auto_subscribe: false,
+                        limit: 25
+                    })
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    logContent.innerHTML = `<div class="text-rose-400">❌ Ошибка поиска: ${escapeHtml(data.error || 'Неизвестная ошибка')}</div>`;
+                    return;
+                }
+
+                let html = `
+                    <div class="p-2.5 rounded-lg bg-zinc-900 border border-white/5 space-y-1 mb-2">
+                        <div class="font-bold text-cyan-400">
+                            🔍 Найдено рекомендаций Telegram: ${data.total_found} | Новых: ${data.new_added} | Уже в базе: ${data.already_known}
+                        </div>
+                        <div class="text-[10px] text-zinc-400">
+                            Анализ выполнен по источникам: ${escapeHtml((data.sources_analyzed || []).join(', '))}
+                        </div>
+                    </div>
+                `;
+
+                if (!data.items || data.items.length === 0) {
+                    html += `<div class="text-zinc-400">Похожих каналов пока не найдено или они уже есть в вашей базе.</div>`;
+                } else {
+                    html += `<div class="space-y-1">`;
+                    data.items.forEach(item => {
+                        const relBadge = item.is_relevant 
+                            ? `<span class="px-1.5 py-0.5 rounded text-[9px] bg-emerald-500/20 text-emerald-300 font-semibold">IT/Вакансии (${item.relevance_score})</span>`
+                            : `<span class="px-1.5 py-0.5 rounded text-[9px] bg-zinc-800 text-zinc-400">Канал (${item.relevance_score})</span>`;
+                        const statusBadge = item.status === 'SAVED_TO_DB'
+                            ? '<span class="text-cyan-400 font-mono">[Добавлен в дискавери]</span>'
+                            : (item.status === 'ALREADY_KNOWN' ? '<span class="text-zinc-500 font-mono">[Уже известен]</span>' : `<span class="text-zinc-400 font-mono">[${item.status}]</span>`);
+                        html += `
+                            <div class="flex items-center justify-between p-2 rounded bg-zinc-900/50 border border-white/5 text-[11px]">
+                                <div class="truncate mr-2">
+                                    <span class="font-medium text-white">${escapeHtml(item.title || '')}</span>
+                                    <span class="text-cyan-400">@${escapeHtml(item.username || '')}</span>
+                                    <span class="text-zinc-500 text-[10px]">(${item.participants_count ? item.participants_count.toLocaleString() + ' подп.' : 'скрыто'})</span>
+                                </div>
+                                <div class="shrink-0 flex items-center gap-2">
+                                    ${relBadge}
+                                    ${statusBadge}
+                                </div>
+                            </div>
+                        `;
+                    });
+                    html += `</div>`;
+                }
+                logContent.innerHTML = html;
+                if (data.new_added > 0) {
+                    if (typeof loadDiscoveredChannels === 'function') loadDiscoveredChannels();
+                }
+            } catch (err) {
+                logContent.innerHTML = `<div class="text-rose-400">❌ Ошибка сети: ${escapeHtml(err.message)}</div>`;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                lucide.createIcons();
+            }
+        }
+
+        async function runSpamClean() {
+            const btn = document.getElementById('btnAuditSpam');
+            const logBox = document.getElementById('auditLogContainer');
+            const logTitle = document.getElementById('auditLogTitle');
+            const logContent = document.getElementById('auditLogContent');
+            const dryRun = document.getElementById('auditDryRunCheckbox').checked;
+            const accountId = getAuditTargetAccountId();
+
+            if (!dryRun && !confirm('Внимание! Отключен режим Dry-Run. Будет выполнено РЕАЛЬНОЕ удаление спам-диалогов и блокировка спамеров в Telegram. Продолжить?')) {
+                return;
+            }
+
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-rose-400 border-t-transparent rounded-full"></span><span>Очистка спама...</span>`;
+
+            logBox.classList.remove('hidden');
+            logTitle.innerText = `Санитарная очистка спам-чатов и блокировка — ${dryRun ? '🛡️ Режим Dry-Run' : '⚡ Боевой режим'}`;
+            logContent.innerHTML = `<div class="text-zinc-400">⏳ Сканирование входящих диалогов парсинг-аккаунта на признаки спама, крипты и скама...</div>`;
+
+            try {
+                const res = await fetch('/api/audit/clean-spam', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        account_id: accountId,
+                        dry_run: dryRun,
+                        ban_spammers: true,
+                        limit: 50
+                    })
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    logContent.innerHTML = `<div class="text-rose-400">❌ Ошибка очистки спама: ${escapeHtml(data.error || 'Неизвестная ошибка')}</div>`;
+                    return;
+                }
+
+                let html = `
+                    <div class="p-2.5 rounded-lg bg-zinc-900 border border-white/5 space-y-1 mb-2">
+                        <div class="font-bold ${data.spam_detected > 0 ? 'text-rose-400' : 'text-emerald-400'}">
+                            ${data.dry_run ? '🛡️ Симуляция (Dry-Run)' : '⚡ Выполнено в Telegram'}: Проверено диалогов: ${data.dialogs_scanned} | Обнаружено спама: ${data.spam_detected}
+                        </div>
+                        <div class="text-[10px] text-zinc-400">
+                            ${data.dry_run ? 'Диалоги не удалялись. Чтобы удалить спам-чаты и забанить спамеров, снимите галочку Dry-Run.' : `Удалено спам-чатов: ${data.cleaned_count} | Заблокировано спамеров: ${data.banned_count}`}
+                        </div>
+                    </div>
+                `;
+
+                if (!data.items || data.items.length === 0) {
+                    html += `<div class="text-emerald-400">✅ Спам-диалогов и скам-чатов не обнаружено. Парсинг-аккаунт в идеальной чистоте!</div>`;
+                } else {
+                    html += `<div class="space-y-1">`;
+                    data.items.forEach(item => {
+                        const actionBadge = item.action_taken === 'DELETED_AND_BANNED'
+                            ? '<span class="text-rose-400 font-mono">[УДАЛЕН И ЗАБАНЕН]</span>'
+                            : (item.action_taken === 'DRY_RUN_SPAM_DETECTED' ? '<span class="text-amber-400 font-mono">[КАНДИДАТ НА БАН]</span>' : `<span class="text-zinc-400 font-mono">[${item.action_taken}]</span>`);
+                        html += `
+                            <div class="p-2 rounded bg-zinc-900/50 border border-rose-500/20 text-[11px] space-y-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-medium text-white truncate mr-2">🚫 ${escapeHtml(item.name || 'Диалог')} ${item.is_user ? '(ЛС)' : '(Группа)'}</span>
+                                    <div class="shrink-0 flex items-center gap-2">
+                                        <span class="text-rose-300 text-[10px]">${escapeHtml(item.reason || '')}</span>
+                                        ${actionBadge}
+                                    </div>
+                                </div>
+                                ${item.last_msg ? `<div class="text-zinc-500 text-[10px] truncate font-mono">Последнее сообщение: "${escapeHtml(item.last_msg)}"</div>` : ''}
+                            </div>
+                        `;
+                    });
+                    html += `</div>`;
+                }
+                logContent.innerHTML = html;
+                if (!dryRun && data.cleaned_count > 0) {
+                    if (typeof loadAccountDialogs === 'function') loadAccountDialogs();
+                }
+            } catch (err) {
+                logContent.innerHTML = `<div class="text-rose-400">❌ Ошибка сети: ${escapeHtml(err.message)}</div>`;
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = origHtml;

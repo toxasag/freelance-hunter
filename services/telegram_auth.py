@@ -668,8 +668,8 @@ class TelegramAuthManager:
         if not ctx:
             return {"status": "EXPIRED", "error": "Срок действия QR-кода истек. Обновите QR-код."}
 
-        # 1. Тестовый режим (демо заглушка)
-        if ctx.get("is_test"):
+        # 1. Тестовый режим или эмуляция подтверждения (демо/тест)
+        if ctx.get("is_test") or ctx.get("simulate_approved"):
             if ctx.get("simulate_approved") or password:
                 fake_session = f"mock_session_{uuid.uuid4().hex}"
                 account = await self._save_new_account(

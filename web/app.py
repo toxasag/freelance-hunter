@@ -11,6 +11,8 @@ from database.models import TelegramAccount, encrypt_session
 from services.approval_notifier import notifier
 from web.api import api_router
 
+from services.subscription_scheduler import subscription_scheduler
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 
@@ -23,12 +25,21 @@ async def lifespan(app: FastAPI):
     # 2. Запуск фонового мониторинга SLA 5 минут
     sla_task = asyncio.create_task(notifier.start_sla_monitor())
 
+    # 3. Запуск фонового планировщика постепенных авто-подписок
+    scheduler_task = subscription_scheduler.start()
+
     yield
 
     # Остановка фоновых задач
     sla_task.cancel()
+    subscription_scheduler.stop()
     try:
         await sla_task
+    except asyncio.CancelledError:
+        pass
+    try:
+        if scheduler_task and not scheduler_task.done():
+            await scheduler_task
     except asyncio.CancelledError:
         pass
 

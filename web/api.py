@@ -1,6 +1,8 @@
+import io
+import csv
 import random
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, HTTPException, Query, Body
+from fastapi import APIRouter, HTTPException, Query, Body, Response
 from sqlalchemy import select, func, desc
 from database.connection import get_db_session
 from database.models import Order, TelegramAccount, ChannelStat
@@ -304,6 +306,39 @@ async def get_discovered_channels():
         return [c.to_dict() for c in channels]
 
 
+@api_router.get("/forwards/export")
+async def export_discovered_channels(format: str = Query("csv")):
+    """Экспорт всех обнаруженных каналов-доноров в CSV или JSON."""
+    async with get_db_session() as session:
+        stmt = select(DiscoveredChannel).order_by(DiscoveredChannel.id.asc())
+        res = await session.execute(stmt)
+        channels = res.scalars().all()
+
+        if format == "json":
+            return [c.to_dict() for c in channels]
+
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["ID", "Title", "Username", "Link", "Found_In_Dialog", "Status", "Discovered_At"])
+        for c in channels:
+            writer.writerow([
+                c.id,
+                c.channel_title or "",
+                f"@{c.channel_username}" if c.channel_username else "",
+                c.invite_link or (f"https://t.me/{c.channel_username}" if c.channel_username else ""),
+                c.found_in_dialog_title or "",
+                c.status or "",
+                c.discovered_at.isoformat() if c.discovered_at else ""
+            ])
+
+        csv_content = output.getvalue()
+        return Response(
+            content=csv_content,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=discovered_sources.csv"}
+        )
+
+
 @api_router.post("/forwards/subscribe")
 async def subscribe_to_discovered(payload: Dict[str, Any] = Body(...)):
     """Подписать выбранный аккаунт на обнаруженный канал."""
@@ -373,6 +408,8 @@ async def simulate_forward_event(payload: Dict[str, Any] = Body(default={})):
         fwd_channel_username=fwd_channel,
         fwd_channel_title=fwd_channel
     )
+    if isinstance(res, list) and len(res) > 0:
+        return res[0]
     return res or {"message": "Канал уже в базе или не обнаружен"}
 
 
@@ -675,6 +712,113 @@ async def trigger_golubin_subscribe_batch(payload: Dict[str, Any] = Body(default
     limit = payload.get("limit", 5)
     delay = float(payload.get("delay", 4.0))
     return await golubin_parser.subscribe_batch_to_genadich(limit=limit, delay_seconds=delay)
+
+
+@api_router.post("/golubin/read-all")
+async def trigger_golubin_read_all():
+    """
+    Полное считывание всех сообщений из ботов/каналов Golubin (Группа А):
+    отправка Telegram Read Acknowledge, сброс unread_count=0, извлечение доноров и заказов.
+    """
+    from scripts.read_all_golubin import read_and_process_all_golubin_messages
+    res = await read_and_process_all_golubin_messages()
+    return res or {"success": True, "message": "Чтение завершено"}
+
+
+# ==========================================
+# ЭНДПОИНТЫ ПЛАНИРОВЩИКА АВТО-ПОДПИСОК
+# ==========================================
+
+from services.subscription_scheduler import subscription_scheduler
+
+
+@api_router.get("/scheduler/status")
+async def get_scheduler_status():
+    """Возвращает статус фонового планировщика подписок и лимиты аккаунтов."""
+    return await subscription_scheduler.get_status()
+
+
+@api_router.post("/scheduler/toggle")
+async def toggle_scheduler(payload: Dict[str, Any] = Body(default={})):
+    """Включение / выключение фонового планировщика авто-подписок."""
+    is_active = payload.get("is_active")
+    if is_active is None:
+        subscription_scheduler.is_active = not subscription_scheduler.is_active
+    else:
+        subscription_scheduler.is_active = bool(is_active)
+    return await subscription_scheduler.get_status()
+
+
+@api_router.post("/scheduler/set-interval")
+async def set_scheduler_interval(payload: Dict[str, Any] = Body(...)):
+    """Изменение интервала авто-подписки (в секундах)."""
+    interval = payload.get("interval_seconds")
+    if not interval or int(interval) < 10:
+        raise HTTPException(status_code=400, detail="Интервал должен быть не менее 10 секунд")
+    subscription_scheduler.interval_seconds = int(interval)
+    return await subscription_scheduler.get_status()
+
+
+@api_router.post("/scheduler/trigger-now")
+async def trigger_scheduler_step_now():
+    """Принудительный запуск одного шага авто-подписки прямо сейчас."""
+    return await subscription_scheduler.step_auto_subscribe()
+
+
+# ==========================================
+# ЭНДПОИНТЫ АУДИТА ИСТОЧНИКОВ И САНИТАРНОЙ ОЧИСТКИ
+# ==========================================
+
+from services.source_auditor import source_auditor
+
+
+@api_router.post("/audit/prune")
+async def api_audit_prune_sources(payload: Dict[str, Any] = Body(default={})):
+    """Проверка активности источников (TTL 30 дней) и отписка от мертвых каналов."""
+    account_id = payload.get("account_id", 1)
+    days_threshold = payload.get("days_threshold", 30)
+    dry_run = payload.get("dry_run", True)
+    limit = payload.get("limit", 50)
+    return await source_auditor.audit_and_prune_sources(
+        account_id=int(account_id),
+        days_threshold=int(days_threshold),
+        dry_run=bool(dry_run),
+        max_channels=int(limit)
+    )
+
+
+@api_router.post("/audit/similar")
+async def api_discover_similar_channels(payload: Dict[str, Any] = Body(default={})):
+    """Дискавери похожих каналов через Telegram Recommendations API."""
+    account_id = payload.get("account_id", 1)
+    source_channels = payload.get("source_channels")
+    dry_run = payload.get("dry_run", True)
+    auto_subscribe = payload.get("auto_subscribe", False)
+    limit = payload.get("limit", 30)
+    return await source_auditor.discover_similar_channels(
+        account_id=int(account_id),
+        source_channels=source_channels,
+        dry_run=bool(dry_run),
+        auto_subscribe=bool(auto_subscribe),
+        limit_recommendations=int(limit)
+    )
+
+
+@api_router.post("/audit/clean-spam")
+async def api_clean_spam_dialogs(payload: Dict[str, Any] = Body(default={})):
+    """Очистка входящих спам-диалогов и блокировка спамеров."""
+    account_id = payload.get("account_id", 1)
+    dry_run = payload.get("dry_run", True)
+    ban_spammers = payload.get("ban_spammers", True)
+    limit = payload.get("limit", 50)
+    return await source_auditor.clean_spam_dialogs(
+        account_id=int(account_id),
+        dry_run=bool(dry_run),
+        ban_spammers=bool(ban_spammers),
+        max_dialogs_to_scan=int(limit)
+    )
+
+
 
 
 
