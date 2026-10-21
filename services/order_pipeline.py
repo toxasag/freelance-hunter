@@ -25,10 +25,11 @@ async def process_incoming_message(
     - Сохранение в БД
     - Мгновенное оповещение фаундера (SLA 5 минут)
     """
-    content_hash = compute_content_hash(raw_text)
+    extracted_contact = extract_order_contact(author_username, raw_text, source_channel=source_channel)
+    content_hash = compute_content_hash(raw_text, contact=extracted_contact)
 
     async with get_db_session() as session:
-        # 1. Проверяем кросс-канальную дедупликацию по хэшу очищенного текста
+        # 1. Проверяем кросс-канальную дедупликацию по хэшу очищенного текста с учетом контакта
         if content_hash:
             dup_stmt = select(Order).where(Order.content_hash == content_hash)
             dup_res = await session.execute(dup_stmt)
@@ -38,7 +39,6 @@ async def process_incoming_message(
                 return existing.to_dict()
 
         eval_result = await ai_service.analyze_and_pitch(raw_text, source_channel=source_channel)
-        extracted_contact = extract_order_contact(author_username, raw_text, source_channel=source_channel)
 
         # Сохраняем заказ в БД
         order = Order(

@@ -59,24 +59,29 @@ def clean_message_text(text: str) -> str:
     return text.strip()
 
 
-def normalize_text_for_hash(text: str) -> str:
-    """Нормализует текст для вычисления отпечатка кросс-канальных дубликатов."""
+def normalize_text_for_hash(text: str, contact: Optional[str] = None) -> str:
+    """
+    Нормализует текст для вычисления отпечатка кросс-канальных дубликатов.
+    ВАЖНО: Контакт заказчика учитывается в хэше, чтобы объявления от разных
+    заказчиков со схожим текстом никогда не считались дубликатами друг друга!
+    """
     if not text:
         return ""
-    # Удаляем URL
+    # Удаляем URL (ссылки могут содержать разные трекинг-метки)
     t = re.sub(r"https?://\S+", "", text.lower())
-    # Удаляем юзернеймы (@handle)
-    t = re.sub(r"@[a-zA-Z0-9_]+", "", t)
     # Удаляем любые не буквенно-цифровые символы (пунктуация, смайлы, пробелы)
-    t = re.sub(r"[^\w]", "", t)
-    # Берем срез очищенного текста
-    return t[:250]
+    t = re.sub(r"[^\w@]", "", t)
+    base = t[:250]
+    if contact:
+        c_clean = contact.lower().strip().lstrip("@")
+        return f"{c_clean}:{base}"
+    return base
 
 
-def compute_content_hash(text: str) -> str:
-    """Вычисляет MD5-хэш нормализованного текста заказа для дедупликации."""
-    norm = normalize_text_for_hash(text)
+def compute_content_hash(text: str, contact: Optional[str] = None) -> str:
+    """Вычисляет MD5-хэш с учетом контакта заказчика для безопасной дедупликации."""
+    norm = normalize_text_for_hash(text, contact=contact)
     if len(norm) < 15:
-        # Для слишком коротких сообщений хэшируем как есть
-        return hashlib.md5(text.strip().encode("utf-8")).hexdigest()
+        raw = f"{contact or ''}:{text.strip()}"
+        return hashlib.md5(raw.encode("utf-8")).hexdigest()
     return hashlib.md5(norm.encode("utf-8")).hexdigest()

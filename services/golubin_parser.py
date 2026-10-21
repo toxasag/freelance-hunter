@@ -301,7 +301,8 @@ class GolubinParserService:
                     async with get_db_session() as session:
                         source_tag = f"@{d_username}" if d_username else (d_title or f"@{dialog.username}")
                         raw_msg_text = msg.text or meta.get("clean_text") or ""
-                        c_hash = compute_content_hash(raw_msg_text)
+                        smart_contact = extract_order_contact(author, raw_msg_text, source_channel=source_tag)
+                        c_hash = compute_content_hash(raw_msg_text, contact=smart_contact)
 
                         # Кросс-канальная дедупликация: исключаем одинаковые посты от одного автора
                         if c_hash:
@@ -320,7 +321,6 @@ class GolubinParserService:
 
                         if not existing_order:
                             eval_res = evaluate_order(meta["clean_text"], source_channel=source_tag)
-                            smart_contact = extract_order_contact(author, raw_msg_text, source_channel=source_tag)
                             new_order = Order(
                                 source_channel=source_tag,
                                 source_message_id=msg.id,
