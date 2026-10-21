@@ -392,10 +392,10 @@
         <nav class="vc-tabs-nav w-full">
             <div class="vc-tabs-bar">
                 <button onclick="switchTab('approval')" id="tabBtnApproval" class="vc-tab-btn active">
-                    <i data-lucide="flame" class="w-4 h-4 text-amber-400 shrink-0"></i>
-                    <span class="sm:hidden">Очередь (SLA)</span>
-                    <span class="hidden sm:inline">Очередь утверждения (SLA 5:00)</span>
-                    <span id="badgePendingCount" class="vc-badge vc-badge-amber">0</span>
+                    <i data-lucide="layers" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                    <span class="sm:hidden">Воронка</span>
+                    <span class="hidden sm:inline">Воронка заказов</span>
+                    <span id="badgePendingCount" class="vc-badge vc-badge-cyan">0</span>
                 </button>
                 <button onclick="switchTab('channels')" id="tabBtnChannels" class="vc-tab-btn">
                     <i data-lucide="radio" class="w-4 h-4 text-emerald-400 shrink-0"></i>
@@ -430,30 +430,122 @@
             </div>
         </nav>
 
-        <!-- ВКЛАДКА 1: Очередь ручного утверждения (SLA 5:00) -->
+        <!-- ВКЛАДКА 1: Воронка заказов по 6 этапам (Новые, Отобраны, Проверить, Откликнулись, Ответ, Спам) -->
         <div id="tabApproval" class="space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <!-- Шапка воронки: Заголовок, поиск и фильтр по нишам -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div>
                     <h2 class="text-base sm:text-lg font-bold text-white flex flex-wrap items-center gap-2">
-                        <span>Заказы на утверждение</span>
-                        <span class="text-xs font-normal text-zinc-400 hidden sm:inline">— сомнительные бюджеты и неадекват («аналог ТГ за 5к»)</span>
+                        <span>Воронка и очередь заказов</span>
+                        <span class="text-xs font-normal text-zinc-400 hidden sm:inline">— 6 этапов от сбора до диалога</span>
                     </h2>
-                    <p class="text-xs text-zinc-400">Здесь решение принимает фаундер. Если подходит — отправка в один клик. Таймер считает 5 минут.</p>
+                    <p class="text-xs text-zinc-400">Управление статусами, скорингом, прямыми контактами заказчиков и откликами в ЛС.</p>
                 </div>
-                <button onclick="loadPendingOrders()" class="vc-btn vc-btn-secondary text-xs self-start sm:self-auto">
-                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                    <span>Обновить</span>
-                </button>
+                
+                <!-- Поиск и фильтрация по нишам рынка -->
+                <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                    <div class="relative flex-1 sm:w-64">
+                        <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"></i>
+                        <input id="orderSearchInput" oninput="onOrderSearchChange()" type="text" placeholder="Поиск по тексту, @username..." class="vc-input text-xs pl-8 w-full">
+                    </div>
+                    <select id="orderNicheFilter" onchange="onNicheFilterChange(this.value)" class="vc-input text-xs">
+                        <option value="all">Все ниши рынка</option>
+                        <option value="Telegram Боты">Telegram Боты</option>
+                        <option value="Python & Backend">Python &amp; Backend</option>
+                        <option value="Парсинг & Данные">Парсинг &amp; Данные</option>
+                        <option value="Frontend & Web">Frontend &amp; Web</option>
+                        <option value="Mobile Dev">Mobile Dev</option>
+                        <option value="Дизайн & UI/UX">Дизайн &amp; UI/UX</option>
+                        <option value="Маркетинг & Трафик">Маркетинг &amp; Трафик</option>
+                        <option value="Копирайтинг">Копирайтинг</option>
+                        <option value="Не определена">Не определена</option>
+                    </select>
+                    <button onclick="loadPipelineOrders()" class="vc-btn vc-btn-secondary text-xs shrink-0" title="Обновить список">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">Обновить</span>
+                    </button>
+                    <button onclick="resetAndHarvestOrders()" id="btnResetHarvest" class="vc-btn vc-btn-secondary text-xs shrink-0 text-amber-300 hover:text-amber-200 border border-amber-500/30" title="Очистить старые заказы и собрать свежие последние 5 постов за сегодня">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+                        <span>Собрать за 24ч</span>
+                    </button>
+                </div>
             </div>
 
-            <!-- Список карточек -->
+            <!-- Селектор целевых ниш фаундера для этапа «Отобраны» (мультивыбор) -->
+            <div class="vc-panel p-3 sm:p-4 space-y-2.5 border border-emerald-500/20 bg-gradient-to-r from-zinc-900/90 via-zinc-900/60 to-zinc-950">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                        <span class="font-bold text-white">Целевые ниши для категории «Отобраны» (мультивыбор):</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-[11px] self-end sm:self-auto shrink-0">
+                        <span id="targetNichesCountBadge" class="text-emerald-400 font-mono font-semibold">загрузка...</span>
+                        <span class="text-zinc-600">•</span>
+                        <button onclick="selectAllTargetNiches()" class="text-zinc-400 hover:text-white underline">Все</button>
+                        <span class="text-zinc-600">|</span>
+                        <button onclick="clearTargetNiches()" class="text-zinc-400 hover:text-white underline">Сбросить</button>
+                    </div>
+                </div>
+                <div id="targetNichesContainer" class="flex flex-wrap gap-1.5 pt-0.5">
+                    <!-- Генерируются динамически: интерактивные пиллы ниш с чекбоксами -->
+                </div>
+            </div>
+
+            <!-- Сегментированная панель 6 этапов воронки (VibeCode Tabs Bar) -->
+            <div class="w-full overflow-x-auto pb-1 -mx-1 px-1">
+                <div class="vc-tabs-bar min-w-max">
+                    <button id="stageBtn_new" onclick="switchPipelineStage('new')" class="vc-tab-btn active">
+                        <i data-lucide="inbox" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                        <span>Новые</span>
+                        <span id="badgeStage_new" class="vc-badge vc-badge-cyan">0</span>
+                    </button>
+                    <button id="stageBtn_qualified" onclick="switchPipelineStage('qualified')" class="vc-tab-btn">
+                        <i data-lucide="star" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                        <span>Отобраны</span>
+                        <span id="badgeStage_qualified" class="vc-badge vc-badge-emerald">0</span>
+                    </button>
+                    <button id="stageBtn_review" onclick="switchPipelineStage('review')" class="vc-tab-btn">
+                        <i data-lucide="alert-circle" class="w-4 h-4 text-amber-400 shrink-0"></i>
+                        <span>Проверить</span>
+                        <span id="badgeStage_review" class="vc-badge vc-badge-amber">0</span>
+                    </button>
+                    <button id="stageBtn_sent" onclick="switchPipelineStage('sent')" class="vc-tab-btn">
+                        <i data-lucide="send" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+                        <span>Откликнулись</span>
+                        <span id="badgeStage_sent" class="vc-badge vc-badge-indigo">0</span>
+                    </button>
+                    <button id="stageBtn_replied" onclick="switchPipelineStage('replied')" class="vc-tab-btn">
+                        <i data-lucide="message-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                        <span>Ответ</span>
+                        <span id="badgeStage_replied" class="vc-badge vc-badge-emerald">0</span>
+                    </button>
+                    <button id="stageBtn_spam" onclick="switchPipelineStage('spam')" class="vc-tab-btn">
+                        <i data-lucide="shield-alert" class="w-4 h-4 text-rose-400 shrink-0"></i>
+                        <span>Спам</span>
+                        <span id="badgeStage_spam" class="vc-badge vc-badge-rose">0</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Информационный баннер текущего этапа воронки -->
+            <div id="stageBanner" class="vc-panel p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2.5">
+                    <span id="stageBannerIcon" class="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0"></span>
+                    <span id="stageBannerTitle" class="font-bold text-white">Новые:</span>
+                    <span id="stageBannerDesc" class="text-zinc-400">Все входящие заказы и вакансии из каналов мониторинга.</span>
+                </div>
+                <div id="stageBannerActions" class="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                    <!-- Динамические быстрые действия для этапа -->
+                </div>
+            </div>
+
+            <!-- Список карточек заказов -->
             <div id="pendingList" class="space-y-3">
                 <div class="vc-panel p-8 text-center text-zinc-500">
                     <div class="w-12 h-12 rounded-full bg-zinc-800/60 border border-white/5 flex items-center justify-center mx-auto mb-3 text-zinc-400">
                         <i data-lucide="inbox" class="w-6 h-6"></i>
                     </div>
-                    <p class="text-sm font-medium text-zinc-300">Очередь чиста. Все входящие заказы обработаны или отправлены.</p>
-                    <p class="text-xs text-zinc-500 mt-1">Нажми тестовые кнопки сверху («Аналог ТГ 5к» или «Telethon 45к»), чтобы симулировать поток.</p>
+                    <p class="text-sm font-medium text-zinc-300">Загрузка заказов воронки...</p>
                 </div>
             </div>
         </div>
@@ -936,6 +1028,11 @@
                             <i data-lucide="download" class="w-3.5 h-3.5 text-cyan-400"></i>
                             <span>Экспорт</span>
                         </a>
+                        <!-- Кнопка поиска нативных рекомендаций Telegram -->
+                        <button onclick="discoverChannelRecommendations()" id="btnDiscoverRecs" class="vc-btn vc-btn-secondary text-cyan-300 hover:text-cyan-200 text-xs flex items-center gap-1.5 border border-cyan-500/30" title="Собрать рекомендации Telegram (бизнес-чаты, IT, нетворкинг)">
+                            <i data-lucide="compass" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>Найти рекомендации</span>
+                        </button>
                         <!-- Очистить ошибки -->
                         <button onclick="cleanupFailedChannels()" id="btnCleanupErrors" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 text-zinc-400 hover:text-rose-400" title="Удалить недействительные каналы, которых больше нет в Telegram">
                             <i data-lucide="trash" class="w-3.5 h-3.5"></i>
@@ -953,6 +1050,7 @@
                         <button onclick="filterDiscovered('APPROVED')" id="fltApproved" class="px-2 py-0.5 rounded font-mono text-[11px] text-cyan-400 hover:bg-white/5">Одобрены (<span id="cntApproved">0</span>)</button>
                         <button onclick="filterDiscovered('SUBSCRIBED')" id="fltSubscribed" class="px-2 py-0.5 rounded font-mono text-[11px] text-emerald-400 hover:bg-white/5">Подписаны (<span id="cntSubscribed">0</span>)</button>
                         <button onclick="filterDiscovered('REJECTED')" id="fltRejected" class="px-2 py-0.5 rounded font-mono text-[11px] text-rose-400 hover:bg-white/5">Спам (<span id="cntRejected">0</span>)</button>
+                        <button onclick="filterDiscovered('BLOCKED')" id="fltBlocked" class="px-2 py-0.5 rounded font-mono text-[11px] text-rose-400 hover:bg-white/5">🚫 Блэклист (<span id="cntBlocked">0</span>)</button>
                     </div>
 
                     <!-- Быстрый фильтр Golubin + Типы каналов (Исключены контакты) -->
@@ -1620,6 +1718,96 @@
         </div>
     </div>
 
+    <!-- МОДАЛЬНОЕ ОКНО ДИАЛОГА С ЗАКАЗЧИКОМ (VibeCode HIG Style) -->
+    <div id="dialogModal" class="fixed inset-0 vc-modal-backdrop z-50 hidden flex items-center justify-center p-3 sm:p-4">
+        <div class="vc-modal-card max-w-xl w-full p-4 sm:p-6 space-y-4 max-h-[92vh] flex flex-col">
+            <!-- Шапка модального окна -->
+            <div class="flex items-center justify-between border-b border-white/5 pb-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+                        <i data-lucide="message-circle" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold text-white flex flex-wrap items-center gap-2 truncate">
+                            <span>Диалог с заказчиком:</span>
+                            <span id="dialogModalContact" class="text-emerald-400 font-mono">@client</span>
+                        </h3>
+                        <p id="dialogModalChannel" class="text-[11px] text-zinc-400 truncate">Источник: @channel</p>
+                    </div>
+                </div>
+                <button onclick="closeDialogModal()" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors shrink-0">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Скроллируемая область переписки и контекста -->
+            <div class="space-y-3.5 overflow-y-auto flex-1 pr-1 text-xs">
+                <!-- Контекст исходного заказа -->
+                <div class="p-3 rounded-xl bg-zinc-950/70 border border-white/5 space-y-1.5">
+                    <div class="text-[10px] uppercase font-mono tracking-wider text-zinc-400 flex flex-wrap items-center justify-between gap-1">
+                        <span id="dialogModalNicheBadge" class="vc-badge vc-badge-cyan">Telegram Боты</span>
+                        <span id="dialogModalBudget" class="text-emerald-400 font-mono">Бюджет: 45 000 ₽</span>
+                    </div>
+                    <p id="dialogModalTaskText" class="text-zinc-300 font-sans leading-relaxed"></p>
+                </div>
+
+                <!-- Сообщения чата -->
+                <div class="space-y-3 pt-1">
+                    <!-- Наш исходящий питч -->
+                    <div class="flex flex-col items-end space-y-1">
+                        <div class="flex items-center gap-1.5 text-[10px] text-zinc-400 font-mono">
+                            <span id="dialogModalSenderAccount">Наш аккаунт</span>
+                            <span>•</span>
+                            <span id="dialogModalSentAt">Только что</span>
+                        </div>
+                        <div class="max-w-[90%] p-3 rounded-2xl rounded-tr-sm bg-emerald-500/15 border border-emerald-500/25 text-zinc-200 shadow-sm">
+                            <p id="dialogModalSentPitch" class="leading-relaxed whitespace-pre-wrap"></p>
+                        </div>
+                    </div>
+
+                    <!-- Входящий ответ заказчика -->
+                    <div class="flex flex-col items-start space-y-1">
+                        <div class="flex items-center gap-1.5 text-[10px] text-emerald-400 font-mono">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                            <span id="dialogModalClientHeader">Ответ заказчика</span>
+                            <span>•</span>
+                            <span id="dialogModalRepliedAt">Только что</span>
+                        </div>
+                        <div class="max-w-[90%] p-3 rounded-2xl rounded-tl-sm bg-zinc-800/90 border border-white/10 text-white shadow-sm">
+                            <p id="dialogModalRepliedText" class="leading-relaxed font-medium whitespace-pre-wrap"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Воронка лида (смена статуса фаундером) -->
+                <div class="p-3.5 rounded-xl bg-zinc-900/50 border border-white/5 space-y-2">
+                    <div class="text-[10.5px] uppercase font-mono text-zinc-400 flex items-center justify-between">
+                        <span>Статус сделки в воронке:</span>
+                        <span id="dialogModalLeadStatusBadge" class="vc-badge vc-badge-emerald font-mono">ANSWERED</span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        <button onclick="setLeadStatus('ANSWERED')" id="leadBtn_ANSWERED" class="vc-btn vc-btn-secondary text-[11px] py-1.5 justify-center">💬 Ответил</button>
+                        <button onclick="setLeadStatus('MEETING_BOOKED')" id="leadBtn_MEETING_BOOKED" class="vc-btn vc-btn-secondary text-[11px] py-1.5 justify-center">📅 Встреча</button>
+                        <button onclick="setLeadStatus('WON')" id="leadBtn_WON" class="vc-btn vc-btn-primary text-[11px] py-1.5 justify-center">🤝 Сделка</button>
+                        <button onclick="setLeadStatus('LOST')" id="leadBtn_LOST" class="vc-btn vc-btn-ghost text-[11px] py-1.5 justify-center text-rose-400">❌ Отказ</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Нижняя панель действий -->
+            <div class="border-t border-white/5 pt-3 flex flex-wrap items-center justify-between gap-2.5">
+                <button onclick="closeDialogModal()" class="vc-btn vc-btn-secondary text-xs">
+                    <span>Закрыть</span>
+                </button>
+                <a id="dialogModalTgLink" href="#" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5">
+                    <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                    <span>Открыть диалог в Telegram</span>
+                    <i data-lucide="external-link" class="w-3 h-3 opacity-70"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
     <script>
         // Утилита безопасного экранирования HTML
         function escapeHtml(str) {
@@ -1648,9 +1836,12 @@
 
             ws.onmessage = (event) => {
                 const msg = JSON.parse(event.data);
-                if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED'].includes(msg.event)) {
-                    refreshAllData();
-                } else if (['NEW_DISCOVERED_CHANNEL', 'CHANNEL_SUBSCRIBED', 'SCHEDULER_TICK', 'ACCOUNTS_CAPACITY_LIMIT'].includes(msg.event)) {
+                if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED', 'ORDER_STAGE_CHANGED', 'ORDER_REPLIED', 'LEAD_STATUS_UPDATED', 'NICHES_UPDATED'].includes(msg.event)) {
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                    if (msg.event === 'NICHES_UPDATED' && typeof loadTargetNiches === 'function') loadTargetNiches();
+                    try { refreshAllData(); } catch(e) {}
+                } else if (['NEW_DISCOVERED_CHANNEL', 'CHANNEL_SUBSCRIBED', 'SCHEDULER_TICK', 'ACCOUNTS_CAPACITY_LIMIT', 'CHANNEL_BLACKLISTED'].includes(msg.event)) {
                     loadDiscoveredChannels();
                     if (typeof loadSchedulerStatus === 'function') loadSchedulerStatus();
                 }
@@ -2157,7 +2348,8 @@
                 'PENDING': 'fltPending',
                 'APPROVED': 'fltApproved',
                 'SUBSCRIBED': 'fltSubscribed',
-                'REJECTED': 'fltRejected'
+                'REJECTED': 'fltRejected',
+                'BLOCKED': 'fltBlocked'
             };
 
             Object.entries(filterIds).forEach(([fType, btnId]) => {
@@ -2436,10 +2628,11 @@
                 globalDiscoveredChannels = (rawList || []).filter(c => c.entity_type !== 'USER');
                 
                 const allCnt = globalDiscoveredChannels.length;
-                const pendingCnt = globalDiscoveredChannels.filter(c => c.status === 'DISCOVERED').length;
-                const approvedCnt = globalDiscoveredChannels.filter(c => c.status === 'APPROVED').length;
-                const subscribedCnt = globalDiscoveredChannels.filter(c => c.status === 'SUBSCRIBED').length;
+                const pendingCnt = globalDiscoveredChannels.filter(c => c.status === 'DISCOVERED' && !c.is_blacklisted).length;
+                const approvedCnt = globalDiscoveredChannels.filter(c => c.status === 'APPROVED' && !c.is_blacklisted).length;
+                const subscribedCnt = globalDiscoveredChannels.filter(c => c.status === 'SUBSCRIBED' && !c.is_blacklisted).length;
                 const rejectedCnt = globalDiscoveredChannels.filter(c => c.status === 'REJECTED').length;
+                const blockedCnt = globalDiscoveredChannels.filter(c => c.is_blacklisted || c.status === 'BLOCKED_SPAM').length;
 
                 // Типы (Каналы, Группы/Чаты, Боты)
                 const chCnt = globalDiscoveredChannels.filter(c => (c.entity_type || 'CHANNEL') === 'CHANNEL').length;
@@ -2452,6 +2645,7 @@
                 if (document.getElementById('cntApproved')) document.getElementById('cntApproved').innerText = approvedCnt;
                 if (document.getElementById('cntSubscribed')) document.getElementById('cntSubscribed').innerText = subscribedCnt;
                 if (document.getElementById('cntRejected')) document.getElementById('cntRejected').innerText = rejectedCnt;
+                if (document.getElementById('cntBlocked')) document.getElementById('cntBlocked').innerText = blockedCnt;
 
                 if (document.getElementById('cntTypeAll')) document.getElementById('cntTypeAll').innerText = allCnt;
                 if (document.getElementById('cntTypeChannel')) document.getElementById('cntTypeChannel').innerText = chCnt;
@@ -2499,13 +2693,15 @@
 
             // 1. Фильтр по статусу
             if (currentDiscoveredFilter === 'PENDING') {
-                filtered = filtered.filter(c => c.status === 'DISCOVERED');
+                filtered = filtered.filter(c => c.status === 'DISCOVERED' && !c.is_blacklisted);
             } else if (currentDiscoveredFilter === 'APPROVED') {
-                filtered = filtered.filter(c => c.status === 'APPROVED');
+                filtered = filtered.filter(c => c.status === 'APPROVED' && !c.is_blacklisted);
             } else if (currentDiscoveredFilter === 'SUBSCRIBED') {
-                filtered = filtered.filter(c => c.status === 'SUBSCRIBED');
+                filtered = filtered.filter(c => c.status === 'SUBSCRIBED' && !c.is_blacklisted);
             } else if (currentDiscoveredFilter === 'REJECTED') {
                 filtered = filtered.filter(c => c.status === 'REJECTED');
+            } else if (currentDiscoveredFilter === 'BLOCKED') {
+                filtered = filtered.filter(c => c.is_blacklisted || c.status === 'BLOCKED_SPAM');
             }
 
             // 2. Быстрый фильтр только Golubin
@@ -2655,7 +2851,9 @@
 
                 // Статус
                 let statusBadge = '';
-                if (c.status === 'DISCOVERED') {
+                if (c.is_blacklisted || c.status === 'BLOCKED_SPAM') {
+                    statusBadge = `<span class="vc-badge vc-badge-rose" title="${escapeHtml(c.error_message || 'В черном списке')}">🚫 В БЛЭКЛИСТЕ</span>`;
+                } else if (c.status === 'DISCOVERED') {
                     statusBadge = `<span class="vc-badge vc-badge-warning">⏳ ЖДЕТ РЕШЕНИЯ</span>`;
                 } else if (c.status === 'APPROVED') {
                     const subAcc = (globalAccounts || []).find(a => a.id === c.assigned_subscriber_account_id);
@@ -2682,10 +2880,12 @@
 
                 // Кнопки действий: тактильная кнопка Подписать в 1 клик
                 let actionHtml = '';
+                const chanIdentifier = c.channel_username ? '@' + c.channel_username : (c.channel_title || '');
                 if (c.status === 'SUBSCRIBED') {
                     actionHtml = `
                         <div class="flex items-center justify-end gap-1.5 whitespace-nowrap">
                             <span class="text-xs text-emerald-400 font-mono flex items-center gap-1 mr-2"><i data-lucide="check-check" class="w-3.5 h-3.5"></i><span>В мониторинге</span></span>
+                            <button onclick="blacklistChannel('${escapeHtml(chanIdentifier)}')" class="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="В черный список и отписаться"><i data-lucide="shield-ban" class="w-3.5 h-3.5"></i></button>
                             <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Удалить из списка"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                         </div>
                     `;
@@ -2707,6 +2907,7 @@
                                     <i data-lucide="slash" class="w-3.5 h-3.5"></i>
                                 </button>
                             ` : ''}
+                            <button onclick="blacklistChannel('${escapeHtml(chanIdentifier)}')" class="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition shrink-0" title="В черный список и отписаться"><i data-lucide="shield-ban" class="w-3.5 h-3.5"></i></button>
                             <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition shrink-0" title="Удалить навсегда">
                                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                             </button>
@@ -3758,112 +3959,810 @@
         }
 
         // ==========================================
-        // ЗАКАЗЫ И УТВЕРЖДЕНИЕ
+        // ВОРОНКА И ОЧЕРЕДЬ ЗАКАЗОВ (6 ЭТАПОВ)
         // ==========================================
-        async function loadPendingOrders() {
-            try {
-                const res = await fetch('/api/orders?status=PENDING_APPROVAL');
-                const orders = await res.json();
-                
-                document.getElementById('statPending').innerText = orders.length;
-                document.getElementById('badgePendingCount').innerText = orders.length;
+        let currentPipelineStage = 'new';
+        let currentNicheFilter = 'all';
+        let currentSearchQuery = '';
+        let currentDialogOrderId = null;
+        let searchDebounceTimeout = null;
 
-                const container = document.getElementById('pendingList');
-                if (orders.length === 0) {
+        const STAGE_CONFIG = {
+            new: {
+                title: 'Новые заказы (весь входящий поток)',
+                desc: 'Все обнаруженные заказы и вакансии из мониторинга каналов и доноров.',
+                color: 'bg-cyan-400',
+                badgeClass: 'vc-badge-cyan'
+            },
+            qualified: {
+                title: 'Отобранные целевые заказы',
+                desc: 'Прошли скоринг (score ≥ 70), определена ниша рынка и найден прямой контакт заказчика.',
+                color: 'bg-emerald-400',
+                badgeClass: 'vc-badge-emerald'
+            },
+            review: {
+                title: 'Заказы на проверку (сомнения системы)',
+                desc: 'Низкий скоринг, не определена ниша рынка или подозрительно низкий чек. Требуют ручного подтверждения.',
+                color: 'bg-amber-400',
+                badgeClass: 'vc-badge-amber'
+            },
+            sent: {
+                title: 'Откликнулись (питч отправлен)',
+                desc: 'Заказы, по которым отправлен персональный отклик в ЛС через аккаунты аутрич-пула.',
+                color: 'bg-indigo-400',
+                badgeClass: 'vc-badge-indigo'
+            },
+            replied: {
+                title: 'Ответ заказчика (лиды в диалоге)',
+                desc: 'Заказчики, которые ответили на питч. Кликните «Посмотреть диалог» для перехода в чат.',
+                color: 'bg-emerald-400 animate-pulse',
+                badgeClass: 'vc-badge-emerald'
+            },
+            spam: {
+                title: 'Спам и биржи-прокладки',
+                desc: 'Отсеяно 0-token фильтром: реферальные боты, биржи-прокладки, курсовые и нецелевой спам.',
+                color: 'bg-rose-400',
+                badgeClass: 'vc-badge-rose'
+            }
+        };
+
+        // --- Управление целевыми нишами и сбором за 24 часа ---
+        let availableNiches = [
+            "Telegram Боты",
+            "Python & Backend",
+            "Парсинг & Данные",
+            "Frontend & Web",
+            "Mobile Dev",
+            "Дизайн & UI/UX",
+            "Маркетинг & Трафик",
+            "Копирайтинг"
+        ];
+        let activeTargetNiches = ["Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"];
+
+        async function loadTargetNiches() {
+            try {
+                const res = await fetch('/api/settings/niches');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.available_niches && data.available_niches.length) availableNiches = data.available_niches;
+                    if (data.target_niches && data.target_niches.length) activeTargetNiches = data.target_niches;
+                }
+            } catch (e) {
+                console.error("Ошибка загрузки ниш:", e);
+            }
+            renderTargetNichesPills();
+        }
+
+        function renderTargetNichesPills() {
+            const container = document.getElementById('targetNichesContainer');
+            const countBadge = document.getElementById('targetNichesCountBadge');
+            if (!container) return;
+
+            if (countBadge) {
+                countBadge.innerText = `${activeTargetNiches.length} из ${availableNiches.length} выбрано`;
+            }
+
+            container.innerHTML = availableNiches.map(niche => {
+                const isActive = activeTargetNiches.includes(niche);
+                const activeClass = isActive
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-sm shadow-emerald-950 font-semibold'
+                    : 'bg-zinc-900/60 text-zinc-400 border-white/5 hover:border-white/20 hover:text-zinc-200';
+                const icon = isActive ? 'check-circle-2' : 'circle';
+
+                return `
+                    <button type="button" onclick="toggleTargetNiche('${escapeHtml(niche)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${activeClass}">
+                        <i data-lucide="${icon}" class="w-3.5 h-3.5 ${isActive ? 'text-emerald-400' : 'text-zinc-500'}"></i>
+                        <span>${escapeHtml(niche)}</span>
+                    </button>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        async function toggleTargetNiche(niche) {
+            if (activeTargetNiches.includes(niche)) {
+                if (activeTargetNiches.length === 1) {
+                    showToast('Должна быть выбрана хотя бы одна целевая ниша', 'warning');
+                    return;
+                }
+                activeTargetNiches = activeTargetNiches.filter(n => n !== niche);
+            } else {
+                activeTargetNiches.push(niche);
+            }
+            renderTargetNichesPills();
+            await saveTargetNiches();
+        }
+
+        async function selectAllTargetNiches() {
+            activeTargetNiches = [...availableNiches];
+            renderTargetNichesPills();
+            await saveTargetNiches();
+        }
+
+        async function clearTargetNiches() {
+            activeTargetNiches = [availableNiches[0]];
+            renderTargetNichesPills();
+            await saveTargetNiches();
+        }
+
+        async function saveTargetNiches() {
+            try {
+                const res = await fetch('/api/settings/niches', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({niches: activeTargetNiches})
+                });
+                if (res.ok) {
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                }
+            } catch (e) {
+                console.error("Ошибка сохранения целевых ниш:", e);
+            }
+        }
+
+        async function resetAndHarvestOrders() {
+            if (!confirm('Очистить старые заказы и собрать свежие последние 5 постов за сегодня (последние 24 часа) из активных источников?')) {
+                return;
+            }
+            const btn = document.getElementById('btnResetHarvest');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Сбор свежих...</span>`;
+                lucide.createIcons();
+            }
+
+            try {
+                const res = await fetch('/api/orders/reset-and-harvest', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({max_posts_per_dialog: 5})
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast(data.message || `Собрано ${data.fresh_orders_collected} свежих постов за 24 часа!`, 'success');
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                } else {
+                    showToast(data.error || 'Ошибка сбора постов', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i><span>Собрать за 24ч</span>`;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        async function discoverChannelRecommendations() {
+            const btn = document.getElementById('btnDiscoverRecs');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Поиск рекомендаций...</span>`;
+                lucide.createIcons();
+            }
+            try {
+                const res = await fetch('/api/channels/discover-recommendations', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({max_channels_to_probe: 5})
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast(`Найдено ${data.found_count || 0} релевантных каналов из рекомендаций Telegram!`, 'success');
+                    loadDiscoveredChannels();
+                    loadSchedulerStatus();
+                } else {
+                    showToast(data.error || 'Рекомендации пока не найдены', 'warning');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i data-lucide="compass" class="w-3.5 h-3.5 text-cyan-400"></i><span>Найти рекомендации</span>`;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        async function blacklistChannel(channelName) {
+            if (!channelName) return;
+            const reason = prompt(`Причина добавления «${channelName}» в черный список:`, 'Спам / скам-рефералки');
+            if (reason === null) return;
+
+            try {
+                const res = await fetch('/api/channels/blacklist', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({channel_name: channelName, reason: reason})
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast(`Канал ${channelName} занесен в черный список и отписан!`, 'success');
+                    loadDiscoveredChannels();
+                    loadSchedulerStatus();
+                    try { loadAccountDialogs(); } catch (e) {}
+                } else {
+                    showToast(data.detail || data.error || 'Ошибка блокировки', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            }
+        }
+
+
+        async function loadPipelineStats() {
+            try {
+                const res = await fetch('/api/orders/pipeline-stats');
+                if (!res.ok) return;
+                const stats = await res.json();
+                
+                const bNew = document.getElementById('badgeStage_new');
+                const bQual = document.getElementById('badgeStage_qualified');
+                const bRev = document.getElementById('badgeStage_review');
+                const bSent = document.getElementById('badgeStage_sent');
+                const bRepl = document.getElementById('badgeStage_replied');
+                const bSpam = document.getElementById('badgeStage_spam');
+
+                if (bNew) bNew.innerText = stats.new || 0;
+                if (bQual) bQual.innerText = stats.qualified || 0;
+                if (bRev) bRev.innerText = stats.review || 0;
+                if (bSent) bSent.innerText = stats.sent || 0;
+                if (bRepl) bRepl.innerText = stats.replied || 0;
+                if (bSpam) bSpam.innerText = stats.spam || 0;
+
+                const topBadge = document.getElementById('badgePendingCount');
+                if (topBadge) topBadge.innerText = stats.qualified || stats.new || 0;
+                const statPending = document.getElementById('statPending');
+                if (statPending) statPending.innerText = stats.qualified || stats.new || 0;
+            } catch (err) {
+                console.error('Ошибка загрузки статистики воронки:', err);
+            }
+        }
+
+        function switchPipelineStage(stage) {
+            currentPipelineStage = stage;
+
+            // Обновляем активный класс в сегментированных табах
+            ['new', 'qualified', 'review', 'sent', 'replied', 'spam'].forEach(s => {
+                const btn = document.getElementById(`stageBtn_${s}`);
+                if (btn) {
+                    if (s === stage) btn.classList.add('active');
+                    else btn.classList.remove('active');
+                }
+            });
+
+            // Обновляем информационный баннер
+            const cfg = STAGE_CONFIG[stage] || STAGE_CONFIG.new;
+            const iconEl = document.getElementById('stageBannerIcon');
+            const titleEl = document.getElementById('stageBannerTitle');
+            const descEl = document.getElementById('stageBannerDesc');
+            const actionsEl = document.getElementById('stageBannerActions');
+
+            if (iconEl) iconEl.className = `w-2.5 h-2.5 rounded-full shrink-0 ${cfg.color}`;
+            if (titleEl) titleEl.innerText = cfg.title;
+            if (descEl) descEl.innerText = cfg.desc;
+
+            if (actionsEl) {
+                if (stage === 'sent' || stage === 'replied') {
+                    actionsEl.innerHTML = `
+                        <button onclick="triggerSimulateReplyForTopOrder()" class="vc-btn vc-btn-secondary text-[11px] py-1 px-2.5 text-cyan-400 border-cyan-500/30 hover:border-cyan-500/60">
+                            <i data-lucide="zap" class="w-3 h-3"></i>
+                            <span>Тест: Симулировать ответ</span>
+                        </button>
+                    `;
+                } else if (stage === 'review') {
+                    actionsEl.innerHTML = `
+                        <span class="text-[11px] text-zinc-500">Назначьте нишу и нажмите «Одобрить»</span>
+                    `;
+                } else {
+                    actionsEl.innerHTML = '';
+                }
+                lucide.createIcons();
+            }
+
+            loadPipelineOrders();
+        }
+
+        function onNicheFilterChange(val) {
+            currentNicheFilter = val;
+            loadPipelineOrders();
+        }
+
+        function onOrderSearchChange() {
+            clearTimeout(searchDebounceTimeout);
+            searchDebounceTimeout = setTimeout(() => {
+                currentSearchQuery = (document.getElementById('orderSearchInput')?.value || '').trim();
+                loadPipelineOrders();
+            }, 300);
+        }
+
+        async function loadPipelineOrders() {
+            const container = document.getElementById('pendingList');
+            if (!container) return;
+
+            loadPipelineStats();
+
+            try {
+                const params = new URLSearchParams();
+                if (currentPipelineStage) params.append('stage', currentPipelineStage);
+                if (currentNicheFilter && currentNicheFilter !== 'all') params.append('niche', currentNicheFilter);
+                if (currentSearchQuery) params.append('search', currentSearchQuery);
+                params.append('limit', '80');
+
+                const res = await fetch(`/api/orders?${params.toString()}`);
+                if (!res.ok) throw new Error('Ошибка сервера при получении заказов');
+                const orders = await res.json();
+
+                if (!orders || orders.length === 0) {
+                    const cfg = STAGE_CONFIG[currentPipelineStage] || STAGE_CONFIG.new;
                     container.innerHTML = `
                         <div class="vc-panel p-8 text-center text-zinc-500">
-                            <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-40"></i>
-                            <p class="text-sm font-medium text-zinc-300">Очередь чиста. Все заказы обработаны</p>
-                            <p class="text-xs text-zinc-500 mt-1">Используйте кнопки симуляции вверху для проверки воронки</p>
+                            <div class="w-12 h-12 rounded-full bg-zinc-800/60 border border-white/5 flex items-center justify-center mx-auto mb-3 text-zinc-400">
+                                <i data-lucide="inbox" class="w-6 h-6"></i>
+                            </div>
+                            <p class="text-sm font-medium text-zinc-300">В этапе «${cfg.title}» пока нет заказов</p>
+                            <p class="text-xs text-zinc-500 mt-1">Используйте другие вкладки воронки или переключите фильтр ниш.</p>
                         </div>
                     `;
                     lucide.createIcons();
                     return;
                 }
 
-                container.innerHTML = orders.map(o => {
-                    const timeLeft = Math.max(0, o.seconds_left_sla || 0);
-                    const minutes = Math.floor(timeLeft / 60);
-                    const seconds = timeLeft % 60;
-                    const timeFormatted = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-                    const isUrgent = timeLeft < 90;
+                container.innerHTML = orders.map(o => renderPipelineOrderCard(o)).join('');
+                lucide.createIcons();
+            } catch (err) {
+                console.error(err);
+                container.innerHTML = `
+                    <div class="vc-panel p-6 text-center text-rose-400 text-xs">
+                        Не удалось загрузить заказы: ${err.message}
+                    </div>
+                `;
+            }
+        }
 
-                    return `
-                        <div class="vc-panel p-5 space-y-4 ${isUrgent ? 'border-amber-500/50 ring-1 ring-amber-500/30' : ''}">
-                            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                                <div class="space-y-1.5">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <span class="vc-badge vc-badge-cyan font-mono">${o.source_channel}</span>
-                                        <span class="text-xs text-zinc-400">Заказчик: <b class="text-zinc-200">@${o.author_username || 'unknown'}</b></span>
-                                        <span class="vc-badge vc-badge-neutral font-mono">Бюджет: ${o.budget_raw || 'Не указан'}</span>
-                                    </div>
-                                    <div class="flex items-center gap-2 pt-1">
-                                        <span class="vc-badge vc-badge-warning font-mono font-bold">
-                                            ⭐️ ${o.score}/100
-                                        </span>
-                                        <span class="text-xs text-amber-400 font-medium">${o.score_reason || 'Требует оценки'}</span>
-                                    </div>
-                                </div>
+        function renderPipelineOrderCard(o) {
+            const stage = currentPipelineStage;
+            const nicheBadgeClass = 
+                o.market_niche === 'Telegram Боты' ? 'vc-badge-emerald' :
+                o.market_niche === 'Python & Backend' ? 'vc-badge-indigo' :
+                o.market_niche === 'Парсинг & Данные' ? 'vc-badge-cyan' :
+                o.market_niche === 'Frontend & Web' ? 'vc-badge-cyan' :
+                o.market_niche === 'Дизайн & UI/UX' ? 'vc-badge-amber' :
+                o.market_niche === 'Маркетинг & Трафик' ? 'vc-badge-purple' :
+                'vc-badge-zinc';
 
-                                <!-- Таймер SLA 5:00 -->
-                                <div class="sm:text-right shrink-0">
-                                    <div class="text-[10px] uppercase font-mono tracking-wider text-zinc-400">SLA Таймер</div>
-                                    <div class="font-mono text-lg font-bold ${isUrgent ? 'text-rose-400 animate-pulse' : 'text-emerald-400'}">
-                                        ⏳ ${timeFormatted}
-                                    </div>
-                                </div>
+            const scoreBadgeClass = 
+                o.score >= 75 ? 'vc-badge-emerald' :
+                o.score >= 50 ? 'vc-badge-amber' :
+                'vc-badge-rose';
+
+            const budgetDisplay = o.budget_raw || (o.budget_rub ? `${Math.round(o.budget_rub)} ₽` : 'Договорная');
+            const cleanContact = (o.lead_contact || (o.author_username ? `@${o.author_username}` : '')).trim();
+            const tgUsername = cleanContact ? cleanContact.replace(/^@/, '') : '';
+
+            // Относительное время
+            let timeAgo = '';
+            if (o.detected_at) {
+                try {
+                    const dt = new Date(o.detected_at);
+                    timeAgo = dt.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                } catch (e) {}
+            }
+
+            // Формирование кнопок в зависимости от этапа воронки
+            let actionButtonsHtml = '';
+            let extraContentHtml = '';
+
+            if (stage === 'new') {
+                actionButtonsHtml = `
+                    <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-secondary text-xs text-emerald-400 border-emerald-500/30 hover:border-emerald-500/60" title="Одобрить и переместить в отобранные">
+                        <i data-lucide="star" class="w-3.5 h-3.5"></i>
+                        <span>В отобранные</span>
+                    </button>
+                    <button onclick="moveOrderStage(${o.id}, 'review')" class="vc-btn vc-btn-secondary text-xs text-amber-400 border-amber-500/30 hover:border-amber-500/60" title="Отправить на ручную проверку">
+                        <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+                        <span>На проверку</span>
+                    </button>
+                    <button onclick="approveOrder(${o.id})" class="vc-btn vc-btn-primary text-xs" title="Сразу отправить питч в ЛС">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                        <span>Отправить питч</span>
+                    </button>
+                    <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-danger text-xs" title="Переместить в спам">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span>В спам</span>
+                    </button>
+                `;
+            } else if (stage === 'qualified') {
+                extraContentHtml = `
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1.5">
+                        <div class="flex items-center justify-between text-xs text-zinc-300 font-medium">
+                            <span class="flex items-center gap-1.5 text-emerald-400">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                <span>Сгенерированный отклик / Питч в ЛС:</span>
+                            </span>
+                            <span class="text-[10px] text-zinc-500">Можно отредактировать перед отправкой</span>
+                        </div>
+                        <textarea id="pitch_${o.id}" rows="2" class="vc-input w-full text-xs font-sans">${escapeHtml(o.proposed_pitch || o.sent_pitch || 'Привет! Готов качественно и в срок реализовать эту задачу. Опыт в Python и ботах более 3 лет, пишите!')}</textarea>
+                    </div>
+                `;
+                actionButtonsHtml = `
+                    <button onclick="moveOrderStage(${o.id}, 'review')" class="vc-btn vc-btn-secondary text-xs text-amber-400" title="Вернуть на проверку">
+                        <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+                        <span>На проверку</span>
+                    </button>
+                    <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-danger text-xs" title="В спам">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span>В спам</span>
+                    </button>
+                    <button onclick="approveOrder(${o.id})" class="vc-btn vc-btn-primary text-xs">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                        <span>Отправить в ЛС ${cleanContact ? `(${cleanContact})` : ''}</span>
+                    </button>
+                `;
+            } else if (stage === 'review') {
+                extraContentHtml = `
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 p-2.5 rounded-xl bg-zinc-900/50 border border-white/5 text-xs">
+                        <div class="flex items-center gap-2">
+                            <span class="text-zinc-400">Ниша рынка:</span>
+                            <select id="nicheSelect_${o.id}" onchange="updateCardNiche(${o.id}, this.value)" class="vc-input text-xs py-1">
+                                <option value="Telegram Боты" ${o.market_niche === 'Telegram Боты' ? 'selected' : ''}>Telegram Боты</option>
+                                <option value="Python & Backend" ${o.market_niche === 'Python & Backend' ? 'selected' : ''}>Python & Backend</option>
+                                <option value="Парсинг & Данные" ${o.market_niche === 'Парсинг & Данные' ? 'selected' : ''}>Парсинг & Данные</option>
+                                <option value="Frontend & Web" ${o.market_niche === 'Frontend & Web' ? 'selected' : ''}>Frontend & Web</option>
+                                <option value="Mobile Dev" ${o.market_niche === 'Mobile Dev' ? 'selected' : ''}>Mobile Dev</option>
+                                <option value="Дизайн & UI/UX" ${o.market_niche === 'Дизайн & UI/UX' ? 'selected' : ''}>Дизайн & UI/UX</option>
+                                <option value="Маркетинг & Трафик" ${o.market_niche === 'Маркетинг & Трафик' ? 'selected' : ''}>Маркетинг & Трафик</option>
+                                <option value="Копирайтинг" ${o.market_niche === 'Копирайтинг' ? 'selected' : ''}>Копирайтинг</option>
+                                <option value="Не определена" ${o.market_niche === 'Не определена' ? 'selected' : ''}>Не определена</option>
+                            </select>
+                        </div>
+                        <div class="text-[11px] text-amber-400 font-mono">
+                            ⚠️ ${escapeHtml(o.score_reason || 'Пограничный скоринг или сомнительный бюджет')}
+                        </div>
+                    </div>
+                `;
+                actionButtonsHtml = `
+                    <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-secondary text-xs text-emerald-400 border-emerald-500/30 hover:border-emerald-500/60">
+                        <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                        <span>Одобрить (В отобранные)</span>
+                    </button>
+                    <button onclick="approveOrder(${o.id})" class="vc-btn vc-btn-primary text-xs">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                        <span>Отправить питч</span>
+                    </button>
+                    <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-danger text-xs">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span>В спам</span>
+                    </button>
+                `;
+            } else if (stage === 'sent') {
+                const senderBadge = o.assigned_account_name ? `
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 text-xs font-mono">
+                        <i data-lucide="send" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        <span>Отправлено с аккаунта: <b class="text-white">${escapeHtml(o.assigned_account_name)}</b></span>
+                    </div>
+                ` : '';
+
+                extraContentHtml = `
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-indigo-500/20 space-y-2 text-xs">
+                        <div class="text-[10px] uppercase font-mono text-indigo-400 flex items-center justify-between flex-wrap gap-1">
+                            <span class="flex items-center gap-1.5">
+                                <i data-lucide="send" class="w-3 h-3"></i>
+                                <span>Отправленный отклик в ЛС:</span>
+                            </span>
+                            <span>${o.sent_at ? new Date(o.sent_at).toLocaleTimeString() : 'Отправлено'}</span>
+                        </div>
+                        <p class="text-zinc-300 italic font-sans whitespace-pre-wrap">${escapeHtml(o.sent_pitch || o.proposed_pitch || 'Питч отправлен заказчику в ЛС')}</p>
+                        ${senderBadge}
+                    </div>
+                `;
+                actionButtonsHtml = `
+                    <button onclick="simulateOrderReply(${o.id})" class="vc-btn vc-btn-secondary text-xs text-cyan-400 border-cyan-500/30 hover:border-cyan-500/60" title="Симулировать ответ заказчика для теста">
+                        <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+                        <span>💬 Заказчик ответил</span>
+                    </button>
+                    <button onclick="openDialogModal(${o.id})" class="vc-btn vc-btn-secondary text-xs">
+                        <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+                        <span>Открыть диалог</span>
+                    </button>
+                    <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-ghost text-xs text-rose-400">
+                        <span>В спам</span>
+                    </button>
+                `;
+            } else if (stage === 'replied') {
+                extraContentHtml = `
+                    <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1.5 text-xs">
+                        <div class="flex items-center justify-between text-[11px] text-emerald-400 font-mono">
+                            <span class="flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                                <b>Ответ заказчика:</b>
+                            </span>
+                            <span>${o.replied_at ? new Date(o.replied_at).toLocaleTimeString() : 'Только что'}</span>
+                        </div>
+                        <p class="text-white font-medium font-sans leading-relaxed whitespace-pre-wrap">${escapeHtml(o.replied_message_text || 'Здравствуйте! Увидел ваш отклик, интересное предложение. Какая стоимость и сроки?')}</p>
+                    </div>
+                `;
+                actionButtonsHtml = `
+                    <button onclick="openDialogModal(${o.id})" class="vc-btn vc-btn-primary text-xs">
+                        <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+                        <span>💬 Посмотреть диалог</span>
+                    </button>
+                    ${cleanContact ? `
+                        <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-secondary text-xs text-emerald-400 border-emerald-500/30 hover:border-emerald-500/60">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                            <span>Открыть в Telegram</span>
+                            <i data-lucide="external-link" class="w-3 h-3 opacity-70"></i>
+                        </a>
+                    ` : ''}
+                `;
+            } else if (stage === 'spam') {
+                extraContentHtml = `
+                    <div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300 font-mono">
+                        🛑 Причина отсева: ${escapeHtml(o.score_reason || 'Биржа-прокладка или нецелевой спам')}
+                    </div>
+                `;
+                actionButtonsHtml = `
+                    <button onclick="moveOrderStage(${o.id}, 'new')" class="vc-btn vc-btn-secondary text-xs">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        <span>↩️ Восстановить (В новые)</span>
+                    </button>
+                    <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-secondary text-xs text-emerald-400 border-emerald-500/30">
+                        <i data-lucide="star" class="w-3.5 h-3.5"></i>
+                        <span>В отобранные</span>
+                    </button>
+                `;
+            }
+
+            return `
+                <div class="vc-panel p-4 sm:p-5 space-y-3.5 transition hover:border-white/15">
+                    <!-- Шапка карточки -->
+                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div class="space-y-1.5 min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="vc-badge vc-badge-cyan font-mono">${escapeHtml(o.source_channel)}</span>
+                                ${o.donor_channel_title ? `<span class="vc-badge vc-badge-zinc text-[10px]" title="Первоисточник пересылки">Донор: ${escapeHtml(o.donor_channel_title)}</span>` : ''}
+                                <span class="vc-badge ${nicheBadgeClass} font-mono">${escapeHtml(o.market_niche || 'Разработка')}</span>
+                                <span class="vc-badge vc-badge-neutral font-mono font-medium">${budgetDisplay}</span>
+                                ${o.assigned_account_name ? `<span class="vc-badge vc-badge-indigo font-mono text-[11px]" title="Telegram аккаунт отправителя"><i data-lucide="user-check" class="w-3 h-3 inline mr-1"></i>${escapeHtml(o.assigned_account_name)}</span>` : ''}
                             </div>
 
-                            <!-- Текст заказа -->
-                            <div class="p-3.5 rounded-lg bg-zinc-950/60 border border-white/5 text-xs text-zinc-300 font-sans leading-relaxed">
-                                ${o.clean_text}
-                            </div>
-
-                            <!-- Предложенный AI питч -->
-                            <div class="p-3.5 rounded-xl bg-zinc-900/50 border border-white/5 space-y-2">
-                                <div class="flex items-center justify-between text-xs">
-                                    <span class="text-zinc-300 font-medium flex items-center gap-1.5">
-                                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-400"></i>
-                                        <span>Сгенерированный отклик / Контр-оффер:</span>
-                                    </span>
-                                </div>
-                                <textarea id="pitch_${o.id}" rows="2" class="vc-input w-full text-xs font-sans">${o.proposed_pitch || ''}</textarea>
-                            </div>
-
-                            <!-- Действия -->
-                            <div class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
-                                <button onclick="rejectOrder(${o.id})" class="vc-btn vc-btn-danger text-xs">
-                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                                    <span>Отклонить</span>
-                                </button>
-                                <button onclick="approveOrder(${o.id})" class="vc-btn vc-btn-primary text-xs">
-                                    <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                                    <span>Одобрить и отправить в ЛС</span>
-                                </button>
+                            <!-- Прямой контакт заказчика -->
+                            <div class="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+                                <span class="text-zinc-400">Заказчик:</span>
+                                ${cleanContact ? `
+                                    <div class="inline-flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-lg text-emerald-400 font-mono font-semibold">
+                                        <i data-lucide="user" class="w-3 h-3"></i>
+                                        <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="hover:underline flex items-center gap-1">
+                                            <span>${escapeHtml(cleanContact)}</span>
+                                            <i data-lucide="external-link" class="w-2.5 h-2.5 opacity-60"></i>
+                                        </a>
+                                    </div>
+                                    <button onclick="copyContact('${escapeHtml(cleanContact)}')" class="text-zinc-500 hover:text-zinc-300 transition p-0.5" title="Скопировать контакт">
+                                        <i data-lucide="copy" class="w-3 h-3"></i>
+                                    </button>
+                                ` : `
+                                    <span class="text-zinc-500 italic">Контакт в тексте / не указан</span>
+                                `}
                             </div>
                         </div>
-                    `;
-                }).join('');
 
-                lucide.createIcons();
-            } catch (e) {
-                console.error(e);
+                        <!-- Скоринг и время -->
+                        <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1 shrink-0">
+                            <span class="vc-badge ${scoreBadgeClass} font-mono font-bold text-xs">
+                                ⭐️ ${o.score}/100
+                            </span>
+                            ${timeAgo ? `<span class="text-[10.5px] text-zinc-500 font-mono">${timeAgo}</span>` : ''}
+                        </div>
+                    </div>
+
+                    <!-- Текст вакансии -->
+                    <div class="p-3.5 rounded-xl bg-zinc-950/70 border border-white/5 text-xs text-zinc-200 font-sans leading-relaxed max-h-44 overflow-y-auto whitespace-pre-wrap select-text">
+                        ${escapeHtml(o.clean_text || o.raw_text)}
+                    </div>
+
+                    <!-- Дополнительный контент этапа (питч, селектор ниши, ответ) -->
+                    ${extraContentHtml}
+
+                    <!-- Действия карточки -->
+                    <div class="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-white/5">
+                        ${actionButtonsHtml}
+                    </div>
+                </div>
+            `;
+        }
+
+        async function moveOrderStage(orderId, targetStage, optNiche) {
+            try {
+                const payload = { target_stage: targetStage };
+                if (optNiche) payload.market_niche = optNiche;
+
+                const res = await fetch(`/api/orders/${orderId}/stage`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) throw new Error('Ошибка обновления этапа заказа');
+                loadPipelineOrders();
+            } catch (err) {
+                alert('Не удалось изменить этап заказа: ' + err.message);
             }
+        }
+
+        async function updateCardNiche(orderId, newNiche) {
+            try {
+                await fetch(`/api/orders/${orderId}/stage`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ target_stage: 'review', market_niche: newNiche })
+                });
+                loadPipelineStats();
+            } catch (e) {}
         }
 
         async function approveOrder(id) {
             const customPitch = document.getElementById('pitch_' + id)?.value;
-            const res = await fetch(`/api/orders/${id}/approve`, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ pitch: customPitch })
-            });
-            if (res.ok) refreshAllData();
+            try {
+                const res = await fetch(`/api/orders/${id}/approve`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ pitch: customPitch })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    loadPipelineOrders();
+                } else {
+                    alert('Ошибка отправки: ' + (data.error || 'Не удалось отправить'));
+                }
+            } catch (err) {
+                alert('Сетевая ошибка при отправке питча: ' + err.message);
+            }
         }
 
         async function rejectOrder(id) {
-            const res = await fetch(`/api/orders/${id}/reject`, { method: 'POST' });
-            if (res.ok) refreshAllData();
+            moveOrderStage(id, 'spam');
+        }
+
+        async function simulateOrderReply(orderId) {
+            try {
+                const res = await fetch(`/api/orders/${orderId}/simulate-reply`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ reply_text: 'Здравствуйте! Увидел ваш отклик, интересное предложение. Какая стоимость и сроки реализации?' })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    switchPipelineStage('replied');
+                    setTimeout(() => openDialogModal(orderId), 300);
+                }
+            } catch (err) {
+                alert('Ошибка симуляции ответа: ' + err.message);
+            }
+        }
+
+        async function triggerSimulateReplyForTopOrder() {
+            try {
+                // Ищем первый заказ из этапа sent
+                const res = await fetch('/api/orders?stage=sent&limit=1');
+                const orders = await res.json();
+                if (orders && orders.length > 0) {
+                    await simulateOrderReply(orders[0].id);
+                } else {
+                    // Если нет в sent, берем из qualified
+                    const res2 = await fetch('/api/orders?stage=qualified&limit=1');
+                    const orders2 = await res2.json();
+                    if (orders2 && orders2.length > 0) {
+                        await simulateOrderReply(orders2[0].id);
+                    } else {
+                        alert('Нет доступных заказов для симуляции ответа');
+                    }
+                }
+            } catch (err) {
+                alert('Ошибка симуляции: ' + err.message);
+            }
+        }
+
+        async function openDialogModal(orderId) {
+            currentDialogOrderId = orderId;
+            const modal = document.getElementById('dialogModal');
+            if (!modal) return;
+
+            try {
+                const res = await fetch(`/api/orders/${orderId}/dialog`);
+                if (!res.ok) throw new Error('Не удалось получить данные диалога');
+                const data = await res.json();
+
+                document.getElementById('dialogModalContact').innerText = data.lead_contact || '@неизвестный';
+                document.getElementById('dialogModalChannel').innerText = `Источник: ${data.source_channel}${data.donor_channel_title ? ' (Донор: ' + data.donor_channel_title + ')' : ''}`;
+                document.getElementById('dialogModalNicheBadge').innerText = data.market_niche || 'Разработка';
+                document.getElementById('dialogModalBudget').innerText = `Бюджет: ${data.budget_raw || 'Договорная'}`;
+                document.getElementById('dialogModalTaskText').innerText = data.clean_text;
+
+                document.getElementById('dialogModalSenderAccount').innerText = data.sender_account || 'Наш аккаунт';
+                document.getElementById('dialogModalSentAt').innerText = data.sent_at ? new Date(data.sent_at).toLocaleTimeString() : 'Ранее';
+                document.getElementById('dialogModalSentPitch').innerText = data.sent_pitch || 'Питч отправлен в ЛС';
+
+                document.getElementById('dialogModalRepliedAt').innerText = data.replied_at ? new Date(data.replied_at).toLocaleTimeString() : (data.client_replied ? 'Получен' : 'Ожидается...');
+                document.getElementById('dialogModalRepliedText').innerText = data.replied_message_text || 'Заказчик пока не ответил. Диалог в процессе ожидания.';
+
+                const statusBadge = document.getElementById('dialogModalLeadStatusBadge');
+                if (statusBadge) statusBadge.innerText = data.lead_status || 'NEW';
+
+                const tgLink = document.getElementById('dialogModalTgLink');
+                if (tgLink) {
+                    if (data.telegram_url) {
+                        tgLink.href = data.telegram_url;
+                        tgLink.classList.remove('hidden');
+                    } else {
+                        tgLink.classList.add('hidden');
+                    }
+                }
+
+                // Подсветка активной кнопки лид-статуса
+                ['ANSWERED', 'MEETING_BOOKED', 'WON', 'LOST'].forEach(st => {
+                    const btn = document.getElementById(`leadBtn_${st}`);
+                    if (btn) {
+                        if (data.lead_status === st) btn.classList.add('ring-2', 'ring-emerald-400');
+                        else btn.classList.remove('ring-2', 'ring-emerald-400');
+                    }
+                });
+
+                modal.classList.remove('hidden');
+                lucide.createIcons();
+            } catch (err) {
+                alert('Ошибка открытия диалога: ' + err.message);
+            }
+        }
+
+        function closeDialogModal() {
+            const modal = document.getElementById('dialogModal');
+            if (modal) modal.classList.add('hidden');
+            currentDialogOrderId = null;
+        }
+
+        async function setLeadStatus(newStatus) {
+            if (!currentDialogOrderId) return;
+            try {
+                const res = await fetch(`/api/orders/${currentDialogOrderId}/lead-status`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ lead_status: newStatus })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    const statusBadge = document.getElementById('dialogModalLeadStatusBadge');
+                    if (statusBadge) statusBadge.innerText = newStatus;
+
+                    ['ANSWERED', 'MEETING_BOOKED', 'WON', 'LOST'].forEach(st => {
+                        const btn = document.getElementById(`leadBtn_${st}`);
+                        if (btn) {
+                            if (newStatus === st) btn.classList.add('ring-2', 'ring-emerald-400');
+                            else btn.classList.remove('ring-2', 'ring-emerald-400');
+                        }
+                    });
+                    loadPipelineStats();
+                }
+            } catch (err) {
+                alert('Не удалось обновить статус лида: ' + err.message);
+            }
+        }
+
+        function copyContact(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                alert(`Контакт ${text} скопирован в буфер обмена!`);
+            }).catch(() => {
+                prompt('Скопируйте контакт вручную:', text);
+            });
+        }
+
+        // Совместимый алиас для старых вызовов
+        async function loadPendingOrders() {
+            await loadPipelineStats();
+            await loadPipelineOrders();
         }
 
         async function simulateOrder(scenario) {
@@ -4125,8 +5024,8 @@
         }
 
         setInterval(() => {
-            loadPendingOrders();
-        }, 1000);
+            loadPipelineStats();
+        }, 10000);
 
         // ==========================================
         // НАСТРОЙКИ TELEGRAM API (API ID / API HASH)
@@ -4447,6 +5346,8 @@
         populateAccountSelectors();
         loadTelegramSettings();
         loadAiSettings();
+        loadTargetNiches();
+        switchPipelineStage('new');
     </script>
 </body>
 </html>

@@ -1,31 +1,381 @@
 import io
 import csv
+import json
 import random
+from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Query, Body, Response
-from sqlalchemy import select, func, desc, delete, update
+from sqlalchemy import select, func, desc, delete, update, or_, and_
 from database.connection import get_db_session
-from database.models import Order, TelegramAccount, ChannelStat, AccountDialog, DiscoveredChannel, ForwardDiscoveryRule
+from database.models import Order, TelegramAccount, ChannelStat, AccountDialog, DiscoveredChannel, ForwardDiscoveryRule, SystemSetting
 from services.approval_notifier import notifier
 from services.order_pipeline import process_incoming_message
 from services.ai_service import ai_service
+from services.scoring import classify_market_niche, extract_order_contact
 
 api_router = APIRouter(prefix="/api")
+
+ALL_AVAILABLE_NICHES = [
+    "Telegram Боты",
+    "Python & Backend",
+    "Парсинг & Данные",
+    "Frontend & Web",
+    "Mobile Dev",
+    "Дизайн & UI/UX",
+    "Маркетинг & Трафик",
+    "Копирайтинг"
+]
+
+
+async def get_active_target_niches(session) -> List[str]:
+    """Возвращает список целевых ниш фаундера из системных настроек."""
+    stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
+    res = await session.execute(stmt)
+    setting = res.scalars().first()
+    if setting and setting.value:
+        try:
+            val = json.loads(setting.value)
+            if isinstance(val, list) and val:
+                return val
+        except Exception:
+            pass
+    return ["Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"]
+
+
+@api_router.get("/orders/pipeline-stats")
+async def get_orders_pipeline_stats():
+    """Возвращает счетчики заказов по 6 этапам воронки с учетом выбранных целевых ниш."""
+    async with get_db_session() as session:
+        target_niches = await get_active_target_niches(session)
+
+        # Всего (Новые - весь поток)
+        total_res = await session.execute(select(func.count(Order.id)))
+        total_count = total_res.scalar() or 0
+
+        # 1. Ответ (клиент ответил)
+        res_replied = await session.execute(
+            select(func.count(Order.id)).where(
+                or_(
+                    Order.client_replied == True,
+                    Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
+                )
+            )
+        )
+        count_replied = res_replied.scalar() or 0
+
+        # 2. Откликнулись (отправлен питч в ЛС)
+        res_sent = await session.execute(
+            select(func.count(Order.id)).where(
+                Order.status.in_(["SENT", "OUTREACH_FAILED"]),
+                Order.client_replied != True,
+                ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
+            )
+        )
+        count_sent = res_sent.scalar() or 0
+
+        # 3. Спам (биржи-прокладки, нецелевой спам, отклонено)
+        res_spam = await session.execute(
+            select(func.count(Order.id)).where(
+                Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
+            )
+        )
+        count_spam = res_spam.scalar() or 0
+
+        # 4. Отобраны (целевые ниши, хорошая оценка >= 65, контакт в наличии)
+        res_qualified = await session.execute(
+            select(func.count(Order.id)).where(
+                or_(
+                    Order.status.in_(["APPROVED", "QUALIFIED"]),
+                    and_(
+                        Order.score >= 65,
+                        Order.market_niche.in_(target_niches),
+                        Order.lead_contact.isnot(None)
+                    )
+                ),
+                ~Order.status.in_(["SENT", "OUTREACH_FAILED", "SCAM_PROCLADKA", "REJECTED"]),
+                Order.client_replied != True
+            )
+        )
+        count_qualified = res_qualified.scalar() or 0
+
+        # 5. Проверить (сомнительные заказы, нецелевая ниша, пограничный скоринг < 65 или нет контакта)
+        res_review = await session.execute(
+            select(func.count(Order.id)).where(
+                or_(
+                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE"]),
+                    ~Order.market_niche.in_(target_niches),
+                    Order.market_niche == "Не определена",
+                    Order.score < 65,
+                    Order.lead_contact.is_(None)
+                ),
+                ~Order.status.in_(["SENT", "OUTREACH_FAILED", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
+                Order.client_replied != True
+            )
+        )
+        count_review = res_review.scalar() or 0
+
+        return {
+            "new": total_count,
+            "qualified": count_qualified,
+            "review": count_review,
+            "sent": count_sent,
+            "replied": count_replied,
+            "spam": count_spam
+        }
+
 
 
 @api_router.get("/orders")
 async def get_orders(
-    status: Optional[str] = Query(None),
-    limit: int = Query(50, le=200)
+    stage: Optional[str] = None,
+    status: Optional[str] = None,
+    niche: Optional[str] = None,
+    search: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0
 ):
-    """Возвращает список заказов с фильтрацией по статусу."""
+    """
+    Возвращает список заказов с фильтрацией по 6 этапам воронки:
+    - new: все найденные заказы
+    - qualified: отобраны (высокий скоринг + ниша + контакт)
+    - review: проверить (сомнения, неизвестная ниша или чек)
+    - sent: отправлен отклик в ЛС
+    - replied: заказчик вышел на связь
+    - spam: спам и каналы-прокладки
+    """
     async with get_db_session() as session:
-        stmt = select(Order).order_by(Order.detected_at.desc()).limit(limit)
-        if status:
-            stmt = select(Order).where(Order.status == status).order_by(Order.detected_at.desc()).limit(limit)
+        stmt = select(Order).order_by(Order.detected_at.desc())
+
+        target_niches = await get_active_target_niches(session)
+
+        # Фильтр по этапу воронки
+        if stage == "replied":
+            stmt = stmt.where(
+                or_(
+                    Order.client_replied == True,
+                    Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
+                )
+            )
+        elif stage == "sent":
+            stmt = stmt.where(
+                Order.status.in_(["SENT", "OUTREACH_FAILED"]),
+                Order.client_replied != True,
+                ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
+            )
+        elif stage == "spam":
+            stmt = stmt.where(
+                Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
+            )
+        elif stage == "qualified":
+            stmt = stmt.where(
+                or_(
+                    Order.status.in_(["APPROVED", "QUALIFIED"]),
+                    and_(
+                        Order.score >= 65,
+                        Order.market_niche.in_(target_niches),
+                        Order.lead_contact.isnot(None)
+                    )
+                ),
+                ~Order.status.in_(["SENT", "OUTREACH_FAILED", "SCAM_PROCLADKA", "REJECTED"]),
+                Order.client_replied != True
+            )
+        elif stage == "review":
+            stmt = stmt.where(
+                or_(
+                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE"]),
+                    ~Order.market_niche.in_(target_niches),
+                    Order.market_niche == "Не определена",
+                    Order.score < 65,
+                    Order.lead_contact.is_(None)
+                ),
+                ~Order.status.in_(["SENT", "OUTREACH_FAILED", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
+                Order.client_replied != True
+            )
+        elif stage == "new":
+            # Весь поток входящих
+            pass
+        elif status:
+            stmt = stmt.where(Order.status == status)
+
+        # Фильтр по нише
+        if niche and niche != "all":
+            stmt = stmt.where(Order.market_niche == niche)
+
+        # Поиск по тексту или контакту
+        if search and search.strip():
+            q = f"%{search.strip()}%"
+            stmt = stmt.where(
+                or_(
+                    Order.clean_text.ilike(q),
+                    Order.author_username.ilike(q),
+                    Order.lead_contact.ilike(q),
+                    Order.source_channel.ilike(q)
+                )
+            )
+
+        stmt = stmt.offset(offset).limit(limit)
         res = await session.execute(stmt)
         orders = res.scalars().all()
         return [o.to_dict() for o in orders]
+
+
+@api_router.post("/orders/{order_id}/stage")
+async def update_order_stage(
+    order_id: int,
+    payload: Dict[str, Any] = Body(default={})
+):
+    """
+    Перемещение заказа между этапами воронки (Отобраны, Проверить, Спам, Новые, Ответ).
+    """
+    target_stage = payload.get("target_stage")
+    niche = payload.get("market_niche")
+    contact = payload.get("lead_contact")
+
+    async with get_db_session() as session:
+        stmt = select(Order).where(Order.id == order_id)
+        res = await session.execute(stmt)
+        order = res.scalars().first()
+        if not order:
+            raise HTTPException(status_code=404, detail="Заказ не найден")
+
+        if niche:
+            order.market_niche = niche
+        if contact:
+            order.lead_contact = contact
+
+        now = datetime.now(timezone.utc)
+        if target_stage == "qualified":
+            order.status = "APPROVED"
+            order.decision_at = now
+        elif target_stage == "review":
+            order.status = "NEEDS_REVIEW"
+            order.decision_at = now
+        elif target_stage == "spam":
+            order.status = "REJECTED"
+            order.decision_at = now
+        elif target_stage == "new":
+            order.status = "NEW"
+            order.client_replied = False
+        elif target_stage == "sent":
+            order.status = "SENT"
+            order.sent_at = now
+        elif target_stage == "replied":
+            order.client_replied = True
+            order.lead_status = "ANSWERED"
+            order.replied_at = now
+            if payload.get("reply_text"):
+                order.replied_message_text = payload.get("reply_text")
+
+        await session.commit()
+        order_dict = order.to_dict()
+
+    await notifier.broadcast_ws("ORDER_STAGE_CHANGED", order_dict)
+    return {"success": True, "order": order_dict}
+
+
+@api_router.post("/orders/{order_id}/simulate-reply")
+async def simulate_order_reply(
+    order_id: int,
+    payload: Dict[str, Any] = Body(default={})
+):
+    """
+    Симулирует реальный ответ заказчика в ЛС для живой проверки колонки «Ответ» и просмотра диалога.
+    """
+    reply_text = payload.get(
+        "reply_text",
+        "Здравствуйте! Увидел ваш отклик, интересное предложение. Какая стоимость и сроки реализации?"
+    )
+
+    async with get_db_session() as session:
+        stmt = select(Order).where(Order.id == order_id)
+        res = await session.execute(stmt)
+        order = res.scalars().first()
+        if not order:
+            raise HTTPException(status_code=404, detail="Заказ не найден")
+
+        order.client_replied = True
+        order.lead_status = "ANSWERED"
+        order.replied_at = datetime.now(timezone.utc)
+        order.replied_message_text = reply_text
+        if not order.sent_pitch:
+            order.sent_pitch = order.proposed_pitch or "Привет! Готов быстро и надежно реализовать твой проект на Python."
+        if order.status not in ["SENT", "APPROVED"]:
+            order.status = "SENT"
+
+        await session.commit()
+        order_dict = order.to_dict()
+
+    await notifier.broadcast_ws("ORDER_REPLIED", order_dict)
+    return {"success": True, "order": order_dict}
+
+
+@api_router.get("/orders/{order_id}/dialog")
+async def get_order_dialog(order_id: int):
+    """
+    Возвращает полную историю и контекст диалога с заказчиком для модального окна.
+    """
+    async with get_db_session() as session:
+        stmt = select(Order).where(Order.id == order_id)
+        res = await session.execute(stmt)
+        order = res.scalars().first()
+        if not order:
+            raise HTTPException(status_code=404, detail="Заказ не найден")
+
+        contact = order.lead_contact or (f"@{order.author_username}" if order.author_username else None)
+        tg_username = contact.lstrip("@") if contact else None
+
+        # Ищем информацию об отправлявшем аккаунте
+        sender_phone = None
+        if order.assigned_account_id:
+            res_acc = await session.execute(
+                select(TelegramAccount).where(TelegramAccount.id == order.assigned_account_id)
+            )
+            acc = res_acc.scalars().first()
+            if acc:
+                sender_phone = acc.phone or acc.username
+
+        return {
+            "order_id": order.id,
+            "source_channel": order.source_channel,
+            "donor_channel_title": order.donor_channel_title,
+            "market_niche": order.market_niche or classify_market_niche(order.clean_text),
+            "clean_text": order.clean_text,
+            "budget_raw": order.budget_raw or "Договорная",
+            "score": order.score,
+            "lead_contact": contact,
+            "telegram_url": f"https://t.me/{tg_username}" if tg_username else None,
+            "sent_pitch": order.sent_pitch or order.proposed_pitch,
+            "sent_at": order.sent_at.isoformat() if order.sent_at else None,
+            "client_replied": order.client_replied,
+            "replied_at": order.replied_at.isoformat() if order.replied_at else None,
+            "replied_message_text": order.replied_message_text or "Заказчик пока не ответил. Ожидаем ответное сообщение...",
+            "lead_status": order.lead_status or "NEW",
+            "sender_account": sender_phone or "Пул аутрич-аккаунтов"
+        }
+
+
+@api_router.post("/orders/{order_id}/lead-status")
+async def update_lead_status(
+    order_id: int,
+    payload: Dict[str, Any] = Body(default={})
+):
+    """
+    Обновляет статус лида в воронке (ANSWERED, MEETING_BOOKED, WON, LOST).
+    """
+    new_status = payload.get("lead_status", "ANSWERED")
+    async with get_db_session() as session:
+        stmt = select(Order).where(Order.id == order_id)
+        res = await session.execute(stmt)
+        order = res.scalars().first()
+        if not order:
+            raise HTTPException(status_code=404, detail="Заказ не найден")
+
+        order.lead_status = new_status
+        await session.commit()
+        order_dict = order.to_dict()
+
+    await notifier.broadcast_ws("LEAD_STATUS_UPDATED", order_dict)
+    return {"success": True, "lead_status": new_status, "order": order_dict}
 
 
 @api_router.post("/orders/{order_id}/approve")
@@ -1175,6 +1525,91 @@ async def api_clean_spam_dialogs(payload: Dict[str, Any] = Body(default={})):
         ban_spammers=bool(ban_spammers),
         max_dialogs_to_scan=int(limit)
     )
+
+
+# --- Управление нишами воронки, черным списком и рекомендациями Telegram ---
+
+@api_router.get("/settings/niches")
+async def get_target_niches_endpoint():
+    """Возвращает список всех доступных ниш и текущих активных ниш фаундера."""
+    async with get_db_session() as session:
+        active = await get_active_target_niches(session)
+        return {
+            "available_niches": ALL_AVAILABLE_NICHES,
+            "target_niches": active
+        }
+
+
+@api_router.post("/settings/niches")
+async def save_target_niches_endpoint(payload: Dict[str, Any] = Body(...)):
+    """Сохраняет мультиселект целевых ниш для воронки заказов."""
+    selected = payload.get("niches", [])
+    if not isinstance(selected, list):
+        raise HTTPException(status_code=400, detail="Поле niches должно быть массивом строк")
+
+    cleaned = [n for n in selected if n in ALL_AVAILABLE_NICHES]
+    if not cleaned:
+        cleaned = ["Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"]
+
+    async with get_db_session() as session:
+        stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
+        res = await session.execute(stmt)
+        setting = res.scalars().first()
+        if setting:
+            setting.value = json.dumps(cleaned, ensure_ascii=False)
+            setting.updated_at = datetime.now(timezone.utc)
+        else:
+            setting = SystemSetting(
+                key="target_niches",
+                value=json.dumps(cleaned, ensure_ascii=False)
+            )
+            session.add(setting)
+        await session.commit()
+
+    await notifier.broadcast_ws("NICHES_UPDATED", {"target_niches": cleaned})
+    return {"status": "ok", "success": True, "target_niches": cleaned}
+
+
+@api_router.post("/channels/blacklist")
+async def blacklist_channel_endpoint(payload: Dict[str, Any] = Body(...)):
+    """
+    Автоматически отписывает все аккаунты от спам-источника,
+    помечает его в базе (is_blacklisted=True) и навсегда блокирует повторную подписку.
+    """
+    from services.channel_manager import channel_manager
+    channel_name = payload.get("channel_name") or payload.get("username") or payload.get("channel")
+    reason = payload.get("reason", "Обнаружен спам / скам-рефералки")
+    if not channel_name:
+        raise HTTPException(status_code=400, detail="Укажите channel_name для добавления в черный список")
+
+    result = await channel_manager.unsubscribe_and_blacklist_channel(channel_name, reason)
+    return result
+
+
+@api_router.post("/channels/discover-recommendations")
+async def discover_channel_recommendations_endpoint(payload: Dict[str, Any] = Body(default={})):
+    """
+    Запускает сбор нативных рекомендаций Telegram (GetChannelRecommendationsRequest)
+    с обязательной проверкой релевантности (бизнес-чаты, IT, нетворкинг) и отсечением развлекательного мусора.
+    """
+    from services.channel_manager import channel_manager
+    account_id = payload.get("account_id")
+    max_probe = payload.get("max_channels_to_probe", 5)
+    res = await channel_manager.fetch_recommended_sources(account_id=account_id, max_channels_to_probe=max_probe)
+    return res
+
+
+@api_router.post("/orders/reset-and-harvest")
+async def reset_and_harvest_orders_endpoint(payload: Dict[str, Any] = Body(default={})):
+    """
+    Очищает старые исторические заказы (DELETE FROM orders) и собирает свежие
+    последние 5 постов за сегодня (последние 24 часа) из активных мониторимых источников.
+    """
+    from services.channel_manager import channel_manager
+    max_posts = payload.get("max_posts_per_dialog", 5)
+    res = await channel_manager.reset_and_harvest_fresh_today(max_posts_per_dialog=max_posts)
+    return res
+
 
 
 

@@ -4,6 +4,111 @@ from services.deduplication import is_scam_procladka, clean_message_text
 from services.pitch_generator import generate_pitch
 
 
+def classify_market_niche(text: str) -> str:
+    """
+    Автоматическая классификация ниши / категории рынка по тексту вакансии.
+    """
+    if not text:
+        return "Не определена"
+    t = text.lower()
+    # 1. Сбор данных / Парсинг / AI
+    if any(k in t for k in ["парсер", "парсинг", "скрейп", "scraping", "сбор данных", "краулер", "выгрузк"]):
+        return "Парсинг & Данные"
+    # 2. Telegram боты
+    if any(k in t for k in ["телеграм бот", "telegram бот", "tg bot", "aiogram", "telethon", "pyrogram", "бот в тг", "бота в тг"]):
+        return "Telegram Боты"
+    # 3. Python & Backend
+    if any(k in t for k in ["python", "пайтон", "питон", "fastapi", "django", "flask", "бэкенд", "backend", "fast api"]):
+        return "Python & Backend"
+    # 4. Frontend & Web
+    if any(k in t for k in ["frontend", "фронтенд", "react", "vue", "next.js", "верстк", "html", "css", "веб-сайт", "лендинг", "fullstack", "full stack"]):
+        return "Frontend & Web"
+    # 5. Mobile Dev
+    if any(k in t for k in ["flutter", "react native", "ios", "android", "мобильн", "swift", "kotlin"]):
+        return "Mobile Dev"
+    # 6. Дизайн & UI/UX
+    if any(k in t for k in ["дизайн", "figma", "ui/ux", "логотип", "баннер", "интерфейс", "карточк"]):
+        return "Дизайн & UI/UX"
+    # 7. Маркетинг & Трафик
+    if any(k in t for k in ["маркетинг", "smm", "трафик", "таргет", "реклам", "seo", "арбитраж"]):
+        return "Маркетинг & Трафик"
+    # 8. Боты общего плана
+    if any(k in t for k in ["бот", "bot"]):
+        return "Telegram Боты"
+    # 9. Копирайтинг & Тексты
+    if any(k in t for k in ["копирайт", "рерайт", "стать", "текст"]):
+        return "Копирайтинг"
+    return "Не определена"
+
+
+def extract_order_contact(author_username: Optional[str], text: str, lead_contact: Optional[str] = None) -> Optional[str]:
+    """
+    Извлекает прямой контакт заказчика из username или текста вакансии.
+    """
+    if lead_contact and lead_contact.strip():
+        return lead_contact.strip()
+    if author_username and author_username.strip():
+        u = author_username.strip().lstrip('@')
+        if len(u) >= 3:
+            return '@' + u
+    if text:
+        m = re.search(r'(@[a-zA-Z0-9_]{4,32})', text)
+        if m:
+            return m.group(1)
+        m_url = re.search(r't\.me/([a-zA-Z0-9_]{4,32})', text)
+        if m_url:
+            return '@' + m_url.group(1)
+    return None
+
+
+def compute_order_stage(order_dict_or_obj: Any) -> str:
+    """
+    Вычисляет этап воронки для заказа:
+    - replied: клиент ответил (или статус лида ANSWERED / REPLIED / MEETING_BOOKED)
+    - sent: отправлен питч в ЛС (SENT или OUTREACH_FAILED)
+    - spam: спам / биржи-прокладки / отклонен (SCAM_PROCLADKA, REJECTED)
+    - qualified: отобранные целевые заказы (APPROVED, QUALIFIED или score >= 70 с контактом и нишей)
+    - review: заказы с сомнением (NEEDS_REVIEW, BORDERLINE, score < 70, нет ниши или контакта)
+    - new: новые входящие заказы
+    """
+    if isinstance(order_dict_or_obj, dict):
+        d = order_dict_or_obj
+        status = d.get("status")
+        score = d.get("score") or 0
+        niche = d.get("market_niche") or "Не определена"
+        contact = d.get("lead_contact")
+        client_replied = d.get("client_replied")
+        lead_status = d.get("lead_status")
+    else:
+        status = getattr(order_dict_or_obj, "status", None)
+        score = getattr(order_dict_or_obj, "score", 0) or 0
+        niche = getattr(order_dict_or_obj, "market_niche", None) or "Не определена"
+        contact = getattr(order_dict_or_obj, "lead_contact", None)
+        client_replied = getattr(order_dict_or_obj, "client_replied", False)
+        lead_status = getattr(order_dict_or_obj, "lead_status", None)
+
+    if client_replied or (lead_status and lead_status in ["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"]):
+        return "replied"
+    if status in ["SENT", "OUTREACH_FAILED"]:
+        return "sent"
+    if status in ["SCAM_PROCLADKA", "REJECTED"]:
+        return "spam"
+    if status in ["APPROVED", "QUALIFIED"]:
+        return "qualified"
+    if status in ["NEEDS_REVIEW", "BORDERLINE"]:
+        return "review"
+    if status in ["NEW", "DETECTED"]:
+        return "new"
+
+    # Авто-квалификация для неразобранных / исторических заказов:
+    if score >= 70 and contact and niche != "Не определена":
+        return "qualified"
+    elif niche == "Не определена" or score < 70 or not contact:
+        return "review"
+    else:
+        return "new"
+
+
 def extract_budget(text: str) -> Tuple[Optional[str], Optional[float]]:
     """
     Извлекает строку бюджета и числовой эквивалент в рублях.
@@ -51,6 +156,7 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
             "score": 0,
             "status": "SCAM_PROCLADKA",
             "score_reason": scam_reason,
+            "market_niche": "Спам / Прокладка",
             "budget_raw": None,
             "budget_rub": None,
             "is_underpriced": False,
@@ -63,6 +169,7 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
     budget_raw, budget_rub = extract_budget(clean_text)
 
     # 3. Анализ стека и категории
+    market_niche = classify_market_niche(clean_text)
     is_python_related = any(k in lower for k in ["python", "пайтон", "питон", "telethon", "fastapi", "django", "парсер", "бот", "ai", "сбор", "скрипт", "скрейп"])
     is_design_or_copy = any(k in lower for k in [
         "копирайт", "дизайн карточек", "набор текста", "курсов", "диплом", "рерайт",
@@ -88,6 +195,7 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
             "score": score,
             "status": "REJECTED",
             "score_reason": "; ".join(reasons),
+            "market_niche": market_niche,
             "budget_raw": budget_raw,
             "budget_rub": budget_rub,
             "is_underpriced": False,
@@ -96,22 +204,22 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
             "proposed_pitch": None
         }
 
-    # 4. Детект неадекватных/нищебродских заказов («аналог Telegram за 5000 рублей»)
+    # 4. Анализ бюджета и скоринг: низкий чек не пугает — обсуждаем с клиентом объем и MVP
     if is_highload_complex and (budget_rub is not None and budget_rub <= 15000):
-        score = 25
+        score = 65
         is_underpriced = True
         display_budget = budget_raw if budget_raw else f"{int(budget_rub)} ₽"
-        reasons.append(f"Неадекватный бюджет: комплексная платформа за {display_budget}")
+        reasons.append(f"Комплексная задача ({display_budget}) — предложить поэтапный MVP в диалоге")
     elif is_highload_complex and (budget_rub is None or budget_rub <= 30000):
-        score = 30
+        score = 70
         is_underpriced = True
-        reasons.append("Сложная архитектура мессенджера/соцсети при сомнительном чеке")
-    elif budget_rub is not None and budget_rub < 1500 and is_python_related:
-        score = 28
+        reasons.append("Сложная архитектура — обсудить детали ТЗ и разбить на спринты")
+    elif budget_rub is not None and budget_rub < 3000 and is_python_related:
+        score = 70
         is_underpriced = True
-        reasons.append(f"Крайне низкий чек для разработки ({int(budget_rub)} ₽)")
+        reasons.append(f"Стартовый бюджет ({int(budget_rub)} ₽) — отличный повод для быстрого первого касания и апселла")
     elif is_python_related:
-        score = 75
+        score = 80
         reasons.append("Целевой стек разработки (Python / Bots / Scraping)")
         if budget_rub and budget_rub >= 20000:
             score += 15
@@ -120,8 +228,8 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
             score += 5
             reasons.append("Гибкий бюджет (по договоренности)")
     else:
-        score = 45
-        reasons.append("Общая разработка без детального стека")
+        score = 60
+        reasons.append("Общая разработка без детального стека (уточнить задачу в ЛС)")
 
     score = max(0, min(100, score))
 
@@ -142,6 +250,7 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
         "score": score,
         "status": status,
         "score_reason": "; ".join(reasons) if reasons else "Базовый скоринг",
+        "market_niche": market_niche,
         "budget_raw": budget_raw,
         "budget_rub": budget_rub,
         "is_underpriced": is_underpriced,

@@ -6,6 +6,7 @@ from database.connection import get_db_session
 from database.models import Order, ChannelStat
 from services.ai_service import ai_service
 from services.approval_notifier import notifier
+from services.scoring import extract_order_contact
 
 
 async def process_incoming_message(
@@ -23,6 +24,7 @@ async def process_incoming_message(
     - Мгновенное оповещение фаундера (SLA 5 минут)
     """
     eval_result = await ai_service.analyze_and_pitch(raw_text, source_channel=source_channel)
+    extracted_contact = extract_order_contact(author_username, raw_text)
     
     async with get_db_session() as session:
         # Сохраняем заказ в БД
@@ -31,6 +33,8 @@ async def process_incoming_message(
             source_message_id=source_message_id,
             author_username=author_username,
             author_id=author_id,
+            lead_contact=extracted_contact,
+            market_niche=eval_result.get("market_niche"),
             raw_text=raw_text,
             clean_text=eval_result["clean_text"],
             budget_raw=eval_result["budget_raw"],
@@ -65,11 +69,24 @@ async def process_incoming_message(
         channel.last_post_at = datetime.now(timezone.utc)
         if eval_result["status"] == "SCAM_PROCLADKA":
             channel.spam_detected = (channel.spam_detected or 0) + 1
+            channel.is_blacklisted = True
+            channel.blacklist_reason = eval_result.get("score_reason") or "Спам / скам-прокладка"
         elif eval_result["score"] >= 75:
             channel.high_score_orders = (channel.high_score_orders or 0) + 1
 
         await session.commit()
         order_dict = order.to_dict()
+
+    # Если обнаружен спам или скам-прокладка — автоматическая отписка со всех аккаунтов и блокировка
+    if eval_result["status"] == "SCAM_PROCLADKA":
+        try:
+            from services.channel_manager import channel_manager
+            await channel_manager.unsubscribe_and_blacklist_channel(
+                channel_name_or_username=source_channel,
+                reason=eval_result.get("score_reason") or "Спам / скам-прокладка"
+            )
+        except Exception as e:
+            print(f"Ошибка авто-отписки от спам-канала {source_channel}: {e}")
 
     # Если требуется ручной аппрув (неадекватный бюджет или спорный заказ) — триггерим алерт фаундеру
     if eval_result["requires_approval"]:
