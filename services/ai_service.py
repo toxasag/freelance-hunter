@@ -93,6 +93,7 @@ class AIService:
 
         return {
             "active_provider": self.active_provider,
+            "generate_pitches": getattr(settings, "generate_pitches", False),
             "gemini": {
                 "configured": has_gemini,
                 "keys_count": gemini_count,
@@ -260,14 +261,18 @@ class AIService:
             heuristic_res["ai_model"] = "heuristic_v1"
             return heuristic_res
 
-        # 2. Пытаемся обогатить через Gemini или OpenAI
-        ai_pitch = await self._generate_ai_pitch(raw_text, heuristic_res)
-        if ai_pitch:
-            heuristic_res["proposed_pitch"] = ai_pitch
-            heuristic_res["ai_used"] = True
-            heuristic_res["ai_model"] = self.openai_model if self.active_provider == "openai" else self.gemini_model
+        # 2. Пытаемся обогатить через Gemini или OpenAI только если включена генерация откликов
+        if getattr(settings, "generate_pitches", False):
+            ai_pitch = await self._generate_ai_pitch(raw_text, heuristic_res)
+            if ai_pitch:
+                heuristic_res["proposed_pitch"] = ai_pitch
+                heuristic_res["ai_used"] = True
+                heuristic_res["ai_model"] = self.openai_model if self.active_provider == "openai" else self.gemini_model
+            else:
+                heuristic_res["ai_used"] = False
         else:
             heuristic_res["ai_used"] = False
+            heuristic_res["proposed_pitch"] = None
 
         return heuristic_res
 
@@ -351,7 +356,8 @@ class AIService:
         openai_base_url: Optional[str] = None,
         openai_api_key: Optional[str] = None,
         openai_model: Optional[str] = None,
-        ai_provider: Optional[str] = None
+        ai_provider: Optional[str] = None,
+        generate_pitches: Optional[bool] = None
     ):
         """Сохраняет настройки ИИ-провайдеров в файл .env."""
         env_path = ".env"
@@ -378,13 +384,17 @@ class AIService:
         if ai_provider is not None and ai_provider.strip():
             self.active_provider = ai_provider.strip()
 
+        if generate_pitches is not None:
+            settings.generate_pitches = bool(generate_pitches)
+
         updates = {
             "GEMINI_API_KEYS": ",".join(self.gemini_pool.keys),
             "GEMINI_MODEL": self.gemini_model,
             "OPENAI_BASE_URL": self.openai_base_url,
             "OPENAI_API_KEY": self.openai_api_key,
             "OPENAI_MODEL": self.openai_model,
-            "AI_PROVIDER": self.active_provider
+            "AI_PROVIDER": self.active_provider,
+            "GENERATE_PITCHES": "true" if getattr(settings, "generate_pitches", False) else "false"
         }
 
         found = set()

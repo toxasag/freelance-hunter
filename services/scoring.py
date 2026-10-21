@@ -1,5 +1,6 @@
 import re
 from typing import Dict, Any, Optional, Tuple
+from config import settings
 from services.deduplication import is_scam_procladka, clean_message_text
 from services.pitch_generator import generate_pitch
 
@@ -238,13 +239,15 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
     requires_approval = (20 <= score < 80) or is_underpriced
     status = "PENDING_APPROVAL" if requires_approval else ("APPROVED" if score >= 80 else "REJECTED")
 
-    # Формируем питч
-    proposed_pitch = generate_pitch(
-        clean_text,
-        score=score,
-        budget_raw=budget_raw,
-        is_underpriced=is_underpriced
-    )
+    # Формируем питч только если явно включена генерация в настройках
+    proposed_pitch = None
+    if getattr(settings, "generate_pitches", False):
+        proposed_pitch = generate_pitch(
+            clean_text,
+            score=score,
+            budget_raw=budget_raw,
+            is_underpriced=is_underpriced
+        )
 
     return {
         "score": score,

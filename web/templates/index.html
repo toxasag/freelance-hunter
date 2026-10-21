@@ -1412,6 +1412,23 @@
                         </div>
 
                         <div class="space-y-4">
+                            <!-- Переключатель генерации откликов -->
+                            <div class="p-3 bg-zinc-900/50 border border-white/5 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                <div class="space-y-0.5">
+                                    <div class="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
+                                        <i data-lucide="message-square" class="w-3.5 h-3.5 text-amber-400"></i>
+                                        <span>Генерация откликов / питчей:</span>
+                                    </div>
+                                    <p class="text-[11px] text-zinc-400">
+                                        Режим проверки системы: когда выключено, отклики не генерируются — система работает как чистый радар и спам-фильтр.
+                                    </p>
+                                </div>
+                                <select id="aiSelectGeneratePitches" class="vc-input w-full sm:w-48 font-sans text-xs cursor-pointer">
+                                    <option value="false" selected>🚫 Выключена (Только радар)</option>
+                                    <option value="true">✨ Включена (Авто-питчи)</option>
+                                </select>
+                            </div>
+
                             <!-- Выбор провайдера -->
                             <div class="space-y-1.5">
                                 <label class="text-xs font-semibold text-zinc-300 flex items-center justify-between">
@@ -4387,28 +4404,32 @@
                         <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
                         <span>На проверку</span>
                     </button>
-                    <button onclick="approveOrder(${o.id})" class="vc-btn vc-btn-primary text-xs" title="Сразу отправить питч в ЛС">
-                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                        <span>Отправить питч</span>
-                    </button>
+                    ${cleanContact ? `
+                    <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-ghost text-xs text-zinc-300 hover:text-white" title="Открыть диалог в Telegram">
+                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                        <span>В Telegram</span>
+                    </a>
+                    ` : ''}
                     <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-danger text-xs" title="Переместить в спам">
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         <span>В спам</span>
                     </button>
                 `;
             } else if (stage === 'qualified') {
-                extraContentHtml = `
-                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1.5">
-                        <div class="flex items-center justify-between text-xs text-zinc-300 font-medium">
-                            <span class="flex items-center gap-1.5 text-emerald-400">
-                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                                <span>Сгенерированный отклик / Питч в ЛС:</span>
-                            </span>
-                            <span class="text-[10px] text-zinc-500">Можно отредактировать перед отправкой</span>
+                if (o.proposed_pitch && o.proposed_pitch.trim()) {
+                    extraContentHtml = `
+                        <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1.5">
+                            <div class="flex items-center justify-between text-xs text-zinc-300 font-medium">
+                                <span class="flex items-center gap-1.5 text-emerald-400">
+                                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                    <span>Черновик отклика в ЛС:</span>
+                                </span>
+                                <span class="text-[10px] text-zinc-500">Можно отредактировать</span>
+                            </div>
+                            <textarea id="pitch_${o.id}" rows="2" class="vc-input w-full text-xs font-sans">${escapeHtml(o.proposed_pitch)}</textarea>
                         </div>
-                        <textarea id="pitch_${o.id}" rows="2" class="vc-input w-full text-xs font-sans">${escapeHtml(o.proposed_pitch || o.sent_pitch || 'Привет! Готов качественно и в срок реализовать эту задачу. Опыт в Python и ботах более 3 лет, пишите!')}</textarea>
-                    </div>
-                `;
+                    `;
+                }
                 actionButtonsHtml = `
                     <button onclick="moveOrderStage(${o.id}, 'review')" class="vc-btn vc-btn-secondary text-xs text-amber-400" title="Вернуть на проверку">
                         <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
@@ -4418,10 +4439,14 @@
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         <span>В спам</span>
                     </button>
-                    <button onclick="approveOrder(${o.id})" class="vc-btn vc-btn-primary text-xs">
-                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                        <span>Отправить в ЛС ${cleanContact ? `(${cleanContact})` : ''}</span>
-                    </button>
+                    ${cleanContact ? `
+                    <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-primary text-xs" title="Открыть диалог в Telegram">
+                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                        <span>Открыть в Telegram (${cleanContact})</span>
+                    </a>
+                    ` : `
+                    <span class="text-xs text-zinc-500 italic py-1 px-2">Контакт не указан в посте</span>
+                    `}
                 `;
             } else if (stage === 'review') {
                 extraContentHtml = `
@@ -5195,9 +5220,13 @@
                 const openAiModelEl = document.getElementById('aiStatusOpenAiModel');
                 const openAiUrlEl = document.getElementById('aiStatusOpenAiUrl');
                 const providerSel = document.getElementById('aiSelectProvider');
+                const genPitchesSel = document.getElementById('aiSelectGeneratePitches');
 
                 if (providerSel && data.active_provider) {
                     providerSel.value = data.active_provider;
+                }
+                if (genPitchesSel && data.generate_pitches !== undefined) {
+                    genPitchesSel.value = data.generate_pitches ? 'true' : 'false';
                 }
 
                 if (modeBadge) {
@@ -5278,6 +5307,7 @@
 
         async function saveAiSettingsForm() {
             const provider = document.getElementById('aiSelectProvider').value;
+            const generatePitches = document.getElementById('aiSelectGeneratePitches').value === 'true';
             const geminiKeys = document.getElementById('aiInputGeminiKeys').value.trim();
             const geminiModelEl = document.getElementById('aiInputGeminiModel');
             const geminiModel = geminiModelEl ? geminiModelEl.value.trim() : 'gemini-3-flash-preview';
@@ -5297,6 +5327,7 @@
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({
                         ai_provider: provider,
+                        generate_pitches: generatePitches,
                         gemini_keys: geminiKeys || null,
                         gemini_model: geminiModel,
                         openai_base_url: openaiBaseUrl,

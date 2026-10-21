@@ -1329,6 +1329,7 @@ async def save_ai_settings(payload: Dict[str, Any] = Body(...)):
     openai_api_key = payload.get("openai_api_key", "")
     openai_model = payload.get("openai_model", "gpt-4o-mini")
     ai_provider = payload.get("ai_provider", "auto")
+    generate_pitches = payload.get("generate_pitches")
 
     ai_service.save_settings_to_env(
         gemini_keys_raw=gemini_keys,
@@ -1336,7 +1337,8 @@ async def save_ai_settings(payload: Dict[str, Any] = Body(...)):
         openai_base_url=openai_base_url,
         openai_api_key=openai_api_key,
         openai_model=openai_model,
-        ai_provider=ai_provider
+        ai_provider=ai_provider,
+        generate_pitches=generate_pitches
     )
 
     return {
