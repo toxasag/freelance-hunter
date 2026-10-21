@@ -244,7 +244,7 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
             "proposed_pitch": None
         }
 
-    # 5. Отсев непрофильного мусора (студенческие домашки, нелегальщина, физический труд)
+    # 5. Отсев непрофильного мусора (студенческие домашки, нелегальщина, физический труд, аренда жилья)
     is_illegal = any(k in lower for k in [
         "водительск", "прав а", "права рф", "курьер наличных", "дроп", "обнал", "куплю тинькофф",
         "куплю райф", "куплю альфа", "куплю карты", "18+ дроп"
@@ -255,11 +255,18 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
     is_manual_labor = any(k in lower for k in [
         "уборка", "клининг", "прибиральниц", "грузчик", "разнорабоч", "фасовщи", "упаковщи", "склад", "ранер", "посудомой"
     ])
+    is_housing_rental = any(k in lower for k in [
+        "аренда квартир", "сдам квартир", "сниму квартир", "сдам комнат", "сниму комнат",
+        "койко мест", "kvartira", "хона берилади", "топширилади", "жилье", "посуточно",
+        "комната топширилади", "квартира kerak", "ayol kishiga kvartira", "икки хонали", "квартира", "комнату"
+    ])
 
-    if is_illegal or is_student_homework or is_manual_labor:
+    if is_illegal or is_student_homework or is_manual_labor or is_housing_rental:
         reason_desc = (
             "Нелегальные услуги / дропы" if is_illegal else (
-                "Студенческие работы / рефераты" if is_student_homework else "Неквалифицированный / физический труд"
+                "Студенческие работы / рефераты" if is_student_homework else (
+                    "Аренда жилья / бытовые объявления" if is_housing_rental else "Неквалифицированный / физический труд"
+                )
             )
         )
         return {
