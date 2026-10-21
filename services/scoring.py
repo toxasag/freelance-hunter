@@ -1,58 +1,223 @@
 import re
+import unicodedata
 from typing import Dict, Any, Optional, Tuple
 from config import settings
 from services.deduplication import is_scam_procladka, clean_message_text
 from services.pitch_generator import generate_pitch
 
 
+def normalize_text(text: str) -> str:
+    """
+    Нормализует Unicode (NFKC) для устранения шрифтовых трюков спамеров
+    (математические жирные шрифты, псевдо-капс, нестандартные символы).
+    """
+    if not text:
+        return ""
+    norm = unicodedata.normalize("NFKC", text)
+    return (
+        norm.replace("ᴍ", "m")
+        .replace("ʀ", "r")
+        .replace("ᴏ", "o")
+        .replace("ʙ", "b")
+        .replace("ᴛ", "t")
+        .replace("ᴄ", "c")
+        .replace("ʏ", "y")
+        .replace("ᴘ", "p")
+    )
+
+
+# Паттерны продавцов, спамеров, предложений услуг исполнителей и серого рынка (НЕ заказчики)
+SELLER_AND_SPAM_PATTERNS = [
+    # 1. Продажа подписок, цифровых товаров, софта
+    (
+        r"(?:the\s+ultimate\s+digital\s+deals|claude\s+ai|chatgpt\s+plus|openai\s+chatgpt|spotify\s+premium|youtube\s+premium|discord\s+nitro|github\s+copilot)",
+        "Продажа подписок / аккаунтов (Digital Deals)"
+    ),
+    (
+        r"(?:продажа\s+tg\s+аккаунтов|продажа\s+тг\s+аккаунтов|продажа\s+аккаунтов|купить\s+аккаунт|аккаунт[а-я]*\s+с\s+отлег|session\+json|tdata|физы|авторег[и]?|саморег[и]?)",
+        "Продажа Telegram-аккаунтов / сессий"
+    ),
+    (
+        r"(?:верифицированные\s+аккаунты|крипто-биржи\s+okx|аккаунты\s+бирж|купить\s+прокси|прокси\s+с\s+которыми\s+пускает|прокси\s+для\s+парсинга|номер[а-я]*\s+под\s+смс|смс\s+активац)",
+        "Продажа аккаунтов / номеров / прокси"
+    ),
+    (
+        r"(?:в\s+наличии.*(?:адалт|групп|доски|базы|аккаунты|подписки))",
+        "Продажа баз / досок / аккаунтов"
+    ),
+
+    # 2. Спам-рассылки, инвайтинг, продвижение в ТГ
+    (
+        r"(?:рассылк[а-я]*\s+по\s+чатам|рассылк[а-я]*\s+в\s+лс|рассылк[а-я]*\s+в\s+личные|инвайтинг|инвайт\s+в\s+чат|проспам|продвижение\s+в\s+telegram|продвижение\s+в\s+телеграм|база\s+чатов|размещение\s+вашей\s+рекламы|быстрая\s+рассылка\s+по|vip\s+рассылка|вип\s+рассылка|эффективная\s+рассылка|по\s+тематическим\s+telegram\s+чатам|обучение\s+telegram-рассылкам|бот\s+для\s+рассылки)",
+        "Спам-рассылка / инвайтинг / продвижение"
+    ),
+
+    # 3. Фрилансеры и студии предлагают свои услуги / резюме (НЕ заказчики)
+    (
+        r"(?:#помогу|#резюме|#могу|#предлагаю_услуги|#обомне|#портфолио)",
+        "Резюме / предложение услуг исполнителя"
+    ),
+    (
+        r"(?:ищу\s+клиентов|ищу\s+заказчиков|ищу\s+заказы|ищу\s+работу|ищу\s+подработку|возьму\s+заказ|возьму\s+в\s+работу|готов\s+взять\s+заказ)",
+        "Фрилансер ищет клиентов / заказы"
+    ),
+    (
+        r"(?:разрабатываем\s+абсолютно|разрабатываем\s+вс[её]|наша\s+команда\s+разрабатывает|наша\s+студия|мы\s+умеем\s+абсолютно\s+вс[её]|сделаем\s+для\s+вас|разработаю\s+вам|сделаю\s+для\s+вас|предлагаю\s+услуги|оказываю\s+услуги|услуги\s+в\s+telegram\s+за\s+адекватный)",
+        "Студия / разработчик предлагает услуги"
+    ),
+    (
+        r"(?:ручные\s+вайтпейджи|лидер\s+на\s+рынке\s+дизайна|целевой\s+трафик\s+из\s+соцсетей|рассчитаем\s+объем\s+под\s+ваш\s+бюджет|почему\s+выбирают\s+именно\s+нас|для\s+постоянных\s+клиентов\s+—\s+индивидуальные)",
+        "Предложение услуг / прайс исполнителя"
+    ),
+    (
+        r"(?:я\s+фрилансер|я\s+разработчик|я\s+программист|я\s+дизайнер)\s*,?\s*(?:могу|помогу|пишите|обращайтесь)",
+        "Фрилансер предлагает услуги"
+    ),
+    (
+        r"(?:услуги\s+(?:скриптера|разработчика|программиста|дизайнера|ботодела|верстальщика)|разрабатываю\s+(?:проекты|ботов|сайты|приложения|софт)|что\s+могу\s+сделать|работаю\s+индивидуально|если\s+есть\s+идея\s+или\s+тз\s*[-—–]?\s*пишите)",
+        "Фрилансер предлагает услуги (разрабатываю/услуги)"
+    ),
+
+    # 4. VPN-боты партнерки, казино, слоты
+    (
+        r"(?:запусти\s+свой\s+vpn-бот|создай\s+собственного\s+vpn-бота|зарабатывай\s+на\s+наценках|dragonplay|volt\s+vpn)",
+        "Партнерка VPN-ботов / промо"
+    ),
+    (
+        r"(?:lion\s+casino|казино|casino|вейджер\s*x\d+|бонус\s+за\s+регистрацию|фриспин)",
+        "Казино / азартные игры"
+    ),
+
+    # 5. Взлом, пробив, скупка карт, дропы, сомнительный ворк
+    (
+        r"(?:выгрузки/взлом|услуги\s+взлома|взлом\s+месенджеров|деанон|пробив|снос\s+аккаунт|снос\s+тг|снос\s+канал)",
+        "Услуги взлома / пробива / деанона"
+    ),
+    (
+        r"(?:пушкинск[а-я]*\s+карт|пушкинских|чистые\s+гу\s+без\s+фрода|без\s+фрода|дебет\s+карты|дебетовые\s+карты|куплю\s+через\s+гаранта\s+дебет|скупка\s+карт|скупаю\s+аккаунты)",
+        "Скупка карт / Пушкинские / дропы"
+    ),
+    (
+        r"(?:даю\s+ворк\s+для\s+всех|нет\s+опыта\?\s+набираю\s+команду|работа\s+на\s+авито.*без\s+опыта|размещать\s+объявления\s+по\s+готовым\s+шаблонам)",
+        "Сомнительный ворк / спам на Авито / дропы"
+    ),
+
+    # 6. Автомодерация
+    (
+        r"(?:ссылка\s+удалена|сообщение\s+удалено\s+ботом)",
+        "Служебное сообщение бота / автомодерация"
+    )
+]
+
+# Паттерны реальных заказчиков и вакансий
+BUYER_PATTERNS = [
+    (r"#ищу\b", "Хэштег #ищу"),
+    (r"#вакансия\b", "Хэштег #вакансия"),
+    (r"#заказ\b", "Хэштег #заказ"),
+    (r"#требуется\b", "Хэштег #требуется"),
+    (r"#нужен\b", "Хэштег #нужен"),
+    (
+        r"(?:нужен|ищу|ищем|требуется)\s+(?:разработчик|программист|специалист|техспец|человек|дизайнер|верстальщик|ботодел|таргетолог|копирайтер|сайтолог|тильдолог)",
+        "Поиск конкретного специалиста"
+    ),
+    (
+        r"(?:нужен|нужно|требуется)\s+(?:сделать|разработать|написать|создать|спарсить|перенести|починить)\s+(?:бот|сайт|парсер|скрипт|лендинг|сервис|приложение|вёрстк)",
+        "Задача на разработку"
+    ),
+    (r"новый\s+заказ", "Прямой маркер нового заказа"),
+    (
+        r"(?:тз|техническое\s+задание|задача)\s*[:—–\-]",
+        "Наличие ТЗ или описания задачи заказчика"
+    ),
+    (
+        r"(?:для\s+отклика|контакты\s+для\s+отклика)\s*[:—–\-]",
+        "Блок контактов для отклика на вакансию"
+    )
+]
+
+
+def detect_seller_or_spam(text: str) -> Tuple[bool, str]:
+    """Проверяет, является ли пост спамом, продажей товаров/услуг или резюме."""
+    if not text:
+        return False, ""
+    norm = normalize_text(text)
+    for pat, desc in SELLER_AND_SPAM_PATTERNS:
+        if re.search(pat, norm, re.IGNORECASE):
+            return True, desc
+    return False, ""
+
+
+def detect_buyer_intent(text: str) -> Tuple[bool, str]:
+    """Проверяет наличие явного намерения заказчика (поиск исполнителя, вакансия, ТЗ)."""
+    if not text:
+        return False, ""
+    norm = normalize_text(text)
+    for pat, desc in BUYER_PATTERNS:
+        if re.search(pat, norm, re.IGNORECASE):
+            return True, desc
+    return False, ""
+
+
 def classify_market_niche(text: str) -> str:
     """
     Автоматическая точная классификация ниши / категории рынка по тексту вакансии.
-    Использует границы слов, чтобы избежать ложных срабатываний (робота != бот, суббота != бот).
+    Использует границы слов и контекстные маркеры задач.
     """
     if not text:
         return "Не определена"
-    t = text.lower()
+    norm = normalize_text(text)
+    t = norm.lower()
 
     # 1. Сбор данных / Парсинг
-    if any(k in t for k in ["парс", "скрейп", "scraping", "сбор данных", "краулер", "выгрузк"]):
+    if any(k in t for k in ["парс", "скрейп", "scraping", "сбор данных", "краулер", "выгрузка данных", "выгрузка базы", "выгрузить базу"]):
         return "Парсинг & Данные"
 
-    # 2. Telegram боты и Чат-боты (с защитой от слов работа/робота/суббота)
+    # 2. Telegram боты и Чат-боты (СТРОГО задачи на создание/разработку/настройку/ревью ботов)
+    bot_dev = any(k in t for k in [
+        "разработ", "написа", "созда", "скрипт", "автопост", "чат-бот", "чат бот", "чатбот",
+        "тг бот", "tg bot", "aiogram", "telethon", "pyrogram", "ботмейкер", "бот-мейкер",
+        "настройка", "ревью", "починить", "доработать", "интеграц"
+    ])
     bot_pattern = re.compile(
-        r"(?<![а-яa-z0-9_])(бот|бота|боту|ботом|боте|боты|ботов|ботам|ботами|ботах|bot|bots)(?![а-яa-z0-9_])",
+        r"(?<![а-яa-z0-9_])(бот|бота|боту|ботом|боте|боты|ботов|bot|bots)(?![а-яa-z0-9_])",
         re.IGNORECASE
     )
-    if any(k in t for k in ["телеграм бот", "telegram бот", "tg bot", "тг бот", "aiogram", "telethon", "pyrogram", "чат-бот", "чат бот", "создать бота", "написать бота"]) or (bot_pattern.search(t) and any(k in t for k in ["тг", "tg", "telegram", "телеграм", "чат", "разработ", "написа", "созда", "скрипт", "автопост"])):
+    if (bot_pattern.search(t) and bot_dev) or any(k in t for k in [
+        "телеграм бот", "telegram бот", "aiogram", "telethon", "pyrogram", "чат-бот", "чат бот", "чатбот", "создать бота", "написать бота", "разработать бота", "специалист по ботам"
+    ]):
         return "Telegram Боты"
 
     # 3. Python & Backend
-    if any(k in t for k in ["python", "пайтон", "питон", "fastapi", "django", "flask", "бэкенд", "backend", "fast api", "баз[аы] данных", "sql", "postgresql", "node.js"]):
+    if any(k in t for k in ["python", "пайтон", "питон", "fastapi", "django", "flask", "бэкенд", "backend", "fast api", "баз данных", "базы данных", "postgresql", "node.js"]):
         return "Python & Backend"
 
     # 4. Frontend & Web
-    if any(k in t for k in ["frontend", "фронтенд", "react", "vue", "next.js", "верстк", "html", "css", "веб-сайт", "лендинг", "fullstack", "full stack", "веб-разработ", "tilda", "тильд", "wordpress", "вордпресс"]):
+    if any(k in t for k in ["frontend", "фронтенд", "react", "vue", "next.js", "верстк", "html", "css", "веб-сайт", "лендинг", "fullstack", "full stack", "веб-разработ", "tilda", "тильд", "тильдолог", "сайтолог", "wordpress", "вордпресс"]):
         return "Frontend & Web"
 
-    # 5. Mobile Dev
-    if any(k in t for k in ["flutter", "react native", "ios", "android", "мобильн", "swift", "kotlin", "app store", "google play"]):
+    # 5. Mobile Dev (защита от слов 'автомобиль' и 'автомобильный')
+    mobile_pattern = re.compile(
+        r"(?<![а-яa-z0-9_])(мобильн(?:ое|ый|ая|ую|ые|ых|ым|ом|ой)?\s+(?:приложен|разработ|разраб|апп|разработать|стек|dev)|mobile\s+app|mobile\s+dev|ios|android|flutter|react\s+native|swift|kotlin)(?![а-яa-z0-9_])",
+        re.IGNORECASE
+    )
+    if mobile_pattern.search(t):
         return "Mobile Dev"
 
-    # 6. Дизайн & UI/UX
-    if any(k in t for k in ["figma", "ui/ux", "ux/ui", "интерфейс", "прототип", "веб-дизайн", "редизайн"]) or (any(k in t for k in ["дизайн", "баннер", "логотип"]) and not any(k in t for k in ["дизайн карточек", "карточки товара", "инфографик"])):
+    # 6. Дизайн & UI/UX (веб и интерфейсы, исключая карточки маркетплейсов)
+    if any(k in t for k in ["figma", "ui/ux", "ux/ui", "интерфейс", "прототип", "веб-дизайн", "дизайн сайта", "редизайн"]) and not any(k in t for k in ["дизайн карточек", "карточки товара", "карточек товаров", "инфографик"]):
         return "Дизайн & UI/UX"
 
     # 7. Маркетинг & Трафик
-    if any(k in t for k in ["маркетинг", "smm", "трафик", "таргет", "реклам", "seo", "арбитраж"]):
+    if any(k in t for k in ["маркетинг", "smm", "трафик", "таргет", "контекстолог", "директолог", "seo", "авитолог"]):
         return "Маркетинг & Трафик"
 
-    # 8. Боты общего плана (если слово бот стоит отдельно и не является частью другого слова)
-    if bot_pattern.search(t):
-        return "Telegram Боты"
-
-    # 9. Копирайтинг & Тексты
-    if any(k in t for k in ["копирайт", "рерайт", "стать", "текст"]):
+    # 8. Копирайтинг & Тексты
+    if any(k in t for k in ["копирайт", "рерайт", "стать", "текст", "контентменеджер"]):
         return "Копирайтинг"
+
+    # 9. Поддержка и клиентский сервис
+    if any(k in t for k in ["служба поддержки", "специалист поддержки", "саппорт", "клиентский сервис", "техподдержк"]):
+        return "Поддержка / Саппорт"
 
     return "Не определена"
 
@@ -200,8 +365,9 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
     Возвращает словарь с оценкой, статусом, причинами и готовым питчем.
     """
     clean_text = clean_message_text(raw_text)
-    lower = clean_text.lower()
-    
+    norm_text = normalize_text(clean_text)
+    lower = norm_text.lower()
+
     # 1. Проверка на спам-биржи и каналы-прокладки
     is_scam, scam_reason = is_scam_procladka(clean_text)
     if is_scam:
@@ -218,19 +384,31 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
             "proposed_pitch": None
         }
 
-    # 2. Извлечение бюджета
+    # 2. Проверка на продавцов, спам, резюме и серый рынок (НЕ заказчики)
+    is_seller, seller_reason = detect_seller_or_spam(norm_text)
+    if is_seller:
+        return {
+            "score": 10,
+            "status": "REJECTED",
+            "score_reason": f"Предложение услуг / продажа / спам ({seller_reason})",
+            "market_niche": "Не определена",
+            "budget_raw": None,
+            "budget_rub": None,
+            "is_underpriced": False,
+            "requires_approval": False,
+            "clean_text": clean_text,
+            "proposed_pitch": None
+        }
+
+    # 3. Извлечение бюджета
     budget_raw, budget_rub = extract_budget(clean_text)
 
-    # 3. Анализ ниши
-    market_niche = classify_market_niche(clean_text)
+    # 4. Анализ ниши и намерения заказчика
+    market_niche = classify_market_niche(norm_text)
+    has_buyer_intent, buyer_desc = detect_buyer_intent(norm_text)
 
-    # 4. Проверка на намерения заказа/вакансии (отсеиваем игровой чат-флуд и пустую болтовню)
-    has_order_intent = any(k in lower for k in [
-        "ищу", "ищем", "нужен", "нужна", "нужны", "нужно", "требует", "ваканси", "заказ", "проект",
-        "разработ", "сделать", "написать", "бот", "сайт", "тз", "оплат", "бюджет", "отклик",
-        "работа", "робота", "hiring", "looking for", "job", "remote"
-    ])
-    if (len(clean_text) < 25 and not has_order_intent) or (not has_order_intent and market_niche == "Не определена" and not budget_raw):
+    # 5. Проверка на намерения заказа/вакансии (отсеиваем игровой чат-флуд и пустую болтовню)
+    if (len(clean_text) < 25 and not has_buyer_intent) or (not has_buyer_intent and market_niche == "Не определена" and not budget_raw):
         return {
             "score": 0,
             "status": "CHAT_CHATTER",
@@ -244,7 +422,7 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
             "proposed_pitch": None
         }
 
-    # 5. Отсев непрофильного мусора (студенческие домашки, нелегальщина, физический труд, аренда жилья)
+    # 6. Отсев непрофильного мусора (студенческие домашки, нелегальщина, физический труд, аренда жилья)
     is_illegal = any(k in lower for k in [
         "водительск", "прав а", "права рф", "курьер наличных", "дроп", "обнал", "куплю тинькофф",
         "куплю райф", "куплю альфа", "куплю карты", "18+ дроп"
@@ -293,7 +471,7 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
     reasons = []
     is_underpriced = False
 
-    # 6. Анализ бюджета и скоринг по нишам
+    # 7. Анализ бюджета и скоринг по нишам
     # Целевой стек: Telegram Боты, Python & Backend, Парсинг & Данные, Frontend & Web, Mobile Dev
     is_tech_niche = market_niche in [
         "Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"
@@ -309,33 +487,53 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
         is_underpriced = True
         reasons.append("Сложная архитектура — обсудить детали ТЗ и разбить на спринты")
     elif is_tech_niche:
-        score = 80
-        reasons.append(f"Целевая ниша разработки ({market_niche})")
-        if budget_rub and budget_rub >= 20000:
-            score += 15
-            reasons.append(f"Отличный бюджет ({int(budget_rub)} ₽)")
-        elif budget_raw == "Договорная":
-            score += 5
-            reasons.append("Гибкий бюджет (по договоренности)")
-        elif budget_rub and budget_rub < 3000:
-            score = 70
-            is_underpriced = True
-            reasons.append(f"Стартовый бюджет ({int(budget_rub)} ₽) — повод для первого касания и апселла")
+        if has_buyer_intent:
+            score = 85
+            reasons.append(f"Целевая ниша разработки ({market_niche})")
+            reasons.append(f"Заказчик: {buyer_desc}")
+            if budget_rub and budget_rub >= 20000:
+                score += 10
+                reasons.append(f"Отличный бюджет ({int(budget_rub)} ₽)")
+            elif budget_raw == "Договорная":
+                score += 5
+                reasons.append("Гибкий бюджет (по договоренности)")
+            elif budget_rub and budget_rub < 3000:
+                score = 75
+                is_underpriced = True
+                reasons.append(f"Стартовый бюджет ({int(budget_rub)} ₽) — повод для первого касания и апселла")
+        else:
+            score = 55
+            reasons.append(f"Упоминание технологий ({market_niche}), но нет прямого намерения заказа (уточнить в ЛС)")
     elif market_niche == "Дизайн & UI/UX":
-        score = 75
+        score = 75 if has_buyer_intent else 50
         reasons.append("Дизайн интерфейсов & UI/UX")
+        if has_buyer_intent:
+            reasons.append(f"Заказчик: {buyer_desc}")
         if budget_rub and budget_rub >= 20000:
             score += 10
             reasons.append(f"Хороший бюджет ({int(budget_rub)} ₽)")
+    elif market_niche == "Поддержка / Саппорт":
+        score = 70 if has_buyer_intent else 45
+        reasons.append("Вакансия: Клиентский сервис / Саппорт")
+        if has_buyer_intent:
+            reasons.append(f"Заказчик: {buyer_desc}")
     elif market_niche == "Маркетинг & Трафик":
-        score = 65
+        score = 65 if has_buyer_intent else 45
         reasons.append("Маркетинг & Трафик")
+        if has_buyer_intent:
+            reasons.append(f"Заказчик: {buyer_desc}")
     elif market_niche == "Копирайтинг":
-        score = 50
+        score = 50 if has_buyer_intent else 35
         reasons.append("Копирайтинг / Тексты")
+        if has_buyer_intent:
+            reasons.append(f"Заказчик: {buyer_desc}")
     else:
-        score = 60
-        reasons.append("Общая разработка без детального стека (уточнить задачу в ЛС)")
+        score = 60 if has_buyer_intent else 30
+        if has_buyer_intent:
+            reasons.append(f"Заказчик: {buyer_desc}")
+            reasons.append("Запрос без детального стека (уточнить задачу в ЛС)")
+        else:
+            reasons.append("Общее сообщение без явного технического ТЗ")
 
     score = max(0, min(100, score))
 
