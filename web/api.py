@@ -3,9 +3,9 @@ import csv
 import random
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Query, Body, Response
-from sqlalchemy import select, func, desc
+from sqlalchemy import select, func, desc, delete, update
 from database.connection import get_db_session
-from database.models import Order, TelegramAccount, ChannelStat
+from database.models import Order, TelegramAccount, ChannelStat, AccountDialog, DiscoveredChannel, ForwardDiscoveryRule
 from services.approval_notifier import notifier
 from services.order_pipeline import process_incoming_message
 from services.ai_service import ai_service
@@ -156,6 +156,60 @@ async def update_account_role(account_id: int, payload: Dict[str, Any] = Body(..
         account.role = new_role
         await session.commit()
         return account.to_dict()
+
+
+@api_router.delete("/accounts/{account_id}")
+async def delete_account(account_id: int):
+    """Полное удаление аккаунта и связанных диалогов из системы."""
+    async with get_db_session() as session:
+        stmt = select(TelegramAccount).where(TelegramAccount.id == account_id)
+        res = await session.execute(stmt)
+        account = res.scalars().first()
+        if not account:
+            raise HTTPException(status_code=404, detail="Аккаунт не найден")
+
+        phone_num = account.phone
+        username = account.username
+        # Удаляем привязанные диалоги
+        await session.execute(delete(AccountDialog).where(AccountDialog.account_id == account_id))
+        # Удаляем аккаунт
+        await session.delete(account)
+        await session.commit()
+        return {"success": True, "message": f"Аккаунт {username or phone_num} успешно удален"}
+
+
+@api_router.post("/accounts/{account_id}/toggle")
+async def toggle_account_status(account_id: int):
+    """Включение или отключение активности аккаунта (ACTIVE <-> DISABLED)."""
+    async with get_db_session() as session:
+        stmt = select(TelegramAccount).where(TelegramAccount.id == account_id)
+        res = await session.execute(stmt)
+        account = res.scalars().first()
+        if not account:
+            raise HTTPException(status_code=404, detail="Аккаунт не найден")
+
+        account.status = "DISABLED" if account.status == "ACTIVE" else "ACTIVE"
+        await session.commit()
+        return account.to_dict()
+
+
+@api_router.post("/accounts/cleanup-tests")
+async def cleanup_test_accounts():
+    """Удаляет все автогенерированные тестовые аккаунты, сохраняя боевые."""
+    async with get_db_session() as session:
+        stmt = select(TelegramAccount).where(
+            (TelegramAccount.phone.like("+7999%")) |
+            (TelegramAccount.username.in_(["test_harvester", "qr_authenticated_user"])) |
+            (TelegramAccount.username.like("outreach_%"))
+        )
+        res = await session.execute(stmt)
+        test_accs = res.scalars().all()
+        count = len(test_accs)
+        for acc in test_accs:
+            await session.execute(delete(AccountDialog).where(AccountDialog.account_id == acc.id))
+            await session.delete(acc)
+        await session.commit()
+        return {"success": True, "deleted_count": count, "message": f"Удалено {count} тестовых аккаунтов"}
 
 
 
@@ -354,6 +408,71 @@ async def subscribe_to_discovered(payload: Dict[str, Any] = Body(...)):
     if not success:
         raise HTTPException(status_code=400, detail=message)
     return {"success": True, "message": message}
+
+
+@api_router.post("/forwards/{channel_id}/approve")
+async def approve_discovered_channel(channel_id: int, payload: Dict[str, Any] = Body(default={})):
+    """Одобрение канала: перевод в статус APPROVED (в очередь планировщика) с выбором аккаунта."""
+    target_account_id = payload.get("target_account_id")
+    async with get_db_session() as session:
+        stmt = select(DiscoveredChannel).where(DiscoveredChannel.id == channel_id)
+        res = await session.execute(stmt)
+        channel = res.scalars().first()
+        if not channel:
+            raise HTTPException(status_code=404, detail="Канал не найден")
+
+        channel.status = "APPROVED"
+        if target_account_id:
+            channel.assigned_subscriber_account_id = int(target_account_id)
+        await session.commit()
+        return channel.to_dict()
+
+
+@api_router.post("/forwards/{channel_id}/reject")
+async def reject_discovered_channel(channel_id: int):
+    """Отклонение канала (пометка как нецелевой / спам)."""
+    async with get_db_session() as session:
+        stmt = select(DiscoveredChannel).where(DiscoveredChannel.id == channel_id)
+        res = await session.execute(stmt)
+        channel = res.scalars().first()
+        if not channel:
+            raise HTTPException(status_code=404, detail="Канал не найден")
+
+        channel.status = "REJECTED"
+        await session.commit()
+        return channel.to_dict()
+
+
+@api_router.delete("/forwards/{channel_id}")
+async def delete_discovered_channel(channel_id: int):
+    """Удаление канала из списка обнаруженных."""
+    async with get_db_session() as session:
+        stmt = select(DiscoveredChannel).where(DiscoveredChannel.id == channel_id)
+        res = await session.execute(stmt)
+        channel = res.scalars().first()
+        if not channel:
+            raise HTTPException(status_code=404, detail="Канал не найден")
+
+        await session.delete(channel)
+        await session.commit()
+        return {"success": True, "message": "Канал удален из базы"}
+
+
+@api_router.post("/forwards/approve-all")
+async def approve_all_discovered(payload: Dict[str, Any] = Body(default={})):
+    """Массовое одобрение всех найденных каналов в статус APPROVED."""
+    target_account_id = payload.get("target_account_id")
+    async with get_db_session() as session:
+        stmt = select(DiscoveredChannel).where(DiscoveredChannel.status == "DISCOVERED")
+        res = await session.execute(stmt)
+        channels = res.scalars().all()
+        count = len(channels)
+        for c in channels:
+            c.status = "APPROVED"
+            if target_account_id:
+                c.assigned_subscriber_account_id = int(target_account_id)
+        await session.commit()
+        return {"success": True, "approved_count": count, "message": f"Одобрено {count} каналов для авто-подписки"}
 
 
 @api_router.get("/forwards/rules")
