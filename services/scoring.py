@@ -288,7 +288,7 @@ def compute_order_stage(order_dict_or_obj: Any) -> str:
     """
     Вычисляет этап воронки для заказа:
     - replied: клиент ответил (или статус лида ANSWERED / REPLIED / MEETING_BOOKED)
-    - sent: отправлен питч в ЛС (SENT или OUTREACH_FAILED)
+    - sent: отправлен питч в ЛС (только статус SENT)
     - spam: спам / биржи-прокладки / отклонен (SCAM_PROCLADKA, REJECTED)
     - qualified: отобранные целевые заказы (APPROVED, QUALIFIED или score >= 70 с контактом и нишей)
     - review: заказы с сомнением (NEEDS_REVIEW, BORDERLINE, score < 70, нет ниши или контакта)
@@ -312,13 +312,13 @@ def compute_order_stage(order_dict_or_obj: Any) -> str:
 
     if client_replied or (lead_status and lead_status in ["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"]):
         return "replied"
-    if status in ["SENT", "OUTREACH_FAILED"]:
+    if status == "SENT":
         return "sent"
     if status in ["SCAM_PROCLADKA", "REJECTED"]:
         return "spam"
     if status in ["APPROVED", "QUALIFIED"]:
         return "qualified"
-    if status in ["NEEDS_REVIEW", "BORDERLINE"]:
+    if status in ["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED"]:
         return "review"
     if status in ["NEW", "DETECTED"]:
         return "new"
