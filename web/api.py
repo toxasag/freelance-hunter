@@ -1323,7 +1323,8 @@ async def get_ai_settings():
 @api_router.post("/settings/ai")
 async def save_ai_settings(payload: Dict[str, Any] = Body(...)):
     """Сохраняет настройки Gemini, OpenAI-совместимых провайдеров и режим работы."""
-    gemini_keys = payload.get("gemini_keys", "")
+    gemini_keys = payload.get("gemini_keys")
+    gemini_model = payload.get("gemini_model")
     openai_base_url = payload.get("openai_base_url", "https://api.openai.com/v1")
     openai_api_key = payload.get("openai_api_key", "")
     openai_model = payload.get("openai_model", "gpt-4o-mini")
@@ -1331,6 +1332,7 @@ async def save_ai_settings(payload: Dict[str, Any] = Body(...)):
 
     ai_service.save_settings_to_env(
         gemini_keys_raw=gemini_keys,
+        gemini_model=gemini_model,
         openai_base_url=openai_base_url,
         openai_api_key=openai_api_key,
         openai_model=openai_model,
@@ -1349,6 +1351,7 @@ async def test_ai_settings(payload: Dict[str, Any] = Body(default={})):
     """Тестирует подключение к выбранному ИИ-провайдеру."""
     provider = payload.get("provider", "gemini")
     gemini_keys = payload.get("gemini_keys")
+    gemini_model = payload.get("gemini_model")
     openai_base_url = payload.get("openai_base_url")
     openai_api_key = payload.get("openai_api_key")
     openai_model = payload.get("openai_model")
@@ -1356,6 +1359,7 @@ async def test_ai_settings(payload: Dict[str, Any] = Body(default={})):
     return await ai_service.test_connection(
         provider=provider,
         gemini_keys_raw=gemini_keys,
+        gemini_model=gemini_model,
         openai_base_url=openai_base_url,
         openai_api_key=openai_api_key,
         openai_model=openai_model

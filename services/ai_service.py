@@ -9,6 +9,16 @@ from config import settings
 from services.scoring import evaluate_order
 
 
+# Список поддерживаемых и fallback-моделей Gemini в API v1beta
+GEMINI_FALLBACK_MODELS = [
+    "gemini-3-flash-preview",
+    "gemini-flash-latest",
+    "gemini-3.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemma-4-26b-a4b-it",
+]
+
+
 class GeminiKeyPool:
     """
     Пул API-ключей Google Gemini с автоматической ротацией:
@@ -26,7 +36,8 @@ class GeminiKeyPool:
 
     def set_keys(self, raw_keys: str):
         parts = re.split(r"[\n,;]+", raw_keys)
-        self.keys = [k.strip() for k in parts if k.strip()]
+        seen = set()
+        self.keys = [k.strip() for k in parts if k.strip() and not (k.strip() in seen or seen.add(k.strip()))]
         self.cooldowns = {}
         self.current_idx = 0
 
@@ -57,8 +68,9 @@ class AIService:
     """
 
     def __init__(self):
-        gemini_raw = os.getenv("GEMINI_API_KEYS", settings.ai_api_key or "")
+        gemini_raw = os.getenv("GEMINI_API_KEYS") or getattr(settings, "gemini_api_keys", "") or getattr(settings, "ai_api_key", "") or ""
         self.gemini_pool = GeminiKeyPool(gemini_raw)
+        self.gemini_model = os.getenv("GEMINI_MODEL") or getattr(settings, "gemini_model", "gemini-3-flash-preview")
         self.openai_base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         self.openai_api_key = os.getenv("OPENAI_API_KEY", "")
         self.openai_model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
@@ -85,7 +97,8 @@ class AIService:
                 "configured": has_gemini,
                 "keys_count": gemini_count,
                 "keys_masked": masked_gemini,
-                "model": settings.ai_model or "gemini-1.5-flash"
+                "model": self.gemini_model,
+                "available_models": GEMINI_FALLBACK_MODELS
             },
             "openai_compatible": {
                 "configured": has_openai,
@@ -101,12 +114,13 @@ class AIService:
         self,
         provider: str,
         gemini_keys_raw: Optional[str] = None,
+        gemini_model: Optional[str] = None,
         openai_base_url: Optional[str] = None,
         openai_api_key: Optional[str] = None,
         openai_model: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        Тестирует подключение к выбранному ИИ-провайдеру.
+        Тестирует подключение к выбранному ИИ-провайдеру с умным авто-fallback.
         """
         start_t = time.time()
 
@@ -116,38 +130,64 @@ class AIService:
             if not key:
                 return {"success": False, "error": "Не указан ни один API ключ Gemini"}
 
-            model_name = settings.ai_model or "gemini-1.5-flash"
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
-            payload = {
-                "contents": [{"parts": [{"text": "Тест связи. Ответь одним словом: РАБОТАЕТ"}]}],
-                "generationConfig": {"temperature": 0.1, "maxOutputTokens": 20}
-            }
+            requested_model = (gemini_model or self.gemini_model or "gemini-3-flash-preview").strip()
+            # Цепочка кандидатов: запрошенная модель первая, затем остальные fallback-модели
+            candidates = [requested_model]
+            for m in GEMINI_FALLBACK_MODELS:
+                if m not in candidates:
+                    candidates.append(m)
 
-            try:
-                async with httpx.AsyncClient(timeout=10.0) as client:
-                    resp = await client.post(url, json=payload)
-                    latency = round((time.time() - start_t) * 1000, 1)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        text = data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
-                        return {
-                            "success": True,
-                            "provider": "Google Gemini",
-                            "model": model_name,
-                            "latency_ms": latency,
-                            "reply": text,
-                            "message": f"Связь с Gemini API установлена за {latency} мс! Модель ответила: '{text}'"
-                        }
-                    elif resp.status_code == 429:
-                        return {"success": False, "error": "Превышен лимит квоты (429 Quota Exceeded). Добавьте дополнительный ключ в пул."}
-                    elif resp.status_code == 503:
-                        return {"success": False, "error": "Сервер Gemini временно недоступен (503 Service Unavailable). Сервис переключается на автономный эвристический режим."}
-                    elif resp.status_code >= 500:
-                        return {"success": False, "error": f"Сбой на стороне Gemini API ({resp.status_code}): сервер перегружен."}
-                    else:
-                        return {"success": False, "error": f"Gemini вернул код {resp.status_code}: {resp.text[:200]}"}
-            except Exception as e:
-                return {"success": False, "error": f"Ошибка сети при обращении к Gemini: {str(e)}"}
+            last_error = ""
+            for model_name in candidates:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                payload = {
+                    "contents": [{"parts": [{"text": "Тест связи. Ответь одним словом: РАБОТАЕТ"}]}],
+                    "generationConfig": {
+                        "temperature": 0.1,
+                        "maxOutputTokens": 100,
+                        "thinkingConfig": {"thinkingBudget": 0}
+                    }
+                }
+
+                try:
+                    async with httpx.AsyncClient(timeout=15.0) as client:
+                        resp = await client.post(url, json=payload)
+                        latency = round((time.time() - start_t) * 1000, 1)
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                            texts = [p.get("text", "").strip() for p in parts if p.get("text")]
+                            text = " ".join(texts)
+                            switched_note = ""
+                            if model_name != requested_model:
+                                switched_note = f" (автоматически переключено с устаревшей модели {requested_model})"
+                            
+                            self.gemini_model = model_name
+                            return {
+                                "success": True,
+                                "provider": "Google Gemini",
+                                "model": model_name,
+                                "fallback_applied": model_name != requested_model,
+                                "latency_ms": latency,
+                                "reply": text or "РАБОТАЕТ",
+                                "message": f"Связь с Gemini API установлена за {latency} мс! Модель {model_name}{switched_note} ответила: '{text or 'РАБОТАЕТ'}'"
+                            }
+                        elif resp.status_code == 404:
+                            # 404 означает, что модель устарела или недоступна в v1beta, пробуем следующую
+                            last_error = f"Модель {model_name} не найдена (404)"
+                            continue
+                        elif resp.status_code == 503:
+                            # 503 означает временную перегрузку модели
+                            last_error = f"Модель {model_name} перегружена (503 Service Unavailable)"
+                            continue
+                        elif resp.status_code == 429:
+                            return {"success": False, "error": "Превышен лимит квоты (429 Quota Exceeded). Добавьте дополнительный ключ в пул."}
+                        else:
+                            last_error = f"Код {resp.status_code}: {resp.text[:180]}"
+                except Exception as e:
+                    last_error = f"Ошибка сети при обращении к {model_name}: {str(e)}"
+
+            return {"success": False, "error": f"Ни одна модель Gemini не ответила. Последняя ошибка: {last_error}"}
 
         elif provider == "openai":
             base_url = (openai_base_url or self.openai_base_url).rstrip("/")
@@ -225,14 +265,14 @@ class AIService:
         if ai_pitch:
             heuristic_res["proposed_pitch"] = ai_pitch
             heuristic_res["ai_used"] = True
-            heuristic_res["ai_model"] = self.openai_model if self.active_provider == "openai" else (settings.ai_model or "gemini-1.5-flash")
+            heuristic_res["ai_model"] = self.openai_model if self.active_provider == "openai" else self.gemini_model
         else:
             heuristic_res["ai_used"] = False
 
         return heuristic_res
 
     async def _generate_ai_pitch(self, text: str, heuristic_res: Dict[str, Any]) -> Optional[str]:
-        """Генерирует живой питч через ИИ с ротацией ключей."""
+        """Генерирует живой питч через ИИ с ротацией ключей и авто-fallback моделей."""
         prompt = (
             f"Ты — опытный соло-разработчик Python / Telegram боты / парсеры. Напиши короткий (2-4 предложения), "
             f"живой и убедительный отклик в ЛС на следующий заказ фриланса. "
@@ -245,28 +285,43 @@ class AIService:
 
         # Пробуем Gemini
         if self.gemini_pool.keys and self.active_provider in ["auto", "gemini"]:
+            candidates = [self.gemini_model]
+            for m in GEMINI_FALLBACK_MODELS:
+                if m not in candidates:
+                    candidates.append(m)
+
             for _ in range(min(3, len(self.gemini_pool.keys))):
                 key = self.gemini_pool.get_active_key()
                 if not key:
                     break
-                model_name = settings.ai_model or "gemini-1.5-flash"
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
-                try:
-                    async with httpx.AsyncClient(timeout=8.0) as client:
-                        resp = await client.post(url, json={
-                            "contents": [{"parts": [{"text": prompt}]}],
-                            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 200}
-                        })
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])
-                            if parts:
-                                return parts[0].get("text", "").strip()
-                        elif resp.status_code in [429, 500, 502, 503, 504]:
-                            self.gemini_pool.mark_key_exhausted(key, cooldown_seconds=60)
-                            continue
-                except Exception:
-                    continue
+
+                for model_name in candidates:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                    try:
+                        async with httpx.AsyncClient(timeout=15.0) as client:
+                            resp = await client.post(url, json={
+                                "contents": [{"parts": [{"text": prompt}]}],
+                                "generationConfig": {
+                                    "temperature": 0.4,
+                                    "maxOutputTokens": 350,
+                                    "thinkingConfig": {"thinkingBudget": 0}
+                                }
+                            })
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                                texts = [p.get("text", "").strip() for p in parts if p.get("text")]
+                                if texts:
+                                    self.gemini_model = model_name
+                                    return "\n".join(texts)
+                            elif resp.status_code == 404:
+                                # Модель не найдена в API, пробуем следующий кандидат
+                                continue
+                            elif resp.status_code in [429, 500, 502, 503, 504]:
+                                self.gemini_pool.mark_key_exhausted(key, cooldown_seconds=60)
+                                break
+                    except Exception:
+                        continue
 
         # Пробуем OpenAI-совместимый
         if self.openai_api_key and self.active_provider in ["auto", "openai"]:
@@ -279,7 +334,7 @@ class AIService:
                     "temperature": 0.4,
                     "max_tokens": 200
                 }
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with httpx.AsyncClient(timeout=12.0) as client:
                     resp = await client.post(url, json=payload, headers=headers)
                     if resp.status_code == 200:
                         data = resp.json()
@@ -291,11 +346,12 @@ class AIService:
 
     def save_settings_to_env(
         self,
-        gemini_keys_raw: str,
-        openai_base_url: str,
-        openai_api_key: str,
-        openai_model: str,
-        ai_provider: str
+        gemini_keys_raw: Optional[str] = None,
+        gemini_model: Optional[str] = None,
+        openai_base_url: Optional[str] = None,
+        openai_api_key: Optional[str] = None,
+        openai_model: Optional[str] = None,
+        ai_provider: Optional[str] = None
     ):
         """Сохраняет настройки ИИ-провайдеров в файл .env."""
         env_path = ".env"
@@ -304,12 +360,31 @@ class AIService:
             with open(env_path, "r", encoding="utf-8") as f:
                 lines = f.readlines()
 
+        if gemini_keys_raw and gemini_keys_raw.strip():
+            self.gemini_pool.set_keys(gemini_keys_raw)
+
+        if gemini_model and gemini_model.strip():
+            self.gemini_model = gemini_model.strip()
+
+        if openai_base_url is not None and openai_base_url.strip():
+            self.openai_base_url = openai_base_url.rstrip("/")
+
+        if openai_api_key is not None:
+            self.openai_api_key = openai_api_key.strip()
+
+        if openai_model is not None and openai_model.strip():
+            self.openai_model = openai_model.strip()
+
+        if ai_provider is not None and ai_provider.strip():
+            self.active_provider = ai_provider.strip()
+
         updates = {
-            "GEMINI_API_KEYS": gemini_keys_raw.strip(),
-            "OPENAI_BASE_URL": openai_base_url.strip(),
-            "OPENAI_API_KEY": openai_api_key.strip(),
-            "OPENAI_MODEL": openai_model.strip(),
-            "AI_PROVIDER": ai_provider.strip()
+            "GEMINI_API_KEYS": ",".join(self.gemini_pool.keys),
+            "GEMINI_MODEL": self.gemini_model,
+            "OPENAI_BASE_URL": self.openai_base_url,
+            "OPENAI_API_KEY": self.openai_api_key,
+            "OPENAI_MODEL": self.openai_model,
+            "AI_PROVIDER": self.active_provider
         }
 
         found = set()
@@ -331,13 +406,6 @@ class AIService:
 
         with open(env_path, "w", encoding="utf-8") as f:
             f.writelines(new_lines)
-
-        # Применяем в рантайме
-        self.gemini_pool.set_keys(gemini_keys_raw)
-        self.openai_base_url = openai_base_url.rstrip("/")
-        self.openai_api_key = openai_api_key
-        self.openai_model = openai_model
-        self.active_provider = ai_provider
 
 
 ai_service = AIService()

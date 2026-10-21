@@ -1427,7 +1427,7 @@
                             </div>
 
                             <!-- Блок Gemini API Keys -->
-                            <div id="aiSectionGemini" class="space-y-2 bg-zinc-900/50 border border-white/5 p-4 rounded-xl">
+                            <div id="aiSectionGemini" class="space-y-3 bg-zinc-900/50 border border-white/5 p-4 rounded-xl">
                                 <div class="flex items-center justify-between">
                                     <label class="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
                                         <i data-lucide="key" class="w-3.5 h-3.5 text-cyan-400"></i>
@@ -1435,9 +1435,28 @@
                                     </label>
                                     <span class="text-[11px] text-cyan-400 font-mono">Авто-ротация при 429</span>
                                 </div>
-                                <textarea id="aiInputGeminiKeys" rows="3" placeholder="AIzaSy...&#10;AIzaSy...&#10;(вставьте ключи по одному на строке или через запятую)" class="vc-input w-full font-mono text-xs"></textarea>
+                                <textarea id="aiInputGeminiKeys" rows="3" placeholder="AIzaSy...&#10;AQ.Ab8RN...&#10;(вставьте ключи по одному на строке или через запятую)" class="vc-input w-full font-mono text-xs"></textarea>
+                                
+                                <div class="space-y-1 pt-1">
+                                    <div class="flex items-center justify-between">
+                                        <label class="text-[11px] text-zinc-400 flex items-center gap-1">
+                                            <i data-lucide="cpu" class="w-3 h-3 text-cyan-400"></i>
+                                            <span>Модель Gemini (API v1beta):</span>
+                                        </label>
+                                        <span class="text-[10px] text-zinc-500 font-mono">Авто-fallback при 404</span>
+                                    </div>
+                                    <input type="text" id="aiInputGeminiModel" list="geminiModelSuggestions" value="gemini-3-flash-preview" placeholder="gemini-3-flash-preview" class="vc-input w-full font-mono text-xs">
+                                    <datalist id="geminiModelSuggestions">
+                                        <option value="gemini-3-flash-preview">gemini-3-flash-preview (Рекомендуется: быстрый, активный)</option>
+                                        <option value="gemini-flash-latest">gemini-flash-latest (Авто-версия Flash)</option>
+                                        <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+                                        <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+                                        <option value="gemma-4-26b-a4b-it">gemma-4-26b-a4b-it</option>
+                                    </datalist>
+                                </div>
+
                                 <p class="text-[11px] text-zinc-400 leading-relaxed">
-                                    💡 Бесплатный tier Gemini имеет лимит 15 RPM. Добавьте 2–5 бесплатных ключей с <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-cyan-400 underline">Google AI Studio</a> — система будет ротировать их по очереди, исключая ошибки 429 Resource Exhausted.
+                                    💡 Бесплатный tier Gemini имеет лимит 15 RPM. Добавьте несколько бесплатных ключей с <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-cyan-400 underline">Google AI Studio</a> — система будет ротировать их по очереди, исключая ошибки 429 Resource Exhausted.
                                 </p>
                             </div>
 
@@ -5193,7 +5212,7 @@
                             <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
                             <span class="text-sm font-bold text-cyan-300">Google Gemini Pool</span>
                         `;
-                        if (modeDesc) modeDesc.innerText = `Пул из ${data.gemini.keys_count} ключей с ротацией`;
+                        if (modeDesc) modeDesc.innerText = `Пул из ${data.gemini.keys_count} ключей • ${data.gemini.model || 'gemini-3-flash-preview'}`;
                     } else if (data.openai_compatible && data.openai_compatible.configured) {
                         modeBadge.innerHTML = `
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -5215,6 +5234,10 @@
                         geminiKeysEl.innerText = data.gemini.keys_masked && data.gemini.keys_masked.length > 0 
                             ? data.gemini.keys_masked.join(', ') 
                             : 'Ключи не подключены';
+                    }
+                    const geminiModelInput = document.getElementById('aiInputGeminiModel');
+                    if (geminiModelInput && data.gemini.model) {
+                        geminiModelInput.value = data.gemini.model;
                     }
                 }
 
@@ -5256,6 +5279,8 @@
         async function saveAiSettingsForm() {
             const provider = document.getElementById('aiSelectProvider').value;
             const geminiKeys = document.getElementById('aiInputGeminiKeys').value.trim();
+            const geminiModelEl = document.getElementById('aiInputGeminiModel');
+            const geminiModel = geminiModelEl ? geminiModelEl.value.trim() : 'gemini-3-flash-preview';
             const openaiBaseUrl = document.getElementById('aiInputOpenAiBaseUrl').value.trim();
             const openaiApiKey = document.getElementById('aiInputOpenAiApiKey').value.trim();
             const openaiModel = document.getElementById('aiInputOpenAiModel').value.trim();
@@ -5272,7 +5297,8 @@
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({
                         ai_provider: provider,
-                        gemini_keys: geminiKeys,
+                        gemini_keys: geminiKeys || null,
+                        gemini_model: geminiModel,
                         openai_base_url: openaiBaseUrl,
                         openai_api_key: openaiApiKey,
                         openai_model: openaiModel
@@ -5299,6 +5325,8 @@
 
         async function testAiSettingsForm(provider) {
             const geminiKeys = document.getElementById('aiInputGeminiKeys').value.trim();
+            const geminiModelEl = document.getElementById('aiInputGeminiModel');
+            const geminiModel = geminiModelEl ? geminiModelEl.value.trim() : 'gemini-3-flash-preview';
             const openaiBaseUrl = document.getElementById('aiInputOpenAiBaseUrl').value.trim();
             const openaiApiKey = document.getElementById('aiInputOpenAiApiKey').value.trim();
             const openaiModel = document.getElementById('aiInputOpenAiModel').value.trim();
@@ -5315,6 +5343,7 @@
                     body: JSON.stringify({
                         provider: provider,
                         gemini_keys: geminiKeys || null,
+                        gemini_model: geminiModel || null,
                         openai_base_url: openaiBaseUrl || null,
                         openai_api_key: openaiApiKey || null,
                         openai_model: openaiModel || null
