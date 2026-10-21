@@ -296,12 +296,27 @@ class DiscoveredChannel(Base):
     found_in_dialog_title = Column(String(255), nullable=False)
     assigned_subscriber_account_id = Column(Integer, nullable=True)
     
-    status = Column(String(50), default="DISCOVERED")  # DISCOVERED, SUBSCRIBED, FAILED, SKIPPED
+    status = Column(String(50), default="DISCOVERED")  # DISCOVERED, SUBSCRIBED, FAILED, SKIPPED, APPROVED, REJECTED
     discovered_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     subscribed_at = Column(DateTime, nullable=True)
     error_message = Column(Text, nullable=True)
+    
+    # Расширенные метаданные (тип сущности, описание, аватар)
+    entity_type = Column(String(50), default="CHANNEL")  # CHANNEL, USER, BOT, GROUP
+    description = Column(Text, nullable=True)
+    avatar_url = Column(String(500), nullable=True)
 
     def to_dict(self) -> Dict[str, Any]:
+        default_avatar = f"https://t.me/i/userpic/320/{self.channel_username}.jpg" if self.channel_username else None
+        inferred_type = self.entity_type
+        if not inferred_type or inferred_type == "CHANNEL":
+            if self.error_message and ("личным контактом" in self.error_message.lower() or "контактом пользователя" in self.error_message.lower()):
+                inferred_type = "USER"
+            elif self.channel_username and self.channel_username.lower().endswith("bot"):
+                inferred_type = "BOT"
+            else:
+                inferred_type = "CHANNEL"
+
         return {
             "id": self.id,
             "channel_title": self.channel_title,
@@ -314,5 +329,8 @@ class DiscoveredChannel(Base):
             "status": self.status,
             "discovered_at": self.discovered_at.isoformat() if self.discovered_at else None,
             "subscribed_at": self.subscribed_at.isoformat() if self.subscribed_at else None,
-            "error_message": self.error_message
+            "error_message": self.error_message,
+            "entity_type": inferred_type,
+            "description": self.description,
+            "avatar_url": self.avatar_url or default_avatar
         }

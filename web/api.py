@@ -475,6 +475,84 @@ async def approve_all_discovered(payload: Dict[str, Any] = Body(default={})):
         return {"success": True, "approved_count": count, "message": f"Одобрено {count} каналов для авто-подписки"}
 
 
+@api_router.get("/forwards/sources")
+async def get_discovered_sources():
+    """Список уникальных источников (диалогов/ботов), где обнаружены каналы, с количеством."""
+    async with get_db_session() as session:
+        stmt = select(
+            DiscoveredChannel.found_in_dialog_title,
+            func.count(DiscoveredChannel.id)
+        ).group_by(DiscoveredChannel.found_in_dialog_title).order_by(desc(func.count(DiscoveredChannel.id)))
+        res = await session.execute(stmt)
+        sources = [{"source": row[0], "count": row[1]} for row in res.all() if row[0]]
+        return sources
+
+
+@api_router.post("/forwards/enrich")
+async def enrich_discovered_channels(payload: Dict[str, Any] = Body(default={})):
+    """Обогащает пакет каналов (описание, заголовок, аватар, тип: USER / CHANNEL / BOT)."""
+    import asyncio
+    import re
+    import httpx
+
+    limit = int(payload.get("limit", 60))
+    async with get_db_session() as session:
+        stmt = select(DiscoveredChannel).where(
+            DiscoveredChannel.description.is_(None),
+            DiscoveredChannel.channel_username.is_not(None)
+        ).order_by(DiscoveredChannel.id.asc()).limit(limit)
+        res = await session.execute(stmt)
+        channels = res.scalars().all()
+        if not channels:
+            return {"success": True, "enriched_count": 0, "message": "Все доступные каналы уже имеют описания"}
+
+        sem = asyncio.Semaphore(15)
+
+        async def fetch_tg_meta(client, ch):
+            uname = ch.channel_username
+            url = f"https://t.me/{uname}"
+            async with sem:
+                try:
+                    r = await client.get(url, timeout=3.5)
+                    html = r.text
+                    title_m = re.search(r'<meta property="og:title" content="([^"]+)"', html)
+                    desc_m = re.search(r'<meta property="og:description" content="([^"]+)"', html)
+                    is_user = "Send Message" in html
+                    is_bot = "Start Bot" in html or "monthly users" in html
+                    is_channel = "subscribers" in html or "members" in html
+                    entity_type = "USER" if is_user else ("BOT" if is_bot else ("CHANNEL" if is_channel else "UNKNOWN"))
+
+                    title = title_m.group(1).replace("Telegram: Contact ", "").replace("Telegram: Channel ", "") if title_m else None
+                    desc = desc_m.group(1) if desc_m else None
+                    avatar = f"https://t.me/i/userpic/320/{uname}.jpg"
+                    return (ch, title, desc, entity_type, avatar)
+                except Exception:
+                    return (ch, None, None, "CHANNEL", None)
+
+        async with httpx.AsyncClient(headers={"User-Agent": "Mozilla/5.0"}, follow_redirects=True) as http_client:
+            tasks = [fetch_tg_meta(http_client, ch) for ch in channels]
+            results = await asyncio.gather(*tasks)
+
+        enriched_count = 0
+        for ch, title, desc, etype, av in results:
+            if title and (not ch.channel_title or ch.channel_title.startswith("Канал @")):
+                ch.channel_title = title
+            if desc:
+                ch.description = desc
+            if etype and etype != "UNKNOWN":
+                ch.entity_type = etype
+            if av and not ch.avatar_url:
+                ch.avatar_url = av
+            enriched_count += 1
+
+        await session.commit()
+        return {
+            "success": True,
+            "enriched_count": enriched_count,
+            "message": f"Обогащено {enriched_count} источников (описания, аватары, типы)"
+        }
+
+
 @api_router.get("/forwards/rules")
 async def get_forward_rules():
     """Список правил: какой аккаунт подписывается на форварды."""

@@ -895,19 +895,12 @@
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                            <span>Обнаруженные каналы из пересылок и ботов</span>
+                            <span>Обнаруженные каналы и контакты</span>
                             <span id="badgeDiscoveredHeaderCount" class="vc-badge vc-badge-cyan font-mono text-[11px]">0</span>
                         </h3>
-                        <p class="text-xs text-zinc-400">Все каналы и инвайт-ссылки, извлеченные из сообщений и кнопок.</p>
+                        <p class="text-xs text-zinc-400">Все каналы, боты и контакты заказчиков, извлеченные из сообщений и кнопок.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <div class="flex items-center gap-1 text-xs bg-black/40 p-1 rounded-lg border border-white/5 mr-1">
-                            <button onclick="filterDiscovered('ALL')" id="fltAll" class="px-2 py-0.5 rounded font-mono text-[11px] bg-white/10 text-white">Все (<span id="cntAll">0</span>)</button>
-                            <button onclick="filterDiscovered('PENDING')" id="fltPending" class="px-2 py-0.5 rounded font-mono text-[11px] text-amber-400 hover:bg-white/5">Ждут решения (<span id="cntPending">0</span>)</button>
-                            <button onclick="filterDiscovered('APPROVED')" id="fltApproved" class="px-2 py-0.5 rounded font-mono text-[11px] text-cyan-400 hover:bg-white/5">Одобрены (<span id="cntApproved">0</span>)</button>
-                            <button onclick="filterDiscovered('SUBSCRIBED')" id="fltSubscribed" class="px-2 py-0.5 rounded font-mono text-[11px] text-emerald-400 hover:bg-white/5">Подписаны (<span id="cntSubscribed">0</span>)</button>
-                            <button onclick="filterDiscovered('REJECTED')" id="fltRejected" class="px-2 py-0.5 rounded font-mono text-[11px] text-rose-400 hover:bg-white/5">Спам (<span id="cntRejected">0</span>)</button>
-                        </div>
                         <button onclick="approveAllDiscovered()" class="vc-btn vc-btn-secondary text-cyan-400 hover:text-cyan-300 text-xs flex items-center gap-1.5" title="Одобрить все найденные каналы в очередь авто-планировщика">
                             <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
                             <span>Одобрить все в авто-очередь</span>
@@ -916,22 +909,63 @@
                             <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
                             <span>Подписать все сейчас</span>
                         </button>
+                        <button onclick="enrichBatchDiscovered()" id="btnEnrichDiscovered" class="vc-btn vc-btn-secondary text-cyan-300 hover:text-cyan-200 text-xs flex items-center gap-1.5" title="Загрузить аватары, описания и разделить на каналы/контакты">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>Обогатить аватары и био</span>
+                        </button>
                         <button onclick="loadDiscoveredChannels()" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5">
                             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                             <span>Обновить</span>
                         </button>
                         <a href="/api/forwards/export?format=csv" download="discovered_sources.csv" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 text-zinc-300 hover:text-white" title="Скачать все источники в CSV">
                             <i data-lucide="download" class="w-3.5 h-3.5 text-cyan-400"></i>
-                            <span>Экспорт в CSV</span>
+                            <span>Экспорт</span>
                         </a>
                     </div>
                 </div>
+
+                <!-- Строка фильтров: Статусы + Типы сущностей (Канал / Контакт / Бот) -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
+                    <!-- Фильтр по статусу -->
+                    <div class="flex items-center gap-1 text-xs bg-black/40 p-1 rounded-lg border border-white/5">
+                        <button onclick="filterDiscovered('ALL')" id="fltAll" class="px-2 py-0.5 rounded font-mono text-[11px] bg-white/10 text-white">Все (<span id="cntAll">0</span>)</button>
+                        <button onclick="filterDiscovered('PENDING')" id="fltPending" class="px-2 py-0.5 rounded font-mono text-[11px] text-amber-400 hover:bg-white/5">Ждут решения (<span id="cntPending">0</span>)</button>
+                        <button onclick="filterDiscovered('APPROVED')" id="fltApproved" class="px-2 py-0.5 rounded font-mono text-[11px] text-cyan-400 hover:bg-white/5">Одобрены (<span id="cntApproved">0</span>)</button>
+                        <button onclick="filterDiscovered('SUBSCRIBED')" id="fltSubscribed" class="px-2 py-0.5 rounded font-mono text-[11px] text-emerald-400 hover:bg-white/5">Подписаны (<span id="cntSubscribed">0</span>)</button>
+                        <button onclick="filterDiscovered('REJECTED')" id="fltRejected" class="px-2 py-0.5 rounded font-mono text-[11px] text-rose-400 hover:bg-white/5">Спам (<span id="cntRejected">0</span>)</button>
+                    </div>
+
+                    <!-- Фильтр по типу сущности (Канал vs Контакт заказчика vs Бот) -->
+                    <div class="flex items-center gap-1 text-xs bg-black/40 p-1 rounded-lg border border-white/5">
+                        <button onclick="filterDiscoveredType('ALL')" id="fltTypeAll" class="px-2 py-0.5 rounded font-mono text-[11px] bg-white/20 text-white font-bold">Все типы (<span id="cntTypeAll">0</span>)</button>
+                        <button onclick="filterDiscoveredType('CHANNEL')" id="fltTypeChannel" class="px-2 py-0.5 rounded font-mono text-[11px] text-cyan-400 hover:bg-white/5">📢 Каналы (<span id="cntTypeChannel">0</span>)</button>
+                        <button onclick="filterDiscoveredType('USER')" id="fltTypeUser" class="px-2 py-0.5 rounded font-mono text-[11px] text-purple-400 hover:bg-white/5">👤 Контакты ЛС (<span id="cntTypeUser">0</span>)</button>
+                        <button onclick="filterDiscoveredType('BOT')" id="fltTypeBot" class="px-2 py-0.5 rounded font-mono text-[11px] text-amber-400 hover:bg-white/5">🤖 Боты (<span id="cntTypeBot">0</span>)</button>
+                    </div>
+                </div>
+
+                <!-- Строка фильтра по источнику («Где обнаружен») и текстового поиска -->
+                <div class="flex flex-wrap items-center gap-3 pt-1">
+                    <div class="flex items-center gap-2 flex-1 min-w-[240px]">
+                        <label class="text-[11px] text-zinc-400 font-medium shrink-0 flex items-center gap-1">
+                            <i data-lucide="filter" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>Где обнаружен:</span>
+                        </label>
+                        <select id="fltSourceSelect" onchange="filterDiscoveredSource(this.value)" class="vc-input text-xs py-1 px-2.5 w-full font-sans">
+                            <option value="ALL">Все источники (где обнаружен)</option>
+                        </select>
+                    </div>
+                    <div class="relative min-w-[220px] flex-1 sm:flex-initial">
+                        <input type="text" id="fltSearchInput" oninput="filterDiscoveredSearch(this.value)" placeholder="🔍 Поиск по названию, @username или био..." class="vc-input text-xs py-1 px-3 w-full sm:w-64 font-sans" />
+                    </div>
+                </div>
+
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
                         <thead class="text-zinc-400 border-b border-white/5 bg-white/[0.02]">
                             <tr>
-                                <th class="p-3">Канал / Инвайт</th>
-                                <th class="p-3">Где обнаружен (Бот / Канал)</th>
+                                <th class="p-3 w-2/5">Канал / Контакт / Описание</th>
+                                <th class="p-3">Где обнаружен (Источник)</th>
                                 <th class="p-3">Аккаунт-скаут</th>
                                 <th class="p-3">Статус</th>
                                 <th class="p-3 text-right">Действие</th>
@@ -2069,6 +2103,9 @@
         // ==========================================
         let globalDiscoveredChannels = [];
         let currentDiscoveredFilter = 'ALL';
+        let currentDiscoveredType = 'ALL';
+        let currentDiscoveredSource = 'ALL';
+        let currentDiscoveredSearch = '';
         let discoveredPage = 1;
         const discoveredPageSize = 50;
 
@@ -2077,8 +2114,8 @@
             renderDiscoveredTable();
         }
 
-        function filterDiscovered(type) {
-            currentDiscoveredFilter = type;
+        function filterDiscovered(status) {
+            currentDiscoveredFilter = status;
             discoveredPage = 1;
             const filterIds = {
                 'ALL': 'fltAll',
@@ -2091,7 +2128,7 @@
             Object.entries(filterIds).forEach(([fType, btnId]) => {
                 const btn = document.getElementById(btnId);
                 if (btn) {
-                    if (fType === type) {
+                    if (fType === status) {
                         btn.className = 'px-2 py-0.5 rounded font-mono text-[11px] bg-white/20 text-white font-bold';
                     } else {
                         btn.className = 'px-2 py-0.5 rounded font-mono text-[11px] text-zinc-400 hover:bg-white/5';
@@ -2099,6 +2136,74 @@
                 }
             });
             renderDiscoveredTable();
+        }
+
+        function filterDiscoveredType(type) {
+            currentDiscoveredType = type;
+            discoveredPage = 1;
+            const typeIds = {
+                'ALL': 'fltTypeAll',
+                'CHANNEL': 'fltTypeChannel',
+                'USER': 'fltTypeUser',
+                'BOT': 'fltTypeBot'
+            };
+
+            Object.entries(typeIds).forEach(([tType, btnId]) => {
+                const btn = document.getElementById(btnId);
+                if (btn) {
+                    if (tType === type) {
+                        btn.className = 'px-2 py-0.5 rounded font-mono text-[11px] bg-white/20 text-white font-bold';
+                    } else {
+                        btn.className = 'px-2 py-0.5 rounded font-mono text-[11px] text-zinc-400 hover:bg-white/5';
+                    }
+                }
+            });
+            renderDiscoveredTable();
+        }
+
+        function filterDiscoveredSource(source) {
+            currentDiscoveredSource = source;
+            discoveredPage = 1;
+            renderDiscoveredTable();
+        }
+
+        function filterDiscoveredSearch(query) {
+            currentDiscoveredSearch = (query || '').trim().toLowerCase();
+            discoveredPage = 1;
+            renderDiscoveredTable();
+        }
+
+        async function enrichBatchDiscovered() {
+            const btn = document.getElementById('btnEnrichDiscovered');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-cyan-400"></i><span>Обогащение...</span>`;
+                lucide.createIcons();
+            }
+
+            try {
+                const res = await fetch('/api/forwards/enrich', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ limit: 80 })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    await loadDiscoveredChannels();
+                    alert(data.message || `Обогащено ${data.enriched_count} источников!`);
+                } else {
+                    alert('Ошибка обогащения: ' + (data.detail || data.error));
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    lucide.createIcons();
+                }
+            }
         }
 
         async function loadDiscoveredChannels() {
@@ -2112,16 +2217,47 @@
                 const subscribedCnt = globalDiscoveredChannels.filter(c => c.status === 'SUBSCRIBED').length;
                 const rejectedCnt = globalDiscoveredChannels.filter(c => c.status === 'REJECTED').length;
 
+                // Типы
+                const chCnt = globalDiscoveredChannels.filter(c => (c.entity_type || 'CHANNEL') === 'CHANNEL').length;
+                const userCnt = globalDiscoveredChannels.filter(c => c.entity_type === 'USER').length;
+                const botCnt = globalDiscoveredChannels.filter(c => c.entity_type === 'BOT').length;
+
                 if (document.getElementById('cntAll')) document.getElementById('cntAll').innerText = allCnt;
                 if (document.getElementById('cntPending')) document.getElementById('cntPending').innerText = pendingCnt;
                 if (document.getElementById('cntApproved')) document.getElementById('cntApproved').innerText = approvedCnt;
                 if (document.getElementById('cntSubscribed')) document.getElementById('cntSubscribed').innerText = subscribedCnt;
                 if (document.getElementById('cntRejected')) document.getElementById('cntRejected').innerText = rejectedCnt;
 
+                if (document.getElementById('cntTypeAll')) document.getElementById('cntTypeAll').innerText = allCnt;
+                if (document.getElementById('cntTypeChannel')) document.getElementById('cntTypeChannel').innerText = chCnt;
+                if (document.getElementById('cntTypeUser')) document.getElementById('cntTypeUser').innerText = userCnt;
+                if (document.getElementById('cntTypeBot')) document.getElementById('cntTypeBot').innerText = botCnt;
+
                 const b1 = document.getElementById('badgeDiscoveredCount');
                 if (b1) b1.innerText = allCnt;
                 const b2 = document.getElementById('badgeDiscoveredHeaderCount');
                 if (b2) b2.innerText = allCnt;
+
+                // Динамическое наполнение выпадающего списка источников
+                const sourcesMap = {};
+                globalDiscoveredChannels.forEach(c => {
+                    const s = (c.found_in_dialog_title || '').trim();
+                    if (s) sourcesMap[s] = (sourcesMap[s] || 0) + 1;
+                });
+
+                const srcSel = document.getElementById('fltSourceSelect');
+                if (srcSel) {
+                    const currentVal = srcSel.value;
+                    const sortedSources = Object.entries(sourcesMap).sort((a, b) => b[1] - a[1]);
+                    let opts = `<option value="ALL">Все источники (где обнаружен: ${Object.keys(sourcesMap).length})</option>`;
+                    sortedSources.forEach(([src, cnt]) => {
+                        opts += `<option value="${escapeHtml(src)}">${escapeHtml(src)} (${cnt})</option>`;
+                    });
+                    srcSel.innerHTML = opts;
+                    if (sourcesMap[currentVal] || currentVal === 'ALL') {
+                        srcSel.value = currentVal;
+                    }
+                }
 
                 renderDiscoveredTable();
             } catch (e) {
@@ -2134,6 +2270,8 @@
             if (!tbody) return;
 
             let filtered = globalDiscoveredChannels || [];
+
+            // 1. Фильтр по статусу
             if (currentDiscoveredFilter === 'PENDING') {
                 filtered = filtered.filter(c => c.status === 'DISCOVERED');
             } else if (currentDiscoveredFilter === 'APPROVED') {
@@ -2142,6 +2280,36 @@
                 filtered = filtered.filter(c => c.status === 'SUBSCRIBED');
             } else if (currentDiscoveredFilter === 'REJECTED') {
                 filtered = filtered.filter(c => c.status === 'REJECTED');
+            }
+
+            // 2. Фильтр по типу сущности
+            if (currentDiscoveredType === 'CHANNEL') {
+                filtered = filtered.filter(c => (c.entity_type || 'CHANNEL') === 'CHANNEL');
+            } else if (currentDiscoveredType === 'USER') {
+                filtered = filtered.filter(c => c.entity_type === 'USER');
+            } else if (currentDiscoveredType === 'BOT') {
+                filtered = filtered.filter(c => c.entity_type === 'BOT');
+            }
+
+            // 3. Фильтр по источнику
+            if (currentDiscoveredSource && currentDiscoveredSource !== 'ALL') {
+                filtered = filtered.filter(c => (c.found_in_dialog_title || '').trim() === currentDiscoveredSource);
+            }
+
+            // 4. Текстовый поиск
+            if (currentDiscoveredSearch) {
+                filtered = filtered.filter(c => {
+                    const title = (c.channel_title || '').toLowerCase();
+                    const uname = (c.channel_username || '').toLowerCase();
+                    const desc = (c.description || '').toLowerCase();
+                    const link = (c.invite_link || '').toLowerCase();
+                    const src = (c.found_in_dialog_title || '').toLowerCase();
+                    return title.includes(currentDiscoveredSearch) ||
+                           uname.includes(currentDiscoveredSearch) ||
+                           desc.includes(currentDiscoveredSearch) ||
+                           link.includes(currentDiscoveredSearch) ||
+                           src.includes(currentDiscoveredSearch);
+                });
             }
 
             const totalCount = filtered.length;
@@ -2156,8 +2324,8 @@
             const pageInfo = document.getElementById('discoveredPageInfo');
             if (pageInfo) {
                 pageInfo.innerText = totalCount === 0 
-                    ? 'Показано 0 из 0 каналов' 
-                    : `Показано ${startIndex + 1}–${endIndex} из ${totalCount} каналов`;
+                    ? 'Показано 0 из 0 источников' 
+                    : `Показано ${startIndex + 1}–${endIndex} из ${totalCount} источников`;
             }
             const pageCurrent = document.getElementById('discoveredCurrentPage');
             if (pageCurrent) pageCurrent.innerText = `${discoveredPage} / ${totalPages}`;
@@ -2167,7 +2335,7 @@
             if (nextBtn) nextBtn.disabled = discoveredPage >= totalPages;
 
             if (totalCount === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-zinc-500">В этой категории нет каналов.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-zinc-500 font-sans">По выбранным фильтрам ничего не найдено. Попробуйте сбросить фильтры.</td></tr>`;
                 return;
             }
 
@@ -2179,20 +2347,62 @@
             const pageItems = filtered.slice(startIndex, endIndex);
 
             tbody.innerHTML = pageItems.map(c => {
-                let chanDisplay = '';
-                if (c.channel_username) {
-                    chanDisplay = `<a href="https://t.me/${c.channel_username}" target="_blank" class="text-white hover:text-cyan-400 font-bold font-mono inline-flex items-center gap-1">@${c.channel_username} <i data-lucide="external-link" class="w-3 h-3 text-zinc-500"></i></a>`;
-                } else if (c.invite_link) {
-                    chanDisplay = `<a href="${c.invite_link}" target="_blank" class="text-cyan-400 hover:underline font-mono text-[11px] truncate max-w-xs block" title="${c.invite_link}">${c.invite_link}</a>`;
+                const isUser = c.entity_type === 'USER';
+                const isBot = c.entity_type === 'BOT';
+
+                // Бейдж типа сущности
+                let typeBadge = '';
+                let typeIndicatorIcon = '';
+                if (isUser) {
+                    typeBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-sans px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/20"><i data-lucide="user" class="w-3 h-3 text-purple-400"></i><span>Контакт (ЛС)</span></span>`;
+                    typeIndicatorIcon = `<div class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-purple-600 border border-black flex items-center justify-center text-[9px] text-white" title="Личный контакт"><i data-lucide="user" class="w-2.5 h-2.5"></i></div>`;
+                } else if (isBot) {
+                    typeBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-sans px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20"><i data-lucide="bot" class="w-3 h-3 text-amber-400"></i><span>Бот</span></span>`;
+                    typeIndicatorIcon = `<div class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-amber-600 border border-black flex items-center justify-center text-[9px] text-white" title="Бот"><i data-lucide="bot" class="w-2.5 h-2.5"></i></div>`;
                 } else {
-                    chanDisplay = `<span class="text-zinc-200 font-mono text-xs">${escapeHtml(c.channel_title || 'Канал #' + c.id)}</span>`;
+                    typeBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-sans px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/20"><i data-lucide="radio" class="w-3 h-3 text-cyan-400"></i><span>Канал</span></span>`;
+                    typeIndicatorIcon = `<div class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-cyan-600 border border-black flex items-center justify-center text-[9px] text-white" title="Канал"><i data-lucide="radio" class="w-2.5 h-2.5"></i></div>`;
                 }
-                
-                const titleDisplay = (c.channel_title && c.channel_title !== c.channel_username) 
-                    ? `<div class="text-[11px] text-zinc-400 font-sans mt-0.5 truncate max-w-xs sm:max-w-md">${escapeHtml(c.channel_title)}</div>` 
+
+                // Аватар
+                const avatarUrl = c.avatar_url || (c.channel_username ? `https://t.me/i/userpic/320/${c.channel_username}.jpg` : null);
+                const initial = (c.channel_title || c.channel_username || '?').trim().charAt(0).toUpperCase();
+                const gradient = isUser 
+                    ? 'from-purple-600 to-indigo-600' 
+                    : (isBot ? 'from-amber-600 to-orange-600' : 'from-emerald-600 to-cyan-600');
+
+                const avatarHtml = `
+                    <div class="relative w-10 h-10 shrink-0">
+                        ${avatarUrl ? `
+                            <img src="${avatarUrl}" class="w-10 h-10 rounded-xl object-cover border border-white/10 shadow bg-zinc-900" onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                        ` : ''}
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br ${gradient} border border-white/10 ${avatarUrl ? 'hidden' : 'flex'} items-center justify-center font-bold text-xs text-white shadow">
+                            ${escapeHtml(initial)}
+                        </div>
+                        ${typeIndicatorIcon}
+                    </div>
+                `;
+
+                // Отображение ссылки и юзернейма
+                let chanLink = '';
+                if (c.channel_username) {
+                    chanLink = `<a href="https://t.me/${c.channel_username}" target="_blank" class="text-white hover:text-cyan-400 font-bold font-mono text-xs inline-flex items-center gap-1">@${c.channel_username} <i data-lucide="external-link" class="w-3 h-3 text-zinc-500"></i></a>`;
+                } else if (c.invite_link) {
+                    chanLink = `<a href="${c.invite_link}" target="_blank" class="text-cyan-400 hover:underline font-mono text-xs truncate max-w-xs block" title="${c.invite_link}">${c.invite_link}</a>`;
+                } else {
+                    chanLink = `<span class="text-zinc-300 font-mono text-xs">Канал #${c.id}</span>`;
+                }
+
+                const titleHtml = (c.channel_title && c.channel_title !== c.channel_username) 
+                    ? `<div class="text-xs font-semibold text-zinc-200 font-sans mt-0.5 truncate max-w-xs sm:max-w-md">${escapeHtml(c.channel_title)}</div>` 
                     : '';
 
-                // Происхождение: Golubin, Бот или обычный канал/чат
+                // Описание (Bio / About)
+                const descHtml = c.description 
+                    ? `<p class="text-[11px] text-zinc-400 font-sans mt-1 line-clamp-2 max-w-sm sm:max-w-md leading-relaxed" title="${escapeHtml(c.description)}">${escapeHtml(c.description)}</p>` 
+                    : `<p class="text-[10px] text-zinc-600 font-sans italic mt-0.5">Описание не заполнено</p>`;
+
+                // Колонка источника: Golubin, Бот или обычный канал/чат
                 let originBadge = '';
                 const diagTitle = c.found_in_dialog_title || '';
                 const diagLower = diagTitle.toLowerCase();
@@ -2228,13 +2438,25 @@
                     statusBadge = `<span class="vc-badge vc-badge-neutral">${escapeHtml(c.status)}</span>`;
                 }
 
-                // Кнопки действий
+                // Кнопки действий: разделение для Контактов ЛС и Каналов
                 let actionHtml = '';
                 if (c.status === 'SUBSCRIBED') {
                     actionHtml = `
                         <div class="flex items-center justify-end gap-1.5">
                             <span class="text-xs text-emerald-400 font-mono flex items-center gap-1 mr-2"><i data-lucide="check-check" class="w-3.5 h-3.5"></i><span>В мониторинге</span></span>
                             <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Удалить из списка"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                    `;
+                } else if (isUser) {
+                    actionHtml = `
+                        <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                            <a href="https://t.me/${c.channel_username}" target="_blank" class="vc-btn vc-btn-secondary text-purple-300 hover:text-white text-xs py-1 px-2.5 flex items-center gap-1 font-sans" title="Открыть диалог с заказчиком в Telegram">
+                                <i data-lucide="send" class="w-3 h-3 text-purple-400"></i>
+                                <span>Написать в ЛС</span>
+                            </a>
+                            <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Удалить контакт">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
                         </div>
                     `;
                 } else {
@@ -2265,8 +2487,17 @@
                 return `
                     <tr class="hover:bg-white/[0.03] transition">
                         <td class="p-3.5">
-                            ${chanDisplay}
-                            ${titleDisplay}
+                            <div class="flex items-start gap-3">
+                                ${avatarHtml}
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        ${chanLink}
+                                        ${typeBadge}
+                                    </div>
+                                    ${titleHtml}
+                                    ${descHtml}
+                                </div>
+                            </div>
                         </td>
                         <td class="p-3.5">
                             ${originBadge}
