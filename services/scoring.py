@@ -42,23 +42,60 @@ def classify_market_niche(text: str) -> str:
     return "Не определена"
 
 
-def extract_order_contact(author_username: Optional[str], text: str, lead_contact: Optional[str] = None) -> Optional[str]:
+def extract_order_contact(
+    author_username: Optional[str],
+    text: str,
+    lead_contact: Optional[str] = None,
+    source_channel: str = ""
+) -> Optional[str]:
     """
-    Извлекает прямой контакт заказчика из username или текста вакансии.
+    Точно и надежно извлекает прямой контакт заказчика:
+    1. Ищет контекстные маркеры в тексте (отклик, писать в лс, связь, контакт, тг, tg, telegram, резюме)
+    2. Исключает ботов (_bot, bot), каналы и служебные аккаунты
+    3. Использует author_username ТОЛЬКО если это реальный пользователь (не бот)
     """
-    if lead_contact and lead_contact.strip():
+    from services.deduplication import is_bot_or_service_username
+
+    if lead_contact and lead_contact.strip() and not is_bot_or_service_username(lead_contact):
         return lead_contact.strip()
-    if author_username and author_username.strip():
-        u = author_username.strip().lstrip('@')
-        if len(u) >= 3:
-            return '@' + u
+
+    def is_valid_candidate(u: str) -> bool:
+        if not u:
+            return False
+        clean_u = u.strip().lstrip("@")
+        if len(clean_u) < 3 or len(clean_u) > 32:
+            return False
+        if is_bot_or_service_username(clean_u):
+            return False
+        if source_channel and clean_u.lower() == source_channel.strip().lower().lstrip("@"):
+            return False
+        return True
+
     if text:
-        m = re.search(r'(@[a-zA-Z0-9_]{4,32})', text)
-        if m:
-            return m.group(1)
-        m_url = re.search(r't\.me/([a-zA-Z0-9_]{4,32})', text)
-        if m_url:
-            return '@' + m_url.group(1)
+        # 1. Поиск по явным маркерам связи
+        marker_patterns = [
+            r"(?:отклик[а-я]*|пишите|писать|написать|связь|контакт[а-я]*|в\s+лс|в\s+личку|личк[аеу]|тг|tg|telegram|резюме|менеджер|hr|обращаться)\s*[:—–\-]?\s*(?:в\s+лс\s*|в\s+тг\s*)?(?:@|https?:\/\/t\.me\/)([a-zA-Z0-9_]{4,32})",
+            r"(?:@|https?:\/\/t\.me\/)([a-zA-Z0-9_]{4,32})\s*[:—–\-]?\s*(?:для\s+отклика|для\s+связи|лс|пишите)"
+        ]
+        for p in marker_patterns:
+            m = re.search(p, text, re.IGNORECASE)
+            if m and is_valid_candidate(m.group(1)):
+                return "@" + m.group(1).lstrip("@")
+
+        # 2. Поиск любой ссылки t.me/username, не являющейся ботом
+        for m in re.finditer(r"t\.me\/([a-zA-Z0-9_]{4,32})", text, re.IGNORECASE):
+            if is_valid_candidate(m.group(1)):
+                return "@" + m.group(1).lstrip("@")
+
+        # 3. Поиск любого юзернейма @username в тексте (не бот)
+        for m in re.finditer(r"@([a-zA-Z0-9_]{4,32})", text):
+            if is_valid_candidate(m.group(1)):
+                return "@" + m.group(1).lstrip("@")
+
+    # 4. Фоллбек на author_username ТОЛЬКО если автор не является ботом
+    if author_username and is_valid_candidate(author_username):
+        return "@" + author_username.strip().lstrip("@")
+
     return None
 
 

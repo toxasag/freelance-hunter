@@ -4570,6 +4570,12 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="vc-badge vc-badge-cyan font-mono">${escapeHtml(o.source_channel)}</span>
                                 ${o.donor_channel_title ? `<span class="vc-badge vc-badge-zinc text-[10px]" title="Первоисточник пересылки">Донор: ${escapeHtml(o.donor_channel_title)}</span>` : ''}
+                                ${o.post_url ? `
+                                    <a href="${escapeHtml(o.post_url)}" target="_blank" rel="noopener noreferrer" class="vc-badge vc-badge-cyan hover:brightness-125 transition inline-flex items-center gap-1 cursor-pointer" title="Открыть оригинальный пост в Telegram для проверки">
+                                        <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
+                                        <span>🔗 Пост в TG</span>
+                                    </a>
+                                ` : ''}
                                 <span class="vc-badge ${nicheBadgeClass} font-mono">${escapeHtml(o.market_niche || 'Разработка')}</span>
                                 <span class="vc-badge vc-badge-neutral font-mono font-medium">${budgetDisplay}</span>
                                 ${o.assigned_account_name ? `<span class="vc-badge vc-badge-indigo font-mono text-[11px]" title="Telegram аккаунт отправителя"><i data-lucide="user-check" class="w-3 h-3 inline mr-1"></i>${escapeHtml(o.assigned_account_name)}</span>` : ''}
@@ -4590,7 +4596,13 @@
                                         <i data-lucide="copy" class="w-3 h-3"></i>
                                     </button>
                                 ` : `
-                                    <span class="text-zinc-500 italic">Контакт в тексте / не указан</span>
+                                    <span class="text-zinc-500 italic">Контакт не указан в посте</span>
+                                    ${o.post_url ? `
+                                        <a href="${escapeHtml(o.post_url)}" target="_blank" rel="noopener noreferrer" class="text-cyan-400 hover:underline inline-flex items-center gap-0.5 text-[11px] ml-1">
+                                            <span>(проверить пост)</span>
+                                            <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
+                                        </a>
+                                    ` : ''}
                                 `}
                             </div>
                         </div>
@@ -4613,8 +4625,18 @@
                     ${extraContentHtml}
 
                     <!-- Действия карточки -->
-                    <div class="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-white/5">
-                        ${actionButtonsHtml}
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
+                        <div>
+                            ${o.post_url ? `
+                                <a href="${escapeHtml(o.post_url)}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-ghost text-xs text-cyan-300 hover:text-cyan-200 border border-cyan-500/20 hover:border-cyan-500/40 inline-flex items-center gap-1.5" title="Открыть оригинальный пост в Telegram для проверки">
+                                    <i data-lucide="external-link" class="w-3.5 h-3.5 text-cyan-400"></i>
+                                    <span>Пост в Telegram</span>
+                                </a>
+                            ` : ''}
+                        </div>
+                        <div class="flex flex-wrap items-center justify-end gap-2">
+                            ${actionButtonsHtml}
+                        </div>
                     </div>
                 </div>
             `;

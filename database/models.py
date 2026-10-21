@@ -80,9 +80,39 @@ class Order(Base):
     donor_channel_username = Column(String(255), nullable=True, index=True)
     donor_post_url = Column(String(500), nullable=True)
 
+    # Хэш содержимого для кросс-канальной дедупликации
+    content_hash = Column(String(64), nullable=True, index=True)
+
     # Конверсия
     client_replied = Column(Boolean, default=False)
     replied_at = Column(DateTime, nullable=True)
+
+    @property
+    def post_url(self) -> Optional[str]:
+        """Возвращает прямую ссылку на пост в Telegram для ручной проверки объявления."""
+        if self.donor_post_url and self.donor_post_url.startswith("http"):
+            return self.donor_post_url
+
+        ch = (self.source_channel or "").strip()
+        msg_id = self.source_message_id
+        if ch and msg_id:
+            if ch.startswith("@"):
+                return f"https://t.me/{ch[1:]}/{msg_id}"
+            elif ch.startswith("-100"):
+                return f"https://t.me/c/{ch[4:]}/{msg_id}"
+            elif ch.isdigit():
+                return f"https://t.me/c/{ch}/{msg_id}"
+            elif re.match(r"^[a-zA-Z0-9_]+$", ch):
+                return f"https://t.me/{ch}/{msg_id}"
+
+        if self.donor_channel_username and msg_id:
+            d_u = self.donor_channel_username.strip().lstrip("@")
+            return f"https://t.me/{d_u}/{msg_id}"
+
+        if ch and ch.startswith("@"):
+            return f"https://t.me/{ch[1:]}"
+
+        return None
 
     @property
     def is_sla_expired(self) -> bool:
@@ -107,7 +137,7 @@ class Order(Base):
         from services.scoring import classify_market_niche, extract_order_contact, compute_order_stage
 
         niche = self.market_niche or classify_market_niche(self.clean_text)
-        contact = self.lead_contact or extract_order_contact(self.author_username, self.clean_text, self.lead_contact)
+        contact = self.lead_contact or extract_order_contact(self.author_username, self.clean_text, self.lead_contact, source_channel=self.source_channel)
         stage = compute_order_stage({
             "status": self.status,
             "score": self.score,
@@ -133,6 +163,8 @@ class Order(Base):
             "stage": stage,
             "market_niche": niche,
             "lead_contact": contact,
+            "post_url": self.post_url,
+            "content_hash": self.content_hash,
             "proposed_pitch": self.proposed_pitch,
             "sent_pitch": self.sent_pitch,
             "assigned_account_id": self.assigned_account_id,

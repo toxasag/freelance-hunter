@@ -21,7 +21,8 @@ from database.connection import get_db_session
 from database.models import (
     TelegramAccount, AccountDialog, Order, DiscoveredChannel, decrypt_session
 )
-from services.scoring import evaluate_order
+from services.deduplication import compute_content_hash
+from services.scoring import evaluate_order, extract_order_contact
 from services.telegram_auth import CLIENT_DEVICE_PARAMS
 
 
@@ -296,25 +297,37 @@ class GolubinParserService:
                                 "found_in": dialog.title
                             }
 
-                    # Сохраняем заказ в БД
+                    # Сохраняем заказ в БД с надежной дедупликацией и точным контактом
                     async with get_db_session() as session:
-                        # Проверяем дедупликацию по source_channel и исходному тексту/ID
                         source_tag = f"@{d_username}" if d_username else (d_title or f"@{dialog.username}")
-                        dup_stmt = select(Order).where(
-                            Order.source_channel == source_tag,
-                            Order.source_message_id == msg.id
-                        )
+                        raw_msg_text = msg.text or meta.get("clean_text") or ""
+                        c_hash = compute_content_hash(raw_msg_text)
+
+                        # Кросс-канальная дедупликация: исключаем одинаковые посты от одного автора
+                        if c_hash:
+                            dup_stmt = select(Order).where(
+                                ((Order.source_channel == source_tag) & (Order.source_message_id == msg.id))
+                                | (Order.content_hash == c_hash)
+                            )
+                        else:
+                            dup_stmt = select(Order).where(
+                                Order.source_channel == source_tag,
+                                Order.source_message_id == msg.id
+                            )
+
                         dup_res = await session.execute(dup_stmt)
                         existing_order = dup_res.scalars().first()
 
                         if not existing_order:
                             eval_res = evaluate_order(meta["clean_text"], source_channel=source_tag)
+                            smart_contact = extract_order_contact(author, raw_msg_text, source_channel=source_tag)
                             new_order = Order(
                                 source_channel=source_tag,
                                 source_message_id=msg.id,
                                 author_username=author,
                                 raw_text=msg.text,
                                 clean_text=meta["clean_text"] or msg.text,
+                                content_hash=c_hash,
                                 budget_raw=eval_res["budget_raw"],
                                 budget_rub=eval_res["budget_rub"],
                                 score=eval_res["score"],
@@ -323,7 +336,7 @@ class GolubinParserService:
                                 proposed_pitch=eval_res["proposed_pitch"],
                                 assigned_account_id=1,  # Genadich24037
                                 lead_status="NEW",
-                                lead_contact=f"@{author}" if author else None,
+                                lead_contact=smart_contact,
                                 donor_channel_title=d_title,
                                 donor_channel_username=d_username,
                                 donor_post_url=d_url,
