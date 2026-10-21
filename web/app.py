@@ -44,7 +44,8 @@ async def continuous_harvest_loop():
         except Exception:
             pass
 
-        await asyncio.sleep(60)
+        # Интервал между итерациями проверки свежих сообщений (30 секунд)
+        await asyncio.sleep(30)
 
 
 @asynccontextmanager
