@@ -106,7 +106,7 @@ class ApprovalNotifier:
             order.sent_pitch = pitch_to_send
 
             # Отправка через аутрич-пул
-            success, message = await outreach_manager.send_pitch(
+            success, message, acc_id, acc_name = await outreach_manager.send_pitch(
                 order_id=order.id,
                 target_username=order.author_username or "",
                 pitch_text=pitch_to_send
@@ -115,6 +115,8 @@ class ApprovalNotifier:
             if success:
                 order.status = "SENT"
                 order.sent_at = now
+                order.assigned_account_id = acc_id
+                order.assigned_account_name = acc_name
                 detected_tz = order.detected_at.replace(tzinfo=timezone.utc) if order.detected_at else now
                 order.response_time_seconds = round((now - detected_tz).total_seconds(), 1)
             else:

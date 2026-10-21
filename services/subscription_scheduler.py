@@ -198,10 +198,11 @@ class SubscriptionScheduler:
             })
             return {"status": "limit_reached", "message": self.warning_message}
 
-        # 2. Выбираем следующий канал из очереди (приоритет: одобренные фаундером APPROVED, PENDING_SUBSCRIBE, затем DISCOVERED, без контактов USER)
+        # 2. Выбираем следующий канал из очереди (приоритет: одобренные фаундером APPROVED, PENDING_SUBSCRIBE, затем DISCOVERED, без контактов USER и не в блэклисте)
         async with get_db_session() as session:
             stmt_ch = select(DiscoveredChannel).where(
                 DiscoveredChannel.status.in_(["APPROVED", "PENDING_SUBSCRIBE"]),
+                DiscoveredChannel.is_blacklisted != True,
                 (DiscoveredChannel.entity_type != "USER") | (DiscoveredChannel.entity_type == None)
             ).order_by(DiscoveredChannel.id.asc()).limit(1)
             res_ch = await session.execute(stmt_ch)
@@ -210,10 +211,26 @@ class SubscriptionScheduler:
             if not channel:
                 stmt_ch2 = select(DiscoveredChannel).where(
                     DiscoveredChannel.status == "DISCOVERED",
+                    DiscoveredChannel.is_blacklisted != True,
                     (DiscoveredChannel.entity_type != "USER") | (DiscoveredChannel.entity_type == None)
                 ).order_by(DiscoveredChannel.id.asc()).limit(1)
                 res_ch2 = await session.execute(stmt_ch2)
                 channel = res_ch2.scalars().first()
+
+            if not channel:
+                # Если очередь пуста, запускаем нативный сбор рекомендаций Telegram
+                try:
+                    from services.channel_manager import channel_manager
+                    rec_res = await channel_manager.fetch_recommended_sources(account.id, max_channels_to_probe=3)
+                    if rec_res.get("found_count", 0) > 0:
+                        stmt_ch_new = select(DiscoveredChannel).where(
+                            DiscoveredChannel.status == "DISCOVERED",
+                            DiscoveredChannel.is_blacklisted != True,
+                            (DiscoveredChannel.entity_type != "USER") | (DiscoveredChannel.entity_type == None)
+                        ).order_by(DiscoveredChannel.id.asc()).limit(1)
+                        channel = (await session.execute(stmt_ch_new)).scalars().first()
+                except Exception as e:
+                    logger.warning(f"Рекомендации Telegram в планировщике: {e}")
 
             if not channel:
                 return {"status": "idle", "message": "Очередь каналов для подписки пуста"}
@@ -228,6 +245,27 @@ class SubscriptionScheduler:
                 await session.execute(stmt_u)
                 await session.commit()
             return {"status": "skipped", "message": "Пустой адрес канала"}
+
+        # Проверка на черный список перед подпиской
+        async with get_db_session() as session:
+            from database.models import ChannelStat
+            clean_target_u = target.strip().lstrip("@").lower()
+            bl_stmt = select(ChannelStat).where(
+                (ChannelStat.channel_name == target) |
+                (ChannelStat.channel_name == f"@{clean_target_u}") |
+                (ChannelStat.channel_name == clean_target_u),
+                ChannelStat.is_blacklisted == True
+            )
+            is_bl = (await session.execute(bl_stmt)).scalars().first()
+            if is_bl:
+                stmt_u = update(DiscoveredChannel).where(DiscoveredChannel.id == channel_id).values(
+                    status="BLOCKED_SPAM",
+                    is_blacklisted=True,
+                    error_message=f"В черном списке: {is_bl.blacklist_reason or 'Спам'}"
+                )
+                await session.execute(stmt_u)
+                await session.commit()
+                return {"status": "skipped", "message": f"Канал {title} занесен в черный список и пропущен"}
 
         # 3. Выполняем подписку через Telethon
         raw_session = decrypt_session(account.encrypted_session)

@@ -1,12 +1,13 @@
 import io
 import csv
+import json
 import random
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Query, Body, Response
 from sqlalchemy import select, func, desc, delete, update, or_, and_
 from database.connection import get_db_session
-from database.models import Order, TelegramAccount, ChannelStat, AccountDialog, DiscoveredChannel, ForwardDiscoveryRule
+from database.models import Order, TelegramAccount, ChannelStat, AccountDialog, DiscoveredChannel, ForwardDiscoveryRule, SystemSetting
 from services.approval_notifier import notifier
 from services.order_pipeline import process_incoming_message
 from services.ai_service import ai_service
@@ -14,11 +15,39 @@ from services.scoring import classify_market_niche, extract_order_contact
 
 api_router = APIRouter(prefix="/api")
 
+ALL_AVAILABLE_NICHES = [
+    "Telegram Боты",
+    "Python & Backend",
+    "Парсинг & Данные",
+    "Frontend & Web",
+    "Mobile Dev",
+    "Дизайн & UI/UX",
+    "Маркетинг & Трафик",
+    "Копирайтинг"
+]
+
+
+async def get_active_target_niches(session) -> List[str]:
+    """Возвращает список целевых ниш фаундера из системных настроек."""
+    stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
+    res = await session.execute(stmt)
+    setting = res.scalars().first()
+    if setting and setting.value:
+        try:
+            val = json.loads(setting.value)
+            if isinstance(val, list) and val:
+                return val
+        except Exception:
+            pass
+    return ["Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"]
+
 
 @api_router.get("/orders/pipeline-stats")
 async def get_orders_pipeline_stats():
-    """Возвращает счетчики заказов по 6 этапам воронки."""
+    """Возвращает счетчики заказов по 6 этапам воронки с учетом выбранных целевых ниш."""
     async with get_db_session() as session:
+        target_niches = await get_active_target_niches(session)
+
         # Всего (Новые - весь поток)
         total_res = await session.execute(select(func.count(Order.id)))
         total_count = total_res.scalar() or 0
@@ -52,14 +81,14 @@ async def get_orders_pipeline_stats():
         )
         count_spam = res_spam.scalar() or 0
 
-        # 4. Отобраны (целевые заказы с высокой оценкой >= 70, известной нишей и контактом)
+        # 4. Отобраны (целевые ниши, хорошая оценка >= 65, контакт в наличии)
         res_qualified = await session.execute(
             select(func.count(Order.id)).where(
                 or_(
                     Order.status.in_(["APPROVED", "QUALIFIED"]),
                     and_(
-                        Order.score >= 70,
-                        Order.market_niche != "Не определена",
+                        Order.score >= 65,
+                        Order.market_niche.in_(target_niches),
                         Order.lead_contact.isnot(None)
                     )
                 ),
@@ -69,13 +98,14 @@ async def get_orders_pipeline_stats():
         )
         count_qualified = res_qualified.scalar() or 0
 
-        # 5. Проверить (сомнительные заказы, не определена ниша, пограничный скоринг < 70 или нет контакта)
+        # 5. Проверить (сомнительные заказы, нецелевая ниша, пограничный скоринг < 65 или нет контакта)
         res_review = await session.execute(
             select(func.count(Order.id)).where(
                 or_(
                     Order.status.in_(["NEEDS_REVIEW", "BORDERLINE"]),
+                    ~Order.market_niche.in_(target_niches),
                     Order.market_niche == "Не определена",
-                    Order.score < 70,
+                    Order.score < 65,
                     Order.lead_contact.is_(None)
                 ),
                 ~Order.status.in_(["SENT", "OUTREACH_FAILED", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
@@ -92,6 +122,7 @@ async def get_orders_pipeline_stats():
             "replied": count_replied,
             "spam": count_spam
         }
+
 
 
 @api_router.get("/orders")
@@ -114,6 +145,8 @@ async def get_orders(
     """
     async with get_db_session() as session:
         stmt = select(Order).order_by(Order.detected_at.desc())
+
+        target_niches = await get_active_target_niches(session)
 
         # Фильтр по этапу воронки
         if stage == "replied":
@@ -138,8 +171,8 @@ async def get_orders(
                 or_(
                     Order.status.in_(["APPROVED", "QUALIFIED"]),
                     and_(
-                        Order.score >= 70,
-                        Order.market_niche != "Не определена",
+                        Order.score >= 65,
+                        Order.market_niche.in_(target_niches),
                         Order.lead_contact.isnot(None)
                     )
                 ),
@@ -150,8 +183,9 @@ async def get_orders(
             stmt = stmt.where(
                 or_(
                     Order.status.in_(["NEEDS_REVIEW", "BORDERLINE"]),
+                    ~Order.market_niche.in_(target_niches),
                     Order.market_niche == "Не определена",
-                    Order.score < 70,
+                    Order.score < 65,
                     Order.lead_contact.is_(None)
                 ),
                 ~Order.status.in_(["SENT", "OUTREACH_FAILED", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
@@ -1491,6 +1525,91 @@ async def api_clean_spam_dialogs(payload: Dict[str, Any] = Body(default={})):
         ban_spammers=bool(ban_spammers),
         max_dialogs_to_scan=int(limit)
     )
+
+
+# --- Управление нишами воронки, черным списком и рекомендациями Telegram ---
+
+@api_router.get("/settings/niches")
+async def get_target_niches_endpoint():
+    """Возвращает список всех доступных ниш и текущих активных ниш фаундера."""
+    async with get_db_session() as session:
+        active = await get_active_target_niches(session)
+        return {
+            "available_niches": ALL_AVAILABLE_NICHES,
+            "target_niches": active
+        }
+
+
+@api_router.post("/settings/niches")
+async def save_target_niches_endpoint(payload: Dict[str, Any] = Body(...)):
+    """Сохраняет мультиселект целевых ниш для воронки заказов."""
+    selected = payload.get("niches", [])
+    if not isinstance(selected, list):
+        raise HTTPException(status_code=400, detail="Поле niches должно быть массивом строк")
+
+    cleaned = [n for n in selected if n in ALL_AVAILABLE_NICHES]
+    if not cleaned:
+        cleaned = ["Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"]
+
+    async with get_db_session() as session:
+        stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
+        res = await session.execute(stmt)
+        setting = res.scalars().first()
+        if setting:
+            setting.value = json.dumps(cleaned, ensure_ascii=False)
+            setting.updated_at = datetime.now(timezone.utc)
+        else:
+            setting = SystemSetting(
+                key="target_niches",
+                value=json.dumps(cleaned, ensure_ascii=False)
+            )
+            session.add(setting)
+        await session.commit()
+
+    await notifier.broadcast_ws("NICHES_UPDATED", {"target_niches": cleaned})
+    return {"status": "ok", "success": True, "target_niches": cleaned}
+
+
+@api_router.post("/channels/blacklist")
+async def blacklist_channel_endpoint(payload: Dict[str, Any] = Body(...)):
+    """
+    Автоматически отписывает все аккаунты от спам-источника,
+    помечает его в базе (is_blacklisted=True) и навсегда блокирует повторную подписку.
+    """
+    from services.channel_manager import channel_manager
+    channel_name = payload.get("channel_name") or payload.get("username") or payload.get("channel")
+    reason = payload.get("reason", "Обнаружен спам / скам-рефералки")
+    if not channel_name:
+        raise HTTPException(status_code=400, detail="Укажите channel_name для добавления в черный список")
+
+    result = await channel_manager.unsubscribe_and_blacklist_channel(channel_name, reason)
+    return result
+
+
+@api_router.post("/channels/discover-recommendations")
+async def discover_channel_recommendations_endpoint(payload: Dict[str, Any] = Body(default={})):
+    """
+    Запускает сбор нативных рекомендаций Telegram (GetChannelRecommendationsRequest)
+    с обязательной проверкой релевантности (бизнес-чаты, IT, нетворкинг) и отсечением развлекательного мусора.
+    """
+    from services.channel_manager import channel_manager
+    account_id = payload.get("account_id")
+    max_probe = payload.get("max_channels_to_probe", 5)
+    res = await channel_manager.fetch_recommended_sources(account_id=account_id, max_channels_to_probe=max_probe)
+    return res
+
+
+@api_router.post("/orders/reset-and-harvest")
+async def reset_and_harvest_orders_endpoint(payload: Dict[str, Any] = Body(default={})):
+    """
+    Очищает старые исторические заказы (DELETE FROM orders) и собирает свежие
+    последние 5 постов за сегодня (последние 24 часа) из активных мониторимых источников.
+    """
+    from services.channel_manager import channel_manager
+    max_posts = payload.get("max_posts_per_dialog", 5)
+    res = await channel_manager.reset_and_harvest_fresh_today(max_posts_per_dialog=max_posts)
+    return res
+
 
 
 

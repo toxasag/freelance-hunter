@@ -62,6 +62,11 @@ async def serve_index():
         return f.read()
 
 
+@app.get("/ws")
+async def ws_http_fallback():
+    return {"status": "ok", "message": "WebSocket endpoint available via wss://"}
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()

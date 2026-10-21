@@ -204,22 +204,22 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
             "proposed_pitch": None
         }
 
-    # 4. Детект неадекватных/нищебродских заказов («аналог Telegram за 5000 рублей»)
+    # 4. Анализ бюджета и скоринг: низкий чек не пугает — обсуждаем с клиентом объем и MVP
     if is_highload_complex and (budget_rub is not None and budget_rub <= 15000):
-        score = 25
+        score = 65
         is_underpriced = True
         display_budget = budget_raw if budget_raw else f"{int(budget_rub)} ₽"
-        reasons.append(f"Неадекватный бюджет: комплексная платформа за {display_budget}")
+        reasons.append(f"Комплексная задача ({display_budget}) — предложить поэтапный MVP в диалоге")
     elif is_highload_complex and (budget_rub is None or budget_rub <= 30000):
-        score = 30
+        score = 70
         is_underpriced = True
-        reasons.append("Сложная архитектура мессенджера/соцсети при сомнительном чеке")
-    elif budget_rub is not None and budget_rub < 1500 and is_python_related:
-        score = 28
+        reasons.append("Сложная архитектура — обсудить детали ТЗ и разбить на спринты")
+    elif budget_rub is not None and budget_rub < 3000 and is_python_related:
+        score = 70
         is_underpriced = True
-        reasons.append(f"Крайне низкий чек для разработки ({int(budget_rub)} ₽)")
+        reasons.append(f"Стартовый бюджет ({int(budget_rub)} ₽) — отличный повод для быстрого первого касания и апселла")
     elif is_python_related:
-        score = 75
+        score = 80
         reasons.append("Целевой стек разработки (Python / Bots / Scraping)")
         if budget_rub and budget_rub >= 20000:
             score += 15
@@ -228,8 +228,8 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
             score += 5
             reasons.append("Гибкий бюджет (по договоренности)")
     else:
-        score = 45
-        reasons.append("Общая разработка без детального стека")
+        score = 60
+        reasons.append("Общая разработка без детального стека (уточнить задачу в ЛС)")
 
     score = max(0, min(100, score))
 

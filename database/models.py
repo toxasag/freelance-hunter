@@ -69,6 +69,7 @@ class Order(Base):
     
     # Ротация и воронка лидов (10-20 аккаунтов, 10 сообщений/день)
     assigned_account_id = Column(Integer, nullable=True, index=True)
+    assigned_account_name = Column(String(100), nullable=True)
     lead_status = Column(String(50), default="NEW", index=True)  # NEW, CONTACTED, ANSWERED, MEETING_BOOKED
     lead_contact = Column(String(255), nullable=True)
     market_niche = Column(String(100), nullable=True, index=True)
@@ -135,6 +136,7 @@ class Order(Base):
             "proposed_pitch": self.proposed_pitch,
             "sent_pitch": self.sent_pitch,
             "assigned_account_id": self.assigned_account_id,
+            "assigned_account_name": self.assigned_account_name,
             "lead_status": self.lead_status,
             "donor_channel_title": self.donor_channel_title,
             "donor_channel_username": self.donor_channel_username,
@@ -220,6 +222,8 @@ class ChannelStat(Base):
     spam_detected = Column(Integer, default=0)
     replies_converted = Column(Integer, default=0)
     last_post_at = Column(DateTime, nullable=True)
+    is_blacklisted = Column(Boolean, default=False, index=True)
+    blacklist_reason = Column(String(255), nullable=True)
 
     def to_dict(self) -> Dict[str, Any]:
         conversion_rate = (self.replies_converted / max(1, self.high_score_orders)) * 100
@@ -231,6 +235,8 @@ class ChannelStat(Base):
             "spam_detected": self.spam_detected,
             "replies_converted": self.replies_converted,
             "conversion_rate": round(conversion_rate, 1),
+            "is_blacklisted": self.is_blacklisted,
+            "blacklist_reason": self.blacklist_reason,
             "last_post_at": self.last_post_at.isoformat() if self.last_post_at else None
         }
 
@@ -323,6 +329,8 @@ class DiscoveredChannel(Base):
     entity_type = Column(String(50), default="CHANNEL")  # CHANNEL, USER, BOT, GROUP
     description = Column(Text, nullable=True)
     avatar_url = Column(String(500), nullable=True)
+    is_blacklisted = Column(Boolean, default=False, index=True)
+    origin = Column(String(50), default="FORWARD")  # FORWARD, RECOMMENDED_TELEGRAM, MANUAL
 
     def to_dict(self) -> Dict[str, Any]:
         default_avatar = f"https://t.me/i/userpic/320/{self.channel_username}.jpg" if self.channel_username else None
@@ -350,5 +358,26 @@ class DiscoveredChannel(Base):
             "error_message": self.error_message,
             "entity_type": inferred_type,
             "description": self.description,
-            "avatar_url": self.avatar_url or default_avatar
+            "avatar_url": self.avatar_url or default_avatar,
+            "is_blacklisted": self.is_blacklisted,
+            "origin": self.origin
         }
+
+
+class SystemSetting(Base):
+    """
+    Системные настройки проекта (целевые ниши, параметры воронки и т.д.).
+    """
+    __tablename__ = "system_settings"
+
+    key = Column(String(100), primary_key=True)
+    value = Column(Text, nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "key": self.key,
+            "value": self.value,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None
+        }
+

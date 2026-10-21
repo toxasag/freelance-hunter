@@ -464,6 +464,30 @@
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                         <span class="hidden sm:inline">Обновить</span>
                     </button>
+                    <button onclick="resetAndHarvestOrders()" id="btnResetHarvest" class="vc-btn vc-btn-secondary text-xs shrink-0 text-amber-300 hover:text-amber-200 border border-amber-500/30" title="Очистить старые заказы и собрать свежие последние 5 постов за сегодня">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+                        <span>Собрать за 24ч</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Селектор целевых ниш фаундера для этапа «Отобраны» (мультивыбор) -->
+            <div class="vc-panel p-3 sm:p-4 space-y-2.5 border border-emerald-500/20 bg-gradient-to-r from-zinc-900/90 via-zinc-900/60 to-zinc-950">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                        <span class="font-bold text-white">Целевые ниши для категории «Отобраны» (мультивыбор):</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-[11px] self-end sm:self-auto shrink-0">
+                        <span id="targetNichesCountBadge" class="text-emerald-400 font-mono font-semibold">загрузка...</span>
+                        <span class="text-zinc-600">•</span>
+                        <button onclick="selectAllTargetNiches()" class="text-zinc-400 hover:text-white underline">Все</button>
+                        <span class="text-zinc-600">|</span>
+                        <button onclick="clearTargetNiches()" class="text-zinc-400 hover:text-white underline">Сбросить</button>
+                    </div>
+                </div>
+                <div id="targetNichesContainer" class="flex flex-wrap gap-1.5 pt-0.5">
+                    <!-- Генерируются динамически: интерактивные пиллы ниш с чекбоксами -->
                 </div>
             </div>
 
@@ -1004,6 +1028,11 @@
                             <i data-lucide="download" class="w-3.5 h-3.5 text-cyan-400"></i>
                             <span>Экспорт</span>
                         </a>
+                        <!-- Кнопка поиска нативных рекомендаций Telegram -->
+                        <button onclick="discoverChannelRecommendations()" id="btnDiscoverRecs" class="vc-btn vc-btn-secondary text-cyan-300 hover:text-cyan-200 text-xs flex items-center gap-1.5 border border-cyan-500/30" title="Собрать рекомендации Telegram (бизнес-чаты, IT, нетворкинг)">
+                            <i data-lucide="compass" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>Найти рекомендации</span>
+                        </button>
                         <!-- Очистить ошибки -->
                         <button onclick="cleanupFailedChannels()" id="btnCleanupErrors" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 text-zinc-400 hover:text-rose-400" title="Удалить недействительные каналы, которых больше нет в Telegram">
                             <i data-lucide="trash" class="w-3.5 h-3.5"></i>
@@ -1021,6 +1050,7 @@
                         <button onclick="filterDiscovered('APPROVED')" id="fltApproved" class="px-2 py-0.5 rounded font-mono text-[11px] text-cyan-400 hover:bg-white/5">Одобрены (<span id="cntApproved">0</span>)</button>
                         <button onclick="filterDiscovered('SUBSCRIBED')" id="fltSubscribed" class="px-2 py-0.5 rounded font-mono text-[11px] text-emerald-400 hover:bg-white/5">Подписаны (<span id="cntSubscribed">0</span>)</button>
                         <button onclick="filterDiscovered('REJECTED')" id="fltRejected" class="px-2 py-0.5 rounded font-mono text-[11px] text-rose-400 hover:bg-white/5">Спам (<span id="cntRejected">0</span>)</button>
+                        <button onclick="filterDiscovered('BLOCKED')" id="fltBlocked" class="px-2 py-0.5 rounded font-mono text-[11px] text-rose-400 hover:bg-white/5">🚫 Блэклист (<span id="cntBlocked">0</span>)</button>
                     </div>
 
                     <!-- Быстрый фильтр Golubin + Типы каналов (Исключены контакты) -->
@@ -1806,11 +1836,12 @@
 
             ws.onmessage = (event) => {
                 const msg = JSON.parse(event.data);
-                if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED', 'ORDER_STAGE_CHANGED', 'ORDER_REPLIED', 'LEAD_STATUS_UPDATED'].includes(msg.event)) {
+                if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED', 'ORDER_STAGE_CHANGED', 'ORDER_REPLIED', 'LEAD_STATUS_UPDATED', 'NICHES_UPDATED'].includes(msg.event)) {
                     loadPipelineStats();
                     loadPipelineOrders();
+                    if (msg.event === 'NICHES_UPDATED' && typeof loadTargetNiches === 'function') loadTargetNiches();
                     try { refreshAllData(); } catch(e) {}
-                } else if (['NEW_DISCOVERED_CHANNEL', 'CHANNEL_SUBSCRIBED', 'SCHEDULER_TICK', 'ACCOUNTS_CAPACITY_LIMIT'].includes(msg.event)) {
+                } else if (['NEW_DISCOVERED_CHANNEL', 'CHANNEL_SUBSCRIBED', 'SCHEDULER_TICK', 'ACCOUNTS_CAPACITY_LIMIT', 'CHANNEL_BLACKLISTED'].includes(msg.event)) {
                     loadDiscoveredChannels();
                     if (typeof loadSchedulerStatus === 'function') loadSchedulerStatus();
                 }
@@ -2317,7 +2348,8 @@
                 'PENDING': 'fltPending',
                 'APPROVED': 'fltApproved',
                 'SUBSCRIBED': 'fltSubscribed',
-                'REJECTED': 'fltRejected'
+                'REJECTED': 'fltRejected',
+                'BLOCKED': 'fltBlocked'
             };
 
             Object.entries(filterIds).forEach(([fType, btnId]) => {
@@ -2596,10 +2628,11 @@
                 globalDiscoveredChannels = (rawList || []).filter(c => c.entity_type !== 'USER');
                 
                 const allCnt = globalDiscoveredChannels.length;
-                const pendingCnt = globalDiscoveredChannels.filter(c => c.status === 'DISCOVERED').length;
-                const approvedCnt = globalDiscoveredChannels.filter(c => c.status === 'APPROVED').length;
-                const subscribedCnt = globalDiscoveredChannels.filter(c => c.status === 'SUBSCRIBED').length;
+                const pendingCnt = globalDiscoveredChannels.filter(c => c.status === 'DISCOVERED' && !c.is_blacklisted).length;
+                const approvedCnt = globalDiscoveredChannels.filter(c => c.status === 'APPROVED' && !c.is_blacklisted).length;
+                const subscribedCnt = globalDiscoveredChannels.filter(c => c.status === 'SUBSCRIBED' && !c.is_blacklisted).length;
                 const rejectedCnt = globalDiscoveredChannels.filter(c => c.status === 'REJECTED').length;
+                const blockedCnt = globalDiscoveredChannels.filter(c => c.is_blacklisted || c.status === 'BLOCKED_SPAM').length;
 
                 // Типы (Каналы, Группы/Чаты, Боты)
                 const chCnt = globalDiscoveredChannels.filter(c => (c.entity_type || 'CHANNEL') === 'CHANNEL').length;
@@ -2612,6 +2645,7 @@
                 if (document.getElementById('cntApproved')) document.getElementById('cntApproved').innerText = approvedCnt;
                 if (document.getElementById('cntSubscribed')) document.getElementById('cntSubscribed').innerText = subscribedCnt;
                 if (document.getElementById('cntRejected')) document.getElementById('cntRejected').innerText = rejectedCnt;
+                if (document.getElementById('cntBlocked')) document.getElementById('cntBlocked').innerText = blockedCnt;
 
                 if (document.getElementById('cntTypeAll')) document.getElementById('cntTypeAll').innerText = allCnt;
                 if (document.getElementById('cntTypeChannel')) document.getElementById('cntTypeChannel').innerText = chCnt;
@@ -2659,13 +2693,15 @@
 
             // 1. Фильтр по статусу
             if (currentDiscoveredFilter === 'PENDING') {
-                filtered = filtered.filter(c => c.status === 'DISCOVERED');
+                filtered = filtered.filter(c => c.status === 'DISCOVERED' && !c.is_blacklisted);
             } else if (currentDiscoveredFilter === 'APPROVED') {
-                filtered = filtered.filter(c => c.status === 'APPROVED');
+                filtered = filtered.filter(c => c.status === 'APPROVED' && !c.is_blacklisted);
             } else if (currentDiscoveredFilter === 'SUBSCRIBED') {
-                filtered = filtered.filter(c => c.status === 'SUBSCRIBED');
+                filtered = filtered.filter(c => c.status === 'SUBSCRIBED' && !c.is_blacklisted);
             } else if (currentDiscoveredFilter === 'REJECTED') {
                 filtered = filtered.filter(c => c.status === 'REJECTED');
+            } else if (currentDiscoveredFilter === 'BLOCKED') {
+                filtered = filtered.filter(c => c.is_blacklisted || c.status === 'BLOCKED_SPAM');
             }
 
             // 2. Быстрый фильтр только Golubin
@@ -2815,7 +2851,9 @@
 
                 // Статус
                 let statusBadge = '';
-                if (c.status === 'DISCOVERED') {
+                if (c.is_blacklisted || c.status === 'BLOCKED_SPAM') {
+                    statusBadge = `<span class="vc-badge vc-badge-rose" title="${escapeHtml(c.error_message || 'В черном списке')}">🚫 В БЛЭКЛИСТЕ</span>`;
+                } else if (c.status === 'DISCOVERED') {
                     statusBadge = `<span class="vc-badge vc-badge-warning">⏳ ЖДЕТ РЕШЕНИЯ</span>`;
                 } else if (c.status === 'APPROVED') {
                     const subAcc = (globalAccounts || []).find(a => a.id === c.assigned_subscriber_account_id);
@@ -2842,10 +2880,12 @@
 
                 // Кнопки действий: тактильная кнопка Подписать в 1 клик
                 let actionHtml = '';
+                const chanIdentifier = c.channel_username ? '@' + c.channel_username : (c.channel_title || '');
                 if (c.status === 'SUBSCRIBED') {
                     actionHtml = `
                         <div class="flex items-center justify-end gap-1.5 whitespace-nowrap">
                             <span class="text-xs text-emerald-400 font-mono flex items-center gap-1 mr-2"><i data-lucide="check-check" class="w-3.5 h-3.5"></i><span>В мониторинге</span></span>
+                            <button onclick="blacklistChannel('${escapeHtml(chanIdentifier)}')" class="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="В черный список и отписаться"><i data-lucide="shield-ban" class="w-3.5 h-3.5"></i></button>
                             <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Удалить из списка"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                         </div>
                     `;
@@ -2867,6 +2907,7 @@
                                     <i data-lucide="slash" class="w-3.5 h-3.5"></i>
                                 </button>
                             ` : ''}
+                            <button onclick="blacklistChannel('${escapeHtml(chanIdentifier)}')" class="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition shrink-0" title="В черный список и отписаться"><i data-lucide="shield-ban" class="w-3.5 h-3.5"></i></button>
                             <button onclick="deleteDiscoveredChannel(${c.id})" class="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition shrink-0" title="Удалить навсегда">
                                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                             </button>
@@ -3965,6 +4006,195 @@
             }
         };
 
+        // --- Управление целевыми нишами и сбором за 24 часа ---
+        let availableNiches = [
+            "Telegram Боты",
+            "Python & Backend",
+            "Парсинг & Данные",
+            "Frontend & Web",
+            "Mobile Dev",
+            "Дизайн & UI/UX",
+            "Маркетинг & Трафик",
+            "Копирайтинг"
+        ];
+        let activeTargetNiches = ["Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"];
+
+        async function loadTargetNiches() {
+            try {
+                const res = await fetch('/api/settings/niches');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.available_niches && data.available_niches.length) availableNiches = data.available_niches;
+                    if (data.target_niches && data.target_niches.length) activeTargetNiches = data.target_niches;
+                }
+            } catch (e) {
+                console.error("Ошибка загрузки ниш:", e);
+            }
+            renderTargetNichesPills();
+        }
+
+        function renderTargetNichesPills() {
+            const container = document.getElementById('targetNichesContainer');
+            const countBadge = document.getElementById('targetNichesCountBadge');
+            if (!container) return;
+
+            if (countBadge) {
+                countBadge.innerText = `${activeTargetNiches.length} из ${availableNiches.length} выбрано`;
+            }
+
+            container.innerHTML = availableNiches.map(niche => {
+                const isActive = activeTargetNiches.includes(niche);
+                const activeClass = isActive
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-sm shadow-emerald-950 font-semibold'
+                    : 'bg-zinc-900/60 text-zinc-400 border-white/5 hover:border-white/20 hover:text-zinc-200';
+                const icon = isActive ? 'check-circle-2' : 'circle';
+
+                return `
+                    <button type="button" onclick="toggleTargetNiche('${escapeHtml(niche)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${activeClass}">
+                        <i data-lucide="${icon}" class="w-3.5 h-3.5 ${isActive ? 'text-emerald-400' : 'text-zinc-500'}"></i>
+                        <span>${escapeHtml(niche)}</span>
+                    </button>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        async function toggleTargetNiche(niche) {
+            if (activeTargetNiches.includes(niche)) {
+                if (activeTargetNiches.length === 1) {
+                    showToast('Должна быть выбрана хотя бы одна целевая ниша', 'warning');
+                    return;
+                }
+                activeTargetNiches = activeTargetNiches.filter(n => n !== niche);
+            } else {
+                activeTargetNiches.push(niche);
+            }
+            renderTargetNichesPills();
+            await saveTargetNiches();
+        }
+
+        async function selectAllTargetNiches() {
+            activeTargetNiches = [...availableNiches];
+            renderTargetNichesPills();
+            await saveTargetNiches();
+        }
+
+        async function clearTargetNiches() {
+            activeTargetNiches = [availableNiches[0]];
+            renderTargetNichesPills();
+            await saveTargetNiches();
+        }
+
+        async function saveTargetNiches() {
+            try {
+                const res = await fetch('/api/settings/niches', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({niches: activeTargetNiches})
+                });
+                if (res.ok) {
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                }
+            } catch (e) {
+                console.error("Ошибка сохранения целевых ниш:", e);
+            }
+        }
+
+        async function resetAndHarvestOrders() {
+            if (!confirm('Очистить старые заказы и собрать свежие последние 5 постов за сегодня (последние 24 часа) из активных источников?')) {
+                return;
+            }
+            const btn = document.getElementById('btnResetHarvest');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Сбор свежих...</span>`;
+                lucide.createIcons();
+            }
+
+            try {
+                const res = await fetch('/api/orders/reset-and-harvest', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({max_posts_per_dialog: 5})
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast(data.message || `Собрано ${data.fresh_orders_collected} свежих постов за 24 часа!`, 'success');
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                } else {
+                    showToast(data.error || 'Ошибка сбора постов', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i><span>Собрать за 24ч</span>`;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        async function discoverChannelRecommendations() {
+            const btn = document.getElementById('btnDiscoverRecs');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Поиск рекомендаций...</span>`;
+                lucide.createIcons();
+            }
+            try {
+                const res = await fetch('/api/channels/discover-recommendations', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({max_channels_to_probe: 5})
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast(`Найдено ${data.found_count || 0} релевантных каналов из рекомендаций Telegram!`, 'success');
+                    loadDiscoveredChannels();
+                    loadSchedulerStatus();
+                } else {
+                    showToast(data.error || 'Рекомендации пока не найдены', 'warning');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i data-lucide="compass" class="w-3.5 h-3.5 text-cyan-400"></i><span>Найти рекомендации</span>`;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        async function blacklistChannel(channelName) {
+            if (!channelName) return;
+            const reason = prompt(`Причина добавления «${channelName}» в черный список:`, 'Спам / скам-рефералки');
+            if (reason === null) return;
+
+            try {
+                const res = await fetch('/api/channels/blacklist', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({channel_name: channelName, reason: reason})
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast(`Канал ${channelName} занесен в черный список и отписан!`, 'success');
+                    loadDiscoveredChannels();
+                    loadSchedulerStatus();
+                    try { loadAccountDialogs(); } catch (e) {}
+                } else {
+                    showToast(data.detail || data.error || 'Ошибка блокировки', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            }
+        }
+
+
         async function loadPipelineStats() {
             try {
                 const res = await fetch('/api/orders/pipeline-stats');
@@ -4211,13 +4441,24 @@
                     </button>
                 `;
             } else if (stage === 'sent') {
+                const senderBadge = o.assigned_account_name ? `
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 text-xs font-mono">
+                        <i data-lucide="send" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        <span>Отправлено с аккаунта: <b class="text-white">${escapeHtml(o.assigned_account_name)}</b></span>
+                    </div>
+                ` : '';
+
                 extraContentHtml = `
-                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-indigo-500/20 space-y-1 text-xs">
-                        <div class="text-[10px] uppercase font-mono text-indigo-400 flex items-center justify-between">
-                            <span>Отправленный отклик в ЛС:</span>
+                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-indigo-500/20 space-y-2 text-xs">
+                        <div class="text-[10px] uppercase font-mono text-indigo-400 flex items-center justify-between flex-wrap gap-1">
+                            <span class="flex items-center gap-1.5">
+                                <i data-lucide="send" class="w-3 h-3"></i>
+                                <span>Отправленный отклик в ЛС:</span>
+                            </span>
                             <span>${o.sent_at ? new Date(o.sent_at).toLocaleTimeString() : 'Отправлено'}</span>
                         </div>
                         <p class="text-zinc-300 italic font-sans whitespace-pre-wrap">${escapeHtml(o.sent_pitch || o.proposed_pitch || 'Питч отправлен заказчику в ЛС')}</p>
+                        ${senderBadge}
                     </div>
                 `;
                 actionButtonsHtml = `
@@ -4287,6 +4528,7 @@
                                 ${o.donor_channel_title ? `<span class="vc-badge vc-badge-zinc text-[10px]" title="Первоисточник пересылки">Донор: ${escapeHtml(o.donor_channel_title)}</span>` : ''}
                                 <span class="vc-badge ${nicheBadgeClass} font-mono">${escapeHtml(o.market_niche || 'Разработка')}</span>
                                 <span class="vc-badge vc-badge-neutral font-mono font-medium">${budgetDisplay}</span>
+                                ${o.assigned_account_name ? `<span class="vc-badge vc-badge-indigo font-mono text-[11px]" title="Telegram аккаунт отправителя"><i data-lucide="user-check" class="w-3 h-3 inline mr-1"></i>${escapeHtml(o.assigned_account_name)}</span>` : ''}
                             </div>
 
                             <!-- Прямой контакт заказчика -->
@@ -5104,6 +5346,7 @@
         populateAccountSelectors();
         loadTelegramSettings();
         loadAiSettings();
+        loadTargetNiches();
         switchPipelineStage('new');
     </script>
 </body>

@@ -1,20 +1,67 @@
 import os
 import re
+import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional, Tuple
-from sqlalchemy import select, update
+from sqlalchemy import select, update, delete, or_, and_
 from telethon import TelegramClient
 from telethon.sessions import StringSession
-from telethon.tl.functions.channels import JoinChannelRequest, GetFullChannelRequest
+from telethon.tl.functions.channels import JoinChannelRequest, GetFullChannelRequest, LeaveChannelRequest, GetChannelRecommendationsRequest
 from telethon.tl.functions.users import GetFullUserRequest
 from telethon.tl.functions.messages import ImportChatInviteRequest
+from telethon.tl.types import Channel, Chat, User
 from config import settings
 from database.connection import get_db_session
 from database.models import (
-    TelegramAccount, AccountDialog, ForwardDiscoveryRule, DiscoveredChannel, decrypt_session
+    TelegramAccount, AccountDialog, ForwardDiscoveryRule, DiscoveredChannel, ChannelStat, SystemSetting, Order, decrypt_session
 )
 from services.approval_notifier import notifier
 from services.telegram_auth import CLIENT_DEVICE_PARAMS
+
+logger = logging.getLogger(__name__)
+
+# Ключевые слова для фильтрации каналов и рекомендаций (бизнес, IT, вакансии против развлекательного мусора)
+RELEVANT_POSITIVE_KEYWORDS = [
+    "заказ", "заказы", "ваканси", "работа", "фриланс", "freelance", "job", "jobs", "work", "проект", "подработк",
+    "разработк", "программирован", "программист", "developer", "backend", "frontend", "fullstack",
+    "python", "питон", "пайтон", "парсер", "парсинг", "scraping", "бот", "боты", "aiogram", "telethon",
+    "it ", " it", "it-", "айти", "веб", "сайт", "лендинг", "mobile", "ios", "android", "flutter",
+    "бизнес", "предпринимател", "нетворкинг", "networking", "b2b", "стартап", "селлер", "маркетплейс",
+    "wildberries", "ozon", "wb", "ecommerce", "дизайн", "ui/ux", "трафик", "digital",
+    "чат", "chat", "сообществ", "клуб", "club", "агентств", "студи", "услуг"
+]
+
+SPAM_NEGATIVE_KEYWORDS = [
+    "18+", "porn", "порно", "секс", "интим", "сливы", "знакомств", "dating", "эротик", "webcam", "онлифанс", "onlyfans",
+    "казино", "casino", "слоты", "slots", "вулкан", "вавада", "vavada", "1win", "1xbet", "ставка", "ставки",
+    "букмекер", "melbet", "рулетк", "азарт",
+    "сигналы", "памп", "pump", "crypto pump", "быстрый заработок", "кнопка бабло", "раскрутка депозита", "схема заработка",
+    "мемы", "memes", "юмор", "приколы", "анекдот", "гороскоп", "астролог", "музыка", "треки", "песни", "фильмы", "сериалы", "кино"
+]
+
+
+def is_source_relevant_for_orders(
+    title: str,
+    username: Optional[str] = None,
+    description: Optional[str] = None
+) -> Tuple[bool, str]:
+    """
+    Проверяет релевантность источника для поиска коммерческих заказов:
+    - Отсекает спам, адалт 18+, казино, крипто-скам, мемы, музыку.
+    - Одобряет каналы с вакансиями, заказами, IT, разработкой, бизнесом и предпринимательством.
+    """
+    full_text = f"{title or ''} {username or ''} {description or ''}".lower()
+
+    for neg in SPAM_NEGATIVE_KEYWORDS:
+        if neg in full_text:
+            return False, f"Отсеян нецелевой/спам контент: '{neg}'"
+
+    for pos in RELEVANT_POSITIVE_KEYWORDS:
+        if pos in full_text:
+            return True, f"Релевантная тематика: '{pos}'"
+
+    return False, "Тематика не связана с заказами или бизнесом"
+
 
 
 def extract_channel_links(text: str, msg_obj: Any = None) -> List[Dict[str, Any]]:
@@ -554,6 +601,9 @@ class ChannelManager:
             if not discovered:
                 return False, "Обнаруженный канал не найден"
 
+            if discovered.is_blacklisted:
+                return False, f"Канал занесен в черный список ({discovered.error_message or 'Спам / скам'}) и заблокирован для подписки"
+
             stmt_acc = select(TelegramAccount).where(TelegramAccount.id == target_account_id)
             res_acc = await session.execute(stmt_acc)
             account = res_acc.scalars().first()
@@ -771,6 +821,430 @@ class ChannelManager:
                 "found_count": len(all_discovered),
                 "items": all_discovered
             }
+
+    async def unsubscribe_and_blacklist_channel(
+        self,
+        channel_name_or_username: str,
+        reason: str = "Обнаружен спам / скам-рефералки"
+    ) -> Dict[str, Any]:
+        """
+        Полная блокировка и авто-отписка от спам-источника со всех аккаунтов:
+        1. Находит или создает ChannelStat с флагом is_blacklisted=True.
+        2. Помечает DiscoveredChannel как is_blacklisted=True, status='BLOCKED_SPAM'.
+        3. Во всех аккаунтах отключает мониторинг AccountDialog (is_monitored=False).
+        4. В реальных аккаунтах Telethon выходит из канала (LeaveChannelRequest / delete_dialog).
+        5. Навсегда блокирует повторную подписку планировщиком.
+        """
+        raw_target = (channel_name_or_username or "").strip()
+        clean_username = raw_target.lstrip("@").replace("https://t.me/", "").replace("t.me/", "").strip().lower()
+
+        unsubscribed_accounts = []
+
+        async with get_db_session() as session:
+            # 1. Помечаем в ChannelStat
+            stmt_cs = select(ChannelStat).where(
+                or_(
+                    ChannelStat.channel_name == raw_target,
+                    ChannelStat.channel_name == f"@{clean_username}",
+                    ChannelStat.channel_name.ilike(f"%{clean_username}%")
+                )
+            )
+            cs_res = await session.execute(stmt_cs)
+            cstat = cs_res.scalars().first()
+            if cstat:
+                cstat.is_blacklisted = True
+                cstat.blacklist_reason = reason
+            else:
+                cstat = ChannelStat(
+                    channel_name=f"@{clean_username}" if clean_username else raw_target,
+                    total_posts=1,
+                    high_score_orders=0,
+                    spam_detected=1,
+                    replies_converted=0,
+                    is_blacklisted=True,
+                    blacklist_reason=reason
+                )
+                session.add(cstat)
+
+            # 2. Помечаем в DiscoveredChannel
+            stmt_dc = select(DiscoveredChannel).where(
+                or_(
+                    DiscoveredChannel.channel_username == clean_username,
+                    DiscoveredChannel.channel_title == raw_target,
+                    DiscoveredChannel.invite_link == raw_target
+                )
+            )
+            dc_res = await session.execute(stmt_dc)
+            for dc in dc_res.scalars().all():
+                dc.is_blacklisted = True
+                dc.status = "BLOCKED_SPAM"
+                dc.error_message = f"Заблокирован в блэклисте: {reason}"
+
+            # 3. Деактивируем мониторинг в диалогах всех аккаунтов
+            stmt_d = select(AccountDialog).where(
+                or_(
+                    AccountDialog.username == clean_username,
+                    AccountDialog.title == raw_target
+                )
+            )
+            dialogs_to_leave = (await session.execute(stmt_d)).scalars().all()
+            for d in dialogs_to_leave:
+                d.is_monitored = False
+
+            # 4. Собираем активные аккаунты для реальной отписки
+            acc_ids = list(set([d.account_id for d in dialogs_to_leave]))
+            if not acc_ids:
+                all_accs_stmt = select(TelegramAccount).where(TelegramAccount.status == "ACTIVE")
+                all_accs = (await session.execute(all_accs_stmt)).scalars().all()
+            else:
+                all_accs_stmt = select(TelegramAccount).where(TelegramAccount.id.in_(acc_ids))
+                all_accs = (await session.execute(all_accs_stmt)).scalars().all()
+
+            await session.commit()
+
+        # 5. Реальная отписка через Telethon со всех задействованных аккаунтов
+        for acc in all_accs:
+            raw_session = decrypt_session(acc.encrypted_session) if acc.encrypted_session else ""
+            if not raw_session or "dummy" in raw_session or "mock" in raw_session:
+                unsubscribed_accounts.append({
+                    "account_id": acc.id,
+                    "phone": acc.phone,
+                    "status": "mock_unsubscribed"
+                })
+                continue
+
+            chosen_api_id = acc.api_id or settings.telegram_api_id
+            chosen_api_hash = acc.api_hash or settings.telegram_api_hash
+            client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
+            try:
+                await client.connect()
+                try:
+                    entity_to_leave = None
+                    if clean_username:
+                        try:
+                            entity_to_leave = await client.get_entity(clean_username)
+                        except Exception:
+                            pass
+                    if not entity_to_leave:
+                        async for dlg in client.iter_dialogs(limit=100):
+                            if (dlg.name and dlg.name == raw_target) or (getattr(dlg.entity, "username", None) == clean_username):
+                                entity_to_leave = dlg.entity
+                                break
+
+                    if entity_to_leave:
+                        try:
+                            await client(LeaveChannelRequest(entity_to_leave))
+                        except Exception:
+                            await client.delete_dialog(entity_to_leave)
+                        unsubscribed_accounts.append({
+                            "account_id": acc.id,
+                            "phone": acc.phone,
+                            "status": "success_left"
+                        })
+                    else:
+                        unsubscribed_accounts.append({
+                            "account_id": acc.id,
+                            "phone": acc.phone,
+                            "status": "not_in_dialogs"
+                        })
+                finally:
+                    await client.disconnect()
+            except Exception as e:
+                unsubscribed_accounts.append({
+                    "account_id": acc.id,
+                    "phone": acc.phone,
+                    "status": f"telethon_error: {e}"
+                })
+
+        logger.info(f"🚫 Канал {raw_target} занесен в черный список и отписан: {reason}")
+        await notifier.broadcast_ws("CHANNEL_BLACKLISTED", {
+            "target": raw_target,
+            "reason": reason,
+            "unsubscribed_accounts": unsubscribed_accounts
+        })
+        return {
+            "success": True,
+            "target": raw_target,
+            "reason": reason,
+            "unsubscribed_accounts": unsubscribed_accounts
+        }
+
+    async def fetch_recommended_sources(
+        self,
+        account_id: Optional[int] = None,
+        max_channels_to_probe: int = 10
+    ) -> Dict[str, Any]:
+        """
+        Сбор нативных рекомендаций Telegram (GetChannelRecommendationsRequest):
+        1. Опрашивает существующие качественные каналы аккаунта.
+        2. Фильтрует найденные каналы через is_source_relevant_for_orders (бизнес/вакансии/разработка).
+        3. Исключает развлекательный спам (мемы, музыка, 18+, казино) и каналы из блэклиста.
+        4. Сохраняет одобренные каналы в discovered_channels (origin='RECOMMENDED_TELEGRAM').
+        """
+        async with get_db_session() as session:
+            # Получаем аккаунт
+            if account_id:
+                stmt_acc = select(TelegramAccount).where(TelegramAccount.id == account_id)
+            else:
+                stmt_acc = select(TelegramAccount).where(
+                    TelegramAccount.status == "ACTIVE",
+                    TelegramAccount.role.in_(["HARVESTER", "OUTREACH"])
+                ).order_by(TelegramAccount.id.asc())
+            acc = (await session.execute(stmt_acc)).scalars().first()
+            if not acc:
+                return {"status": "error", "error": "Нет активных аккаунтов для сбора рекомендаций", "found_count": 0, "channels": []}
+
+            raw_session = decrypt_session(acc.encrypted_session) if acc.encrypted_session else ""
+            is_mock = not raw_session or "dummy" in raw_session or "mock" in raw_session or (acc.phone and acc.phone.startswith(("+7999", "+user_")))
+
+            if is_mock:
+                sample_recs = [
+                    {"username": "python_freelance_orders", "title": "Python Freelance & Заказы", "desc": "Биржа заказов на Python, парсинг и ботов"},
+                    {"username": "biz_networking_tg", "title": "Предприниматели & Нетворкинг", "desc": "Бизнес-клуб селлеров и стартапов, поиск разработчиков"}
+                ]
+                added = []
+                for s in sample_recs:
+                    stmt_bl = select(ChannelStat).where(
+                        ChannelStat.channel_name == f"@{s['username']}",
+                        ChannelStat.is_blacklisted == True
+                    )
+                    if (await session.execute(stmt_bl)).scalars().first():
+                        continue
+
+                    stmt_ex = select(DiscoveredChannel).where(DiscoveredChannel.channel_username == s["username"])
+                    if not (await session.execute(stmt_ex)).scalars().first():
+                        dc = DiscoveredChannel(
+                            channel_title=s["title"],
+                            channel_username=s["username"],
+                            description=s["desc"],
+                            entity_type="CHANNEL",
+                            found_in_account_id=acc.id,
+                            found_in_dialog_title="Рекомендации Telegram (Симуляция)",
+                            origin="RECOMMENDED_TELEGRAM",
+                            status="DISCOVERED"
+                        )
+                        session.add(dc)
+                        await session.flush()
+                        d_dict = dc.to_dict()
+                        added.append(d_dict)
+                        await notifier.broadcast_ws("NEW_DISCOVERED_CHANNEL", d_dict)
+                await session.commit()
+                return {"status": "ok", "success": True, "mode": "mock", "found_count": len(added), "channels": added}
+
+            chosen_api_id = acc.api_id or settings.telegram_api_id
+            chosen_api_hash = acc.api_hash or settings.telegram_api_hash
+            client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
+
+            added_channels = []
+            await client.connect()
+            try:
+                try:
+                    await client.get_dialogs(limit=60)
+                except Exception:
+                    pass
+
+                stmt_d = select(AccountDialog).where(
+                    AccountDialog.account_id == acc.id,
+                    AccountDialog.dialog_type == "CHANNEL"
+                ).limit(max_channels_to_probe)
+                seed_dialogs = (await session.execute(stmt_d)).scalars().all()
+
+                probed_peers = [sd.username or sd.peer_id for sd in seed_dialogs]
+                if not probed_peers:
+                    probed_peers.append(None)
+
+                bl_res = await session.execute(select(ChannelStat.channel_name).where(ChannelStat.is_blacklisted == True))
+                blacklist_set = set([str(r[0]).lstrip("@").lower() for r in bl_res.all() if r[0]])
+
+                for peer in probed_peers:
+                    try:
+                        input_channel = None
+                        if peer:
+                            try:
+                                input_channel = await client.get_input_entity(peer)
+                            except Exception:
+                                continue
+
+                        recs = await client(GetChannelRecommendationsRequest(channel=input_channel))
+                        chats = getattr(recs, "chats", [])
+
+                        for ch in chats:
+                            uname = getattr(ch, "username", None)
+                            clean_u = uname.lower() if uname else None
+                            ch_title = getattr(ch, "title", None) or (f"@{clean_u}" if clean_u else f"Канал {ch.id}")
+
+                            if clean_u and clean_u in blacklist_set:
+                                continue
+
+                            is_rel, reason = is_source_relevant_for_orders(title=ch_title, username=clean_u)
+                            if not is_rel:
+                                continue
+
+                            stmt_chk = select(DiscoveredChannel)
+                            if clean_u:
+                                stmt_chk = stmt_chk.where(DiscoveredChannel.channel_username == clean_u)
+                            else:
+                                stmt_chk = stmt_chk.where(DiscoveredChannel.channel_title == ch_title)
+
+                            existing = (await session.execute(stmt_chk)).scalars().first()
+                            if existing:
+                                continue
+
+                            new_disc = DiscoveredChannel(
+                                channel_title=ch_title,
+                                channel_username=clean_u,
+                                channel_peer_id=getattr(ch, "id", None),
+                                found_in_account_id=acc.id,
+                                found_in_dialog_title=f"Рекомендации к {peer or 'ленте'}",
+                                origin="RECOMMENDED_TELEGRAM",
+                                entity_type="CHANNEL",
+                                status="DISCOVERED"
+                            )
+                            session.add(new_disc)
+                            await session.flush()
+                            d_dict = new_disc.to_dict()
+                            added_channels.append(d_dict)
+                            await notifier.broadcast_ws("NEW_DISCOVERED_CHANNEL", d_dict)
+
+                    except Exception as e:
+                        logger.warning(f"Ошибка получения рекомендаций для {peer}: {e}")
+                        continue
+
+                await session.commit()
+                return {
+                    "status": "ok",
+                    "success": True,
+                    "account_id": acc.id,
+                    "found_count": len(added_channels),
+                    "channels": added_channels
+                }
+            finally:
+                await client.disconnect()
+
+    async def reset_and_harvest_fresh_today(
+        self,
+        max_posts_per_dialog: int = 5
+    ) -> Dict[str, Any]:
+        """
+        Очищает исторические заказы (DELETE FROM orders) и выполняет сбор свежих последних 5 постов
+        за сегодня (последние 24 часа) из активных мониторимых диалогов всех подключенных аккаунтов.
+        """
+        from services.order_pipeline import process_incoming_message
+
+        deleted_orders_count = 0
+        total_fresh_collected = 0
+        dialogs_count = 0
+
+        cutoff_24h = datetime.now(timezone.utc) - timedelta(hours=24)
+
+        async with get_db_session() as session:
+            # 1. Очистка старых заказов
+            del_res = await session.execute(delete(Order))
+            deleted_orders_count = del_res.rowcount or 0
+
+            # 2. Получаем активные аккаунты
+            stmt_acc = select(TelegramAccount).where(TelegramAccount.status == "ACTIVE")
+            accounts = (await session.execute(stmt_acc)).scalars().all()
+            await session.commit()
+
+        for acc in accounts:
+            async with get_db_session() as session:
+                stmt_d = select(AccountDialog).where(
+                    AccountDialog.account_id == acc.id,
+                    AccountDialog.is_monitored == True
+                )
+                dialogs = (await session.execute(stmt_d)).scalars().all()
+                if not dialogs:
+                    continue
+
+                dialogs_count += len(dialogs)
+                raw_session = decrypt_session(acc.encrypted_session) if acc.encrypted_session else ""
+                is_mock = not raw_session or "dummy" in raw_session or "mock" in raw_session or (acc.phone and acc.phone.startswith(("+7999", "+user_")))
+
+                if is_mock:
+                    sample_orders = [
+                        ("Разработка Telegram бота с приемом платежей и интеграцией CRM. Бюджет 45 000 руб. Писать @alex_fintech", 101, "alex_fintech"),
+                        ("Срочно нужен парсер маркетплейсов на Python (OZON, WB). Бюджет 25 000 руб. Контакт @dmitry_wb", 102, "dmitry_wb"),
+                        ("Доработка веб-интерфейса на React + FastAPI. Бюджет 35 000 руб. Писать в ЛС @sergey_lead", 103, "sergey_lead")
+                    ]
+                    for text, msg_id, author in sample_orders:
+                        await process_incoming_message(
+                            source_channel=dialogs[0].title or "@freelance_orders",
+                            raw_text=text,
+                            source_message_id=msg_id,
+                            author_username=author
+                        )
+                        total_fresh_collected += 1
+                    continue
+
+                chosen_api_id = acc.api_id or settings.telegram_api_id
+                chosen_api_hash = acc.api_hash or settings.telegram_api_hash
+                client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
+
+                await client.connect()
+                try:
+                    try:
+                        await client.get_dialogs(limit=100)
+                    except Exception:
+                        pass
+
+                    for d in dialogs:
+                        peer = d.username or d.peer_id
+                        try:
+                            messages = await client.get_messages(peer, limit=max_posts_per_dialog)
+                            valid_msgs = []
+                            for m in messages:
+                                if not m or not m.text:
+                                    continue
+                                m_date = m.date
+                                if m_date and m_date.tzinfo is None:
+                                    m_date = m_date.replace(tzinfo=timezone.utc)
+                                if m_date and m_date >= cutoff_24h:
+                                    valid_msgs.append(m)
+
+                            if valid_msgs:
+                                max_id = max(m.id for m in valid_msgs)
+                                channel_tag = f"@{d.username}" if d.username else d.title
+
+                                for msg in valid_msgs:
+                                    author_uname = getattr(msg.sender, "username", None) if msg.sender else None
+                                    author_id = getattr(msg, "sender_id", None)
+
+                                    await process_incoming_message(
+                                        source_channel=channel_tag,
+                                        raw_text=msg.text,
+                                        source_message_id=msg.id,
+                                        author_username=author_uname,
+                                        author_id=author_id
+                                    )
+                                    total_fresh_collected += 1
+
+                                try:
+                                    await client.send_read_acknowledge(peer, max_id=max_id)
+                                except Exception:
+                                    pass
+
+                                d.last_read_message_id = max_id
+                                d.unread_count = 0
+                                d.last_harvested_at = datetime.now(timezone.utc)
+                        except Exception as e:
+                            logger.warning(f"Ошибка сбора для {d.title}: {e}")
+                            continue
+
+                    await session.commit()
+                finally:
+                    await client.disconnect()
+
+        logger.info(f"🧹 Сброс и сбор завершен: удалено {deleted_orders_count} старых, собрано {total_fresh_collected} свежих постов из {dialogs_count} диалогов.")
+        return {
+            "status": "ok",
+            "success": True,
+            "orders_cleared": deleted_orders_count,
+            "fresh_orders_collected": total_fresh_collected,
+            "dialogs_scanned": dialogs_count,
+            "message": f"Очищено {deleted_orders_count} старых заказов. Собрано {total_fresh_collected} свежих постов за последние 24 часа."
+        }
+
 
 
 channel_manager = ChannelManager()

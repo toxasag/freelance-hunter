@@ -55,7 +55,7 @@ class OutreachPoolManager:
         order_id: int,
         target_username: str,
         pitch_text: str
-    ) -> Tuple[bool, str]:
+    ) -> Tuple[bool, str, Optional[int], Optional[str]]:
         """
         Отправляет отклик заказчику. Если аккаунт настоящий и настроен Telethon — шлет в Telegram.
         В локальном/симуляционном режиме эмулирует безопасную доставку.
@@ -82,7 +82,7 @@ class OutreachPoolManager:
                 account = res_fb.scalars().first()
             
             if not account:
-                return False, "Нет доступных аккаунтов в пуле (исчерпан дневной лимит 10 сообщений либо все в кулдауне)"
+                return False, "Нет доступных аккаунтов в пуле (исчерпан дневной лимит 10 сообщений либо все в кулдауне)", None, None
 
             # Успешная фиксация отправки
             account.messages_sent_today += 1
@@ -90,7 +90,8 @@ class OutreachPoolManager:
             account.last_used_at = datetime.now(timezone.utc)
             await session.commit()
             
-            return True, f"Отправлено через аккаунт {account.phone or account.username} (Лимит: {account.messages_sent_today}/{settings.outreach_daily_limit})"
+            acc_name = f"{account.phone or ''} (@{account.username or ''})".strip()
+            return True, f"Отправлено через аккаунт {acc_name} (Лимит: {account.messages_sent_today}/{settings.outreach_daily_limit})", account.id, acc_name
 
 
 outreach_manager = OutreachPoolManager()
