@@ -453,12 +453,21 @@
                         <option value="Telegram Боты">Telegram Боты</option>
                         <option value="Python & Backend">Python &amp; Backend</option>
                         <option value="Парсинг & Данные">Парсинг &amp; Данные</option>
-                        <option value="Frontend & Web">Frontend &amp; Web</option>
+                        <option value="Сайты на Tilda & Конструкторы">Сайты на Tilda &amp; Конструкторы</option>
+                        <option value="Frontend & Вёрстка">Frontend &amp; Вёрстка</option>
                         <option value="Mobile Dev">Mobile Dev</option>
-                        <option value="Менеджеры">Менеджеры</option>
-                        <option value="Дизайн & UI/UX">Дизайн &amp; UI/UX</option>
-                        <option value="Маркетинг & Трафик">Маркетинг &amp; Трафик</option>
-                        <option value="Копирайтинг">Копирайтинг</option>
+                        <option value="Инфографика & Карточки WB/Ozon">Инфографика &amp; Карточки WB/Ozon</option>
+                        <option value="Дизайн превью & Баннеры">Дизайн превью &amp; Баннеры</option>
+                        <option value="UI/UX & Веб-дизайн">UI/UX &amp; Веб-дизайн</option>
+                        <option value="Графический дизайн & Логотипы">Графический дизайн &amp; Логотипы</option>
+                        <option value="Видеомонтаж & Reels">Видеомонтаж &amp; Reels</option>
+                        <option value="Менеджеры & Продажи">Менеджеры &amp; Продажи</option>
+                        <option value="Проджекты & Продюсеры">Проджекты &amp; Продюсеры</option>
+                        <option value="Трафик, Таргет & Директ">Трафик, Таргет &amp; Директ</option>
+                        <option value="Авитологи">Авитологи</option>
+                        <option value="SMM & Ведение каналов">SMM &amp; Ведение каналов</option>
+                        <option value="Копирайтинг & Сценарии">Копирайтинг &amp; Сценарии</option>
+                        <option value="Поддержка / Саппорт">Поддержка / Саппорт</option>
                         <option value="Не определена">Не определена</option>
                     </select>
                     <button onclick="loadPipelineOrders()" class="vc-btn vc-btn-secondary text-xs shrink-0" title="Обновить список">
@@ -4048,14 +4057,23 @@
             "Telegram Боты",
             "Python & Backend",
             "Парсинг & Данные",
-            "Frontend & Web",
+            "Сайты на Tilda & Конструкторы",
+            "Frontend & Вёрстка",
             "Mobile Dev",
-            "Менеджеры",
-            "Дизайн & UI/UX",
-            "Маркетинг & Трафик",
-            "Копирайтинг"
+            "Инфографика & Карточки WB/Ozon",
+            "Дизайн превью & Баннеры",
+            "UI/UX & Веб-дизайн",
+            "Графический дизайн & Логотипы",
+            "Видеомонтаж & Reels",
+            "Менеджеры & Продажи",
+            "Проджекты & Продюсеры",
+            "Трафик, Таргет & Директ",
+            "Авитологи",
+            "SMM & Ведение каналов",
+            "Копирайтинг & Сценарии",
+            "Поддержка / Саппорт"
         ];
-        let activeTargetNiches = ["Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"];
+        let activeTargetNiches = [...availableNiches];
 
         async function loadTargetNiches() {
             try {
@@ -4369,11 +4387,21 @@
                 o.market_niche === 'Telegram Боты' ? 'vc-badge-emerald' :
                 o.market_niche === 'Python & Backend' ? 'vc-badge-indigo' :
                 o.market_niche === 'Парсинг & Данные' ? 'vc-badge-cyan' :
-                o.market_niche === 'Frontend & Web' ? 'vc-badge-cyan' :
+                o.market_niche === 'Сайты на Tilda & Конструкторы' ? 'vc-badge-cyan' :
+                o.market_niche === 'Frontend & Вёрстка' ? 'vc-badge-cyan' :
                 o.market_niche === 'Mobile Dev' ? 'vc-badge-indigo' :
-                o.market_niche === 'Менеджеры' ? 'vc-badge-emerald' :
-                o.market_niche === 'Дизайн & UI/UX' ? 'vc-badge-amber' :
-                o.market_niche === 'Маркетинг & Трафик' ? 'vc-badge-purple' :
+                o.market_niche === 'Инфографика & Карточки WB/Ozon' ? 'vc-badge-amber' :
+                o.market_niche === 'Дизайн превью & Баннеры' ? 'vc-badge-amber' :
+                o.market_niche === 'UI/UX & Веб-дизайн' ? 'vc-badge-amber' :
+                o.market_niche === 'Графический дизайн & Логотипы' ? 'vc-badge-amber' :
+                o.market_niche === 'Видеомонтаж & Reels' ? 'vc-badge-purple' :
+                o.market_niche === 'Менеджеры & Продажи' ? 'vc-badge-emerald' :
+                o.market_niche === 'Проджекты & Продюсеры' ? 'vc-badge-emerald' :
+                o.market_niche === 'Трафик, Таргет & Директ' ? 'vc-badge-purple' :
+                o.market_niche === 'Авитологи' ? 'vc-badge-purple' :
+                o.market_niche === 'SMM & Ведение каналов' ? 'vc-badge-purple' :
+                o.market_niche === 'Копирайтинг & Сценарии' ? 'vc-badge-blue' :
+                o.market_niche === 'Поддержка / Саппорт' ? 'vc-badge-blue' :
                 'vc-badge-zinc';
 
             const scoreBadgeClass = 
@@ -4463,12 +4491,21 @@
                                 <option value="Telegram Боты" ${o.market_niche === 'Telegram Боты' ? 'selected' : ''}>Telegram Боты</option>
                                 <option value="Python & Backend" ${o.market_niche === 'Python & Backend' ? 'selected' : ''}>Python & Backend</option>
                                 <option value="Парсинг & Данные" ${o.market_niche === 'Парсинг & Данные' ? 'selected' : ''}>Парсинг & Данные</option>
-                                <option value="Frontend & Web" ${o.market_niche === 'Frontend & Web' ? 'selected' : ''}>Frontend & Web</option>
+                                <option value="Сайты на Tilda & Конструкторы" ${o.market_niche === 'Сайты на Tilda & Конструкторы' ? 'selected' : ''}>Сайты на Tilda & Конструкторы</option>
+                                <option value="Frontend & Вёрстка" ${o.market_niche === 'Frontend & Вёрстка' ? 'selected' : ''}>Frontend & Вёрстка</option>
                                 <option value="Mobile Dev" ${o.market_niche === 'Mobile Dev' ? 'selected' : ''}>Mobile Dev</option>
-                                <option value="Менеджеры" ${o.market_niche === 'Менеджеры' ? 'selected' : ''}>Менеджеры</option>
-                                <option value="Дизайн & UI/UX" ${o.market_niche === 'Дизайн & UI/UX' ? 'selected' : ''}>Дизайн & UI/UX</option>
-                                <option value="Маркетинг & Трафик" ${o.market_niche === 'Маркетинг & Трафик' ? 'selected' : ''}>Маркетинг & Трафик</option>
-                                <option value="Копирайтинг" ${o.market_niche === 'Копирайтинг' ? 'selected' : ''}>Копирайтинг</option>
+                                <option value="Инфографика & Карточки WB/Ozon" ${o.market_niche === 'Инфографика & Карточки WB/Ozon' ? 'selected' : ''}>Инфографика & Карточки WB/Ozon</option>
+                                <option value="Дизайн превью & Баннеры" ${o.market_niche === 'Дизайн превью & Баннеры' ? 'selected' : ''}>Дизайн превью & Баннеры</option>
+                                <option value="UI/UX & Веб-дизайн" ${o.market_niche === 'UI/UX & Веб-дизайн' ? 'selected' : ''}>UI/UX & Веб-дизайн</option>
+                                <option value="Графический дизайн & Логотипы" ${o.market_niche === 'Графический дизайн & Логотипы' ? 'selected' : ''}>Графический дизайн & Логотипы</option>
+                                <option value="Видеомонтаж & Reels" ${o.market_niche === 'Видеомонтаж & Reels' ? 'selected' : ''}>Видеомонтаж & Reels</option>
+                                <option value="Менеджеры & Продажи" ${o.market_niche === 'Менеджеры & Продажи' ? 'selected' : ''}>Менеджеры & Продажи</option>
+                                <option value="Проджекты & Продюсеры" ${o.market_niche === 'Проджекты & Продюсеры' ? 'selected' : ''}>Проджекты & Продюсеры</option>
+                                <option value="Трафик, Таргет & Директ" ${o.market_niche === 'Трафик, Таргет & Директ' ? 'selected' : ''}>Трафик, Таргет & Директ</option>
+                                <option value="Авитологи" ${o.market_niche === 'Авитологи' ? 'selected' : ''}>Авитологи</option>
+                                <option value="SMM & Ведение каналов" ${o.market_niche === 'SMM & Ведение каналов' ? 'selected' : ''}>SMM & Ведение каналов</option>
+                                <option value="Копирайтинг & Сценарии" ${o.market_niche === 'Копирайтинг & Сценарии' ? 'selected' : ''}>Копирайтинг & Сценарии</option>
+                                <option value="Поддержка / Саппорт" ${o.market_niche === 'Поддержка / Саппорт' ? 'selected' : ''}>Поддержка / Саппорт</option>
                                 <option value="Не определена" ${o.market_niche === 'Не определена' ? 'selected' : ''}>Не определена</option>
                             </select>
                         </div>

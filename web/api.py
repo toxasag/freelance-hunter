@@ -19,12 +19,21 @@ ALL_AVAILABLE_NICHES = [
     "Telegram Боты",
     "Python & Backend",
     "Парсинг & Данные",
-    "Frontend & Web",
+    "Сайты на Tilda & Конструкторы",
+    "Frontend & Вёрстка",
     "Mobile Dev",
-    "Менеджеры",
-    "Дизайн & UI/UX",
-    "Маркетинг & Трафик",
-    "Копирайтинг"
+    "Инфографика & Карточки WB/Ozon",
+    "Дизайн превью & Баннеры",
+    "UI/UX & Веб-дизайн",
+    "Графический дизайн & Логотипы",
+    "Видеомонтаж & Reels",
+    "Менеджеры & Продажи",
+    "Проджекты & Продюсеры",
+    "Трафик, Таргет & Директ",
+    "Авитологи",
+    "SMM & Ведение каналов",
+    "Копирайтинг & Сценарии",
+    "Поддержка / Саппорт"
 ]
 
 
@@ -40,7 +49,7 @@ async def get_active_target_niches(session) -> List[str]:
                 return val
         except Exception:
             pass
-    return ["Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"]
+    return ALL_AVAILABLE_NICHES
 
 
 @api_router.get("/orders/pipeline-stats")
@@ -1559,7 +1568,7 @@ async def save_target_niches_endpoint(payload: Dict[str, Any] = Body(...)):
 
     cleaned = [n for n in selected if n in ALL_AVAILABLE_NICHES]
     if not cleaned:
-        cleaned = ["Telegram Боты", "Python & Backend", "Парсинг & Данные", "Frontend & Web", "Mobile Dev"]
+        cleaned = list(ALL_AVAILABLE_NICHES)
 
     async with get_db_session() as session:
         stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
