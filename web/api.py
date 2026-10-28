@@ -109,13 +109,12 @@ async def get_orders_pipeline_stats():
         )
         count_qualified = res_qualified.scalar() or 0
 
-        # 5. Проверить (сомнительные заказы, нецелевая ниша, пограничный скоринг < 65 или нет контакта)
+        # 5. Проверить (сомнительные заказы целевых ниш: пограничный скоринг < 65, нет контакта или статус проверки)
         res_review = await session.execute(
             select(func.count(Order.id)).where(
+                Order.market_niche.in_(target_niches),
                 or_(
-                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED"]),
-                    ~Order.market_niche.in_(target_niches),
-                    Order.market_niche == "Не определена",
+                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED", "PENDING_APPROVAL"]),
                     Order.score < 65,
                     Order.lead_contact.is_(None)
                 ),
@@ -192,10 +191,9 @@ async def get_orders(
             )
         elif stage == "review":
             stmt = stmt.where(
+                Order.market_niche.in_(target_niches),
                 or_(
-                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED"]),
-                    ~Order.market_niche.in_(target_niches),
-                    Order.market_niche == "Не определена",
+                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED", "PENDING_APPROVAL"]),
                     Order.score < 65,
                     Order.lead_contact.is_(None)
                 ),
