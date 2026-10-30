@@ -2,7 +2,7 @@ import os
 import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from config import settings
@@ -92,6 +92,28 @@ os.makedirs(os.path.join(STATIC_DIR, "avatars"), exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 app.include_router(api_router)
+
+
+@app.api_route('/favicon.ico', methods=['GET', 'HEAD'], include_in_schema=False)
+async def favicon():
+    favicon_path = os.path.join(STATIC_DIR, "favicon.ico")
+    if not os.path.exists(favicon_path):
+        favicon_path = os.path.join(STATIC_DIR, "favicon.svg")
+        return FileResponse(favicon_path, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(favicon_path, media_type="image/x-icon", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.api_route('/favicon.svg', methods=['GET', 'HEAD'], include_in_schema=False)
+async def favicon_svg():
+    favicon_path = os.path.join(STATIC_DIR, "favicon.svg")
+    return FileResponse(favicon_path, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.api_route('/apple-touch-icon.png', methods=['GET', 'HEAD'], include_in_schema=False)
+@app.api_route('/apple-touch-icon-precomposed.png', methods=['GET', 'HEAD'], include_in_schema=False)
+async def apple_touch_icon():
+    icon_path = os.path.join(STATIC_DIR, "apple-touch-icon.png")
+    return FileResponse(icon_path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/", response_class=HTMLResponse)
