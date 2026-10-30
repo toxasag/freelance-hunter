@@ -44,6 +44,12 @@ body.vc-theme {
     letter-spacing: -0.011em;
 }
 
+/* Responsive Wide Container (Desktop 1920px+ & Fluid Mobile) */
+.vc-container-wide {
+    width: 100% !important;
+    max-width: 1780px !important;
+}
+
 /* Header VibeCode Glass */
 header.vc-header {
     background: rgba(12, 12, 15, 0.88) !important;
