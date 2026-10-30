@@ -5,7 +5,7 @@ import random
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Query, Body, Response
-from sqlalchemy import select, func, desc, delete, update, or_, and_
+from sqlalchemy import select, func, desc, delete, update, or_, and_, case, cast, String
 from database.connection import get_db_session
 from database.models import Order, TelegramAccount, ChannelStat, AccountDialog, DiscoveredChannel, ForwardDiscoveryRule, SystemSetting
 from services.approval_notifier import notifier
@@ -53,19 +53,37 @@ async def get_active_target_niches(session) -> List[str]:
     return ALL_AVAILABLE_NICHES
 
 
+def get_deduplicated_orders_subquery():
+    """Возвращает скалярный подзапрос с уникальными максимальными id заказов (дедупликация)."""
+    return (
+        select(func.max(Order.id).label("max_id"))
+        .group_by(
+            case(
+                (Order.content_hash.isnot(None) & (Order.content_hash != ""), Order.content_hash),
+                (Order.author_username.isnot(None) & (Order.author_username != ""), Order.author_username + ":" + func.substr(Order.clean_text, 1, 80)),
+                else_=cast(Order.id, String)
+            )
+        )
+        .scalar_subquery()
+    )
+
+
 @api_router.get("/orders/pipeline-stats")
 async def get_orders_pipeline_stats():
-    """Возвращает счетчики заказов по 6 этапам воронки с учетом выбранных целевых ниш."""
+    """Возвращает счетчики заказов по 6 этапам воронки с учетом выбранных целевых ниш и дедупликации."""
     async with get_db_session() as session:
         target_niches = await get_active_target_niches(session)
+        subq_dedup = get_deduplicated_orders_subquery()
+        base_cond = Order.id.in_(subq_dedup)
 
-        # Всего (Новые - весь поток)
-        total_res = await session.execute(select(func.count(Order.id)))
+        # Всего (Новые - весь уникальный поток)
+        total_res = await session.execute(select(func.count(Order.id)).where(base_cond))
         total_count = total_res.scalar() or 0
 
         # 1. Ответ (клиент ответил)
         res_replied = await session.execute(
             select(func.count(Order.id)).where(
+                base_cond,
                 or_(
                     Order.client_replied == True,
                     Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
@@ -77,6 +95,7 @@ async def get_orders_pipeline_stats():
         # 2. Откликнулись (отправлен питч в ЛС)
         res_sent = await session.execute(
             select(func.count(Order.id)).where(
+                base_cond,
                 Order.status == "SENT",
                 Order.client_replied != True,
                 ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
@@ -87,6 +106,7 @@ async def get_orders_pipeline_stats():
         # 3. Спам (биржи-прокладки, нецелевой спам, отклонено)
         res_spam = await session.execute(
             select(func.count(Order.id)).where(
+                base_cond,
                 Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
             )
         )
@@ -95,6 +115,7 @@ async def get_orders_pipeline_stats():
         # 4. Отобраны (целевые ниши, хорошая оценка >= 65, контакт в наличии)
         res_qualified = await session.execute(
             select(func.count(Order.id)).where(
+                base_cond,
                 or_(
                     Order.status.in_(["APPROVED", "QUALIFIED"]),
                     and_(
@@ -112,6 +133,7 @@ async def get_orders_pipeline_stats():
         # 5. Проверить (сомнительные заказы целевых ниш: пограничный скоринг < 65, нет контакта или статус проверки)
         res_review = await session.execute(
             select(func.count(Order.id)).where(
+                base_cond,
                 Order.market_niche.in_(target_niches),
                 or_(
                     Order.status.in_(["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED", "PENDING_APPROVAL"]),
@@ -152,9 +174,11 @@ async def get_orders(
     - sent: отправлен отклик в ЛС
     - replied: заказчик вышел на связь
     - spam: спам и каналы-прокладки
+    Всегда гарантирует дедупликацию повторяющихся офферов одного заказчика.
     """
     async with get_db_session() as session:
-        stmt = select(Order).order_by(Order.detected_at.desc())
+        subq_dedup = get_deduplicated_orders_subquery()
+        stmt = select(Order).where(Order.id.in_(subq_dedup)).order_by(Order.detected_at.desc())
 
         target_niches = await get_active_target_niches(session)
 
