@@ -44,6 +44,40 @@ async def init_db():
                     sync_conn.execute(text("ALTER TABLE account_dialogs ADD COLUMN description TEXT"))
                 if 'photo_path' not in d_columns:
                     sync_conn.execute(text("ALTER TABLE account_dialogs ADD COLUMN photo_path VARCHAR(500)"))
+
+            if 'orders' in inspector.get_table_names():
+                # 1. Очистка накопившихся дубликатов с сохранением приоритетных записей (SENT / REPLIED или max id)
+                sync_conn.execute(text("""
+                    DELETE FROM orders
+                    WHERE id NOT IN (
+                        SELECT id FROM (
+                            SELECT id,
+                                   ROW_NUMBER() OVER (
+                                       PARTITION BY content_hash
+                                       ORDER BY 
+                                           CASE WHEN status IN ('SENT', 'REPLIED') OR client_replied = 1 THEN 1 ELSE 2 END ASC,
+                                           id DESC
+                                   ) as rn
+                            FROM orders
+                            WHERE content_hash IS NOT NULL AND content_hash != ''
+                        )
+                        WHERE rn = 1
+                    )
+                    AND content_hash IS NOT NULL AND content_hash != ''
+                """))
+
+                # 2. Создание уникального индекса по content_hash для защиты от дублей на уровне БД
+                sync_conn.execute(text("""
+                    CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_content_hash 
+                    ON orders (content_hash) 
+                    WHERE content_hash IS NOT NULL AND content_hash != ''
+                """))
+
+                # 3. Индекс для мгновенной проверки пары канал + id сообщения
+                sync_conn.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_orders_source_channel_msg 
+                    ON orders (source_channel, source_message_id)
+                """))
         await conn.run_sync(migrate_columns)
 
 

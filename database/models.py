@@ -82,8 +82,8 @@ class Order(Base):
     donor_channel_username = Column(String(255), nullable=True, index=True)
     donor_post_url = Column(String(500), nullable=True)
 
-    # Хэш содержимого для кросс-канальной дедупликации
-    content_hash = Column(String(64), nullable=True, index=True)
+    # Хэш содержимого для кросс-канальной дедупликации (уникальный ключ оффера)
+    content_hash = Column(String(64), nullable=True, unique=True, index=True)
 
     # Конверсия
     client_replied = Column(Boolean, default=False)
