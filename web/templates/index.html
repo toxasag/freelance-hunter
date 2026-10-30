@@ -282,7 +282,7 @@
 
     <!-- Верхний бар (VibeCode Glass Header) -->
     <header class="vc-header border-b border-white/5 sticky top-0 z-50 px-4 sm:px-6 py-3">
-        <div class="max-w-7xl w-full mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="vc-container-wide w-full mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div class="flex items-center justify-between w-full md:w-auto">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0 shadow-[0_0_15px_rgba(16,185,129,0.15)]">
@@ -341,7 +341,7 @@
     </header>
 
     <!-- Основной контент -->
-    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
+    <main class="flex-1 vc-container-wide w-full mx-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
 
         <!-- Сводная аналитика (Метрики воронки и SLA) -->
         <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -489,16 +489,21 @@
                         <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
                         <span>Собрать за 24ч</span>
                     </button>
+                    <button onclick="openResetModal()" id="btnResetAndCollect" class="vc-btn vc-btn-danger text-xs shrink-0" title="Очистить устаревшие очереди и запустить чистый сбор с начала сегодняшнего дня">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        <span>Сброс и сбор с сегодня</span>
+                    </button>
                 </div>
             </div>
 
-            <!-- Селектор целевых ниш фаундера для этапа «Отобраны» (мультивыбор) -->
+            <!-- Селектор целевых ниш фаундера для этапа «Отобраны» (мультивыбор с аккордеоном) -->
             <div class="vc-panel p-3 sm:p-4 space-y-2.5 border border-emerald-500/20 bg-gradient-to-r from-zinc-900/90 via-zinc-900/60 to-zinc-950">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div class="flex items-center gap-2">
+                    <button type="button" onclick="toggleNichesAccordion()" class="flex items-center gap-2 text-left group cursor-pointer focus:outline-none">
                         <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
-                        <span class="font-bold text-white">Целевые ниши для категории «Отобраны» (мультивыбор):</span>
-                    </div>
+                        <span class="font-bold text-white group-hover:text-emerald-300 transition">Целевые ниши для категории «Отобраны» (мультивыбор):</span>
+                        <i id="nichesAccordionIcon" data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 transition-transform duration-200"></i>
+                    </button>
                     <div class="flex items-center gap-2 text-[11px] self-end sm:self-auto shrink-0">
                         <span id="targetNichesCountBadge" class="text-emerald-400 font-mono font-semibold">загрузка...</span>
                         <span class="text-zinc-600">•</span>
@@ -507,7 +512,7 @@
                         <button onclick="clearTargetNiches()" class="text-zinc-400 hover:text-white underline">Сбросить</button>
                     </div>
                 </div>
-                <div id="targetNichesContainer" class="flex flex-wrap gap-1.5 pt-0.5">
+                <div id="targetNichesContainer" class="flex flex-wrap gap-1.5 pt-0.5 transition-all">
                     <!-- Генерируются динамически: интерактивные пиллы ниш с чекбоксами -->
                 </div>
             </div>
@@ -1865,6 +1870,96 @@
         </div>
     </div>
 
+    <!-- МОДАЛЬНОЕ ОКНО СБРОСА И СБОРА С НАЧАЛА ДНЯ (VibeCode Glassmorphism Modal) -->
+    <div id="modalResetOrders" class="fixed inset-0 vc-modal-backdrop z-50 hidden flex items-center justify-center p-3 sm:p-4" onclick="handleResetModalBackdropClick(event)">
+        <div class="vc-modal-card max-w-lg w-full p-4 sm:p-6 space-y-4 max-h-[94vh] flex flex-col overflow-y-auto">
+            <!-- Шапка модального окна -->
+            <div class="flex items-center justify-between border-b border-white/5 pb-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-lg bg-rose-500/10 border border-rose-500/25 flex items-center justify-center text-rose-400 shrink-0 shadow-[0_0_15px_rgba(244,63,94,0.15)]">
+                        <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold text-white truncate">Сброс и сбор с сегодня</h3>
+                        <p class="text-[11px] text-zinc-400 truncate">Очистка очереди и перезапуск с 00:00 UTC</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeResetModal()" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors shrink-0">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Предупреждающий баннер -->
+            <div class="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-200 flex items-start gap-2.5 leading-relaxed">
+                <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0 mt-0.5"></i>
+                <div class="space-y-1">
+                    <div class="font-bold text-rose-300">Внимание: деструктивная операция очистки!</div>
+                    <p class="text-[11px] text-zinc-300">
+                        В базе скопилось свыше 61 000 постов и спама. Это действие удалит выбранные заказы, сбросит указатели чтения мониторимых диалогов на 0 и перезапустит сбор свежих постов с <b>00:00 UTC сегодняшнего дня</b>.
+                    </p>
+                    <p class="text-[10px] text-zinc-400">
+                        🛡 Все подключенные аккаунты Telegram, сессии, найденные каналы и правила парсинга сохраняются в полной безопасности.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Выбор режима очистки (Радиокнопки) -->
+            <div class="space-y-2.5">
+                <label class="text-xs font-semibold text-zinc-300">Объем удаляемых заказов:</label>
+                
+                <!-- Опция 1 (Рекомендуемая): только необработанные -->
+                <label class="flex items-start gap-3 p-3 rounded-xl bg-zinc-900/80 border border-emerald-500/30 hover:border-emerald-500/50 cursor-pointer transition">
+                    <input type="radio" name="resetOrdersMode" value="unanswered_only" checked class="mt-1 w-4 h-4 text-emerald-500 focus:ring-0 bg-zinc-950 border-zinc-700 cursor-pointer">
+                    <div class="space-y-1 text-xs">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-white">Удалить только необработанные заказы</span>
+                            <span class="vc-badge vc-badge-emerald text-[10px]">Рекомендуется</span>
+                        </div>
+                        <p class="text-[11px] text-zinc-400 leading-relaxed">
+                            Очищает «Новые», «Спам», «На модерации», а также «Отобраны» без отправки отклика. Сохраняет историю заказов, где уже отправлен питч («Откликнулись», «Ответ», лиды).
+                        </p>
+                    </div>
+                </label>
+
+                <!-- Опция 2: полная очистка таблицы orders -->
+                <label class="flex items-start gap-3 p-3 rounded-xl bg-zinc-900/60 border border-white/10 hover:border-rose-500/30 cursor-pointer transition">
+                    <input type="radio" name="resetOrdersMode" value="all" class="mt-1 w-4 h-4 text-rose-500 focus:ring-0 bg-zinc-950 border-zinc-700 cursor-pointer">
+                    <div class="space-y-1 text-xs">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-zinc-200">Полная очистка всех заказов</span>
+                            <span class="vc-badge vc-badge-zinc text-[10px]">Total Wipe</span>
+                        </div>
+                        <p class="text-[11px] text-zinc-400 leading-relaxed">
+                            Полное удаление всех записей из таблицы orders. Воронка начнётся с чистого листа.
+                        </p>
+                    </div>
+                </label>
+            </div>
+
+            <!-- Чекбокс автоматического сбора -->
+            <div class="p-3 rounded-xl bg-zinc-950/60 border border-white/5 space-y-1">
+                <label class="flex items-center gap-2.5 text-xs text-zinc-200 cursor-pointer font-medium">
+                    <input type="checkbox" id="resetOrdersCollectCheckbox" checked class="w-4 h-4 text-emerald-500 rounded bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer">
+                    <span>Запустить сбор свежих постов за сегодня после очистки</span>
+                </label>
+                <p class="text-[11px] text-zinc-400 pl-6 leading-relaxed">
+                    Будет произведен опрос всех активных мониторимых источников с начала сегодняшнего дня (00:00:00 UTC).
+                </p>
+            </div>
+
+            <!-- Подвал с кнопками действий -->
+            <div class="border-t border-white/5 pt-3 flex flex-wrap items-center justify-end gap-2.5">
+                <button type="button" onclick="closeResetModal()" class="vc-btn vc-btn-ghost text-xs py-2 px-3.5">
+                    Отмена
+                </button>
+                <button type="button" id="btnExecuteResetOrders" onclick="executeResetAndCollect()" class="vc-btn vc-btn-danger text-xs py-2 px-4 flex items-center gap-1.5 font-bold">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span>Подтвердить сброс</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
         // Утилита безопасного экранирования HTML
         function escapeHtml(str) {
@@ -1893,10 +1988,13 @@
 
             ws.onmessage = (event) => {
                 const msg = JSON.parse(event.data);
-                if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED', 'ORDER_STAGE_CHANGED', 'ORDER_REPLIED', 'LEAD_STATUS_UPDATED', 'NICHES_UPDATED'].includes(msg.event)) {
+                if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED', 'ORDER_STAGE_CHANGED', 'ORDER_REPLIED', 'LEAD_STATUS_UPDATED', 'NICHES_UPDATED', 'ORDERS_RESET', 'HARVEST_COMPLETED'].includes(msg.event)) {
                     loadPipelineStats();
                     loadPipelineOrders();
                     if (msg.event === 'NICHES_UPDATED' && typeof loadTargetNiches === 'function') loadTargetNiches();
+                    if (msg.event === 'HARVEST_COMPLETED' && msg.data) {
+                        showToast(`Сбор завершен: +${msg.data.total_fresh_collected || 0} постов из ${msg.data.dialogs_scanned || 0} диалогов`, 'success');
+                    }
                     try { refreshAllData(); } catch(e) {}
                 } else if (['NEW_DISCOVERED_CHANNEL', 'CHANNEL_SUBSCRIBED', 'SCHEDULER_TICK', 'ACCOUNTS_CAPACITY_LIMIT', 'CHANNEL_BLACKLISTED'].includes(msg.event)) {
                     loadDiscoveredChannels();
@@ -4168,6 +4266,96 @@
                 console.error("Ошибка сохранения целевых ниш:", e);
             }
         }
+
+        let isNichesAccordionOpen = true;
+        function toggleNichesAccordion() {
+            isNichesAccordionOpen = !isNichesAccordionOpen;
+            const container = document.getElementById('targetNichesContainer');
+            const icon = document.getElementById('nichesAccordionIcon');
+            if (container) {
+                if (isNichesAccordionOpen) {
+                    container.classList.remove('hidden');
+                } else {
+                    container.classList.add('hidden');
+                }
+            }
+            if (icon) {
+                icon.style.transform = isNichesAccordionOpen ? 'rotate(0deg)' : 'rotate(-90deg)';
+            }
+        }
+
+        function openResetModal() {
+            const modal = document.getElementById('modalResetOrders');
+            if (modal) {
+                modal.classList.remove('hidden');
+                lucide.createIcons();
+            }
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById('modalResetOrders');
+            if (modal) {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function handleResetModalBackdropClick(event) {
+            if (event.target && event.target.id === 'modalResetOrders') {
+                closeResetModal();
+            }
+        }
+
+        async function executeResetAndCollect() {
+            const btn = document.getElementById('btnExecuteResetOrders');
+            const modeRadio = document.querySelector('input[name="resetOrdersMode"]:checked');
+            const mode = modeRadio ? modeRadio.value : 'unanswered_only';
+            const collectCheckbox = document.getElementById('resetOrdersCollectCheckbox');
+            const collectAfterReset = collectCheckbox ? collectCheckbox.checked : true;
+
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Выполняется сброс...</span>`;
+                lucide.createIcons();
+            }
+
+            try {
+                const res = await fetch('/api/orders/reset', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        mode: mode,
+                        date_from: 'today',
+                        collect_after_reset: collectAfterReset,
+                        max_posts_per_dialog: 10
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast(data.message || `Сброс успешно выполнен! Удалено ${data.orders_deleted} заказов.`, 'success');
+                    closeResetModal();
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                } else {
+                    showToast(data.error || data.detail || 'Ошибка выполнения сброса', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i><span>Подтвердить сброс</span>`;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (typeof closeResetModal === 'function') closeResetModal();
+                if (typeof closeAuthModal === 'function') closeAuthModal();
+                if (typeof closeDialogModal === 'function') closeDialogModal();
+            }
+        });
 
         async function resetAndHarvestOrders() {
             if (!confirm('Очистить старые заказы и собрать свежие последние 5 постов за сегодня (последние 24 часа) из активных источников?')) {

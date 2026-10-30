@@ -1,5 +1,6 @@
 import os
 import re
+import asyncio
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional, Tuple
@@ -1121,31 +1122,24 @@ class ChannelManager:
             finally:
                 await client.disconnect()
 
-    async def reset_and_harvest_fresh_today(
+    async def _harvest_fresh_from_date(
         self,
-        max_posts_per_dialog: int = 5
-    ) -> Dict[str, Any]:
+        cutoff_date: datetime,
+        max_posts_per_dialog: int = 10
+    ) -> int:
         """
-        Очищает исторические заказы (DELETE FROM orders) и выполняет сбор свежих последних 5 постов
-        за сегодня (последние 24 часа) из активных мониторимых диалогов всех подключенных аккаунтов.
+        Фоновый сбор свежих постов начиная с cutoff_date (00:00:00 UTC сегодня)
+        из всех активных мониторимых диалогов подключенных аккаунтов.
         """
         from services.order_pipeline import process_incoming_message
 
-        deleted_orders_count = 0
-        total_fresh_collected = 0
+        total_collected = 0
         dialogs_count = 0
-
-        cutoff_24h = datetime.now(timezone.utc) - timedelta(hours=24)
+        logger.info(f"🚀 Запуск фонового сбора постов начиная с {cutoff_date.isoformat()} (лимит {max_posts_per_dialog} на диалог)...")
 
         async with get_db_session() as session:
-            # 1. Очистка старых заказов
-            del_res = await session.execute(delete(Order))
-            deleted_orders_count = del_res.rowcount or 0
-
-            # 2. Получаем активные аккаунты
             stmt_acc = select(TelegramAccount).where(TelegramAccount.status == "ACTIVE")
             accounts = (await session.execute(stmt_acc)).scalars().all()
-            await session.commit()
 
         for acc in accounts:
             async with get_db_session() as session:
@@ -1174,7 +1168,7 @@ class ChannelManager:
                             source_message_id=msg_id,
                             author_username=author
                         )
-                        total_fresh_collected += 1
+                        total_collected += 1
                     continue
 
                 chosen_api_id = acc.api_id or settings.telegram_api_id
@@ -1199,7 +1193,7 @@ class ChannelManager:
                                 m_date = m.date
                                 if m_date and m_date.tzinfo is None:
                                     m_date = m_date.replace(tzinfo=timezone.utc)
-                                if m_date and m_date >= cutoff_24h:
+                                if m_date and m_date >= cutoff_date:
                                     valid_msgs.append(m)
 
                             if valid_msgs:
@@ -1217,7 +1211,7 @@ class ChannelManager:
                                         author_username=author_uname,
                                         author_id=author_id
                                     )
-                                    total_fresh_collected += 1
+                                    total_collected += 1
 
                                 try:
                                     await client.send_read_acknowledge(peer, max_id=max_id)
@@ -1232,17 +1226,118 @@ class ChannelManager:
                             continue
 
                     await session.commit()
+                except Exception as e:
+                    logger.error(f"Ошибка сбора постов для аккаунта {acc.phone or acc.id}: {e}")
                 finally:
                     await client.disconnect()
 
-        logger.info(f"🧹 Сброс и сбор завершен: удалено {deleted_orders_count} старых, собрано {total_fresh_collected} свежих постов из {dialogs_count} диалогов.")
+        logger.info(f"✅ Фоновый сбор завершен: собрано {total_collected} свежих постов из {dialogs_count} диалогов.")
+        try:
+            await notifier.broadcast_ws("HARVEST_COMPLETED", {
+                "total_fresh_collected": total_collected,
+                "dialogs_scanned": dialogs_count
+            })
+        except Exception:
+            pass
+        return total_collected
+
+    async def reset_and_harvest_fresh_today(
+        self,
+        mode: str = "unanswered_only",
+        date_from: Optional[str] = "today",
+        collect_after_reset: bool = True,
+        max_posts_per_dialog: int = 10,
+        run_in_background: bool = True
+    ) -> Dict[str, Any]:
+        """
+        Транзакционно очищает старые заказы в SQLite:
+        - mode == 'unanswered_only': удаляет невостребованные/необработанные заказы (PENDING_APPROVAL,
+          REJECTED, EXPIRED, SCAM_PROCLADKA, и APPROVED без отправки), сохраняя историю заказов,
+          по которым были отклики (SENT, REPLIED) или ответы клиентов.
+        - mode == 'all': полная очистка таблицы orders.
+        - Сбрасывает оффсеты чтения last_read_message_id = 0 и unread_count = 0 для всех активных мониторимых диалогов.
+        - СТРОГО сохраняет telegram_accounts, сессии, discovered_channels, channel_stats и настройки!
+        - Если collect_after_reset=True: запускает сбор свежих постов за сегодня (с 00:00 UTC).
+        """
+        now_utc = datetime.now(timezone.utc)
+        if date_from == "today" or not date_from:
+            cutoff_date = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+        elif date_from == "24h":
+            cutoff_date = now_utc - timedelta(hours=24)
+        else:
+            try:
+                cutoff_date = datetime.fromisoformat(str(date_from).replace("Z", "+00:00"))
+                if cutoff_date.tzinfo is None:
+                    cutoff_date = cutoff_date.replace(tzinfo=timezone.utc)
+            except Exception:
+                cutoff_date = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+
+        deleted_orders_count = 0
+        dialogs_reset_count = 0
+
+        async with get_db_session() as session:
+            if mode == "all":
+                del_stmt = delete(Order)
+            else:
+                del_stmt = delete(Order).where(
+                    ~Order.status.in_(["SENT", "REPLIED"]),
+                    Order.client_replied.isnot(True),
+                    Order.sent_pitch.is_(None),
+                    Order.sent_at.is_(None),
+                    ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "CONTACTED"])
+                )
+            del_res = await session.execute(del_stmt)
+            deleted_orders_count = del_res.rowcount or 0
+
+            # Сбрасываем last_read_message_id = 0 для всех мониторимых диалогов
+            stmt_reset_d = update(AccountDialog).where(
+                AccountDialog.is_monitored == True
+            ).values(
+                last_read_message_id=0,
+                unread_count=0
+            )
+            res_d = await session.execute(stmt_reset_d)
+            dialogs_reset_count = res_d.rowcount or 0
+
+            await session.commit()
+
+        # Оповещаем WebSocket клиентов о сбросе
+        try:
+            await notifier.broadcast_ws("ORDERS_RESET", {
+                "mode": mode,
+                "orders_deleted": deleted_orders_count,
+                "dialogs_reset": dialogs_reset_count,
+                "date_from": cutoff_date.isoformat()
+            })
+        except Exception as e:
+            logger.warning(f"Не удалось отправить WS ORDERS_RESET: {e}")
+
+        collection_status = "skipped"
+        if collect_after_reset:
+            collection_status = "started"
+            if run_in_background:
+                asyncio.create_task(
+                    self._harvest_fresh_from_date(cutoff_date, max_posts_per_dialog)
+                )
+            else:
+                await self._harvest_fresh_from_date(cutoff_date, max_posts_per_dialog)
+
+        mode_desc = "все" if mode == "all" else "необработанные"
+        msg = f"Очищено {deleted_orders_count} заказов ({mode_desc}). Сброшено {dialogs_reset_count} диалогов."
+        if collect_after_reset:
+            msg += f" Запущен сбор свежих постов за сегодня (с {cutoff_date.strftime('%H:%M UTC')})."
+
+        logger.info(f"🧹 Сброс выполнен: {msg}")
         return {
             "status": "ok",
             "success": True,
+            "mode": mode,
+            "orders_deleted": deleted_orders_count,
             "orders_cleared": deleted_orders_count,
-            "fresh_orders_collected": total_fresh_collected,
-            "dialogs_scanned": dialogs_count,
-            "message": f"Очищено {deleted_orders_count} старых заказов. Собрано {total_fresh_collected} свежих постов за последние 24 часа."
+            "dialogs_reset": dialogs_reset_count,
+            "collection_status": collection_status,
+            "date_from": cutoff_date.isoformat(),
+            "message": msg
         }
 
 

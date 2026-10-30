@@ -1617,15 +1617,33 @@ async def discover_channel_recommendations_endpoint(payload: Dict[str, Any] = Bo
     return res
 
 
+@api_router.post("/orders/reset")
+@api_router.post("/orders/reset-and-collect")
 @api_router.post("/orders/reset-and-harvest")
-async def reset_and_harvest_orders_endpoint(payload: Dict[str, Any] = Body(default={})):
+async def reset_orders_endpoint(payload: Dict[str, Any] = Body(default={})):
     """
-    Очищает старые исторические заказы (DELETE FROM orders) и собирает свежие
-    последние 5 постов за сегодня (последние 24 часа) из активных мониторимых источников.
+    Выполняет сброс (очистку) заказов и опциональный сбор свежих постов за сегодня (00:00:00 UTC).
+    Параметры:
+      - mode: 'unanswered_only' (по умолчанию) или 'all'
+      - date_from: 'today' (по умолчанию) или ISO дата / '24h'
+      - collect_after_reset: bool (по умолчанию True)
+      - max_posts_per_dialog: int (по умолчанию 10)
     """
     from services.channel_manager import channel_manager
-    max_posts = payload.get("max_posts_per_dialog", 5)
-    res = await channel_manager.reset_and_harvest_fresh_today(max_posts_per_dialog=max_posts)
+    mode = payload.get("mode", "unanswered_only")
+    date_from = payload.get("date_from", "today")
+    collect_after_reset = payload.get("collect_after_reset", True)
+    if isinstance(collect_after_reset, str):
+        collect_after_reset = collect_after_reset.lower() in ("true", "1", "yes")
+    max_posts = int(payload.get("max_posts_per_dialog", 10))
+
+    res = await channel_manager.reset_and_harvest_fresh_today(
+        mode=mode,
+        date_from=date_from,
+        collect_after_reset=collect_after_reset,
+        max_posts_per_dialog=max_posts,
+        run_in_background=True
+    )
     return res
 
 
