@@ -14,6 +14,58 @@ from services.scoring import extract_order_contact
 _pipeline_lock = asyncio.Lock()
 _in_flight_hashes: set = set()
 
+# Окно дедупликации повторных постов (24 часа). Посты спустя >24ч считаются повторным актуальным поиском заказчика.
+DEDUP_WINDOW_HOURS = 24
+
+
+def _reactivate_existing_order(
+    existing: Order,
+    now: datetime,
+    source_channel: str,
+    source_message_id: Optional[int],
+    author_username: Optional[str],
+    raw_text: str,
+    eval_result: Optional[Dict[str, Any]] = None
+) -> None:
+    """
+    Реактивирует существующий заказ при повторной публикации заказчиком спустя >24 часов:
+    - Обновляет дату детекта на текущую (заказ перемещается на самый верх воронки).
+    - Привязывает ссылку к новому посту в Telegram.
+    - Перезапускает таймер SLA 5 минут.
+    - Добавляет пометку о повторном поиске заказчика.
+    """
+    existing_dt = existing.detected_at
+    if existing_dt and existing_dt.tzinfo is None:
+        existing_dt = existing_dt.replace(tzinfo=timezone.utc)
+    time_diff = (now - existing_dt).total_seconds() if existing_dt else 999999
+    days_ago = max(1, int(time_diff // 86400))
+
+    existing.detected_at = now
+    existing.source_channel = source_channel
+    if source_message_id:
+        existing.source_message_id = source_message_id
+    if author_username:
+        existing.author_username = author_username
+    existing.raw_text = raw_text
+
+    # Если заказ еще не дошел до стадии отправленного питча или ответа
+    if existing.status in ["APPROVED", "PENDING_APPROVAL", "EXPIRED", "NEEDS_REVIEW", "NEW", "BORDERLINE"]:
+        if eval_result:
+            existing.status = eval_result.get("status", "APPROVED")
+            existing.score = eval_result.get("score", existing.score)
+            base_reason = eval_result.get("score_reason") or existing.score_reason or ""
+            existing.score_reason = f"{base_reason} [Повторный поиск спустя {days_ago} дн.]".strip()
+            if eval_result.get("market_niche"):
+                existing.market_niche = eval_result.get("market_niche")
+        else:
+            base_reason = existing.score_reason or ""
+            existing.score_reason = f"{base_reason} [Повторный поиск спустя {days_ago} дн.]".strip()
+        existing.decision_at = None
+        existing.response_time_seconds = None
+    elif existing.status in ["SENT", "REPLIED"] or existing.client_replied:
+        base_reason = existing.score_reason or ""
+        existing.score_reason = f"{base_reason} [Клиент повторил публикацию спустя {days_ago} дн.]".strip()
+
 
 async def process_incoming_message(
     source_channel: str,
@@ -25,31 +77,43 @@ async def process_incoming_message(
     """
     Единый конвейер обработки входящего поста из Telegram:
     - Защита от race condition и параллельного дублирования постов
+    - Скользящее временное окно дедупликации (DEDUP_WINDOW_HOURS = 24)
+    - Реактивация повторных заказов спустя >24 часов (поднятие в топ, перезапуск SLA)
     - Скоринг привлекательности (0-100) (с ИИ или по правилам)
     - Выделение неадекватных лоукост-заказов («аналог ТГ за 5к»)
-    - Кросс-канальная дедупликация (исключает одинаковые посты от одного автора в разных каналах)
     - Сохранение в БД с гарантией уникальности
     - Мгновенное оповещение фаундера (SLA 5 минут)
     """
+    now = datetime.now(timezone.utc)
     extracted_contact = extract_order_contact(author_username, raw_text, source_channel=source_channel)
     content_hash = compute_content_hash(raw_text, contact=extracted_contact)
 
     # 1. Быстрая проверка в БД перед блокировкой
     async with get_db_session() as session:
+        existing = None
         if content_hash:
             dup_stmt = select(Order).where(Order.content_hash == content_hash)
             existing = (await session.execute(dup_stmt)).scalars().first()
-            if existing:
-                return existing.to_dict()
 
-        if source_channel and source_message_id:
+        if not existing and source_channel and source_message_id:
             msg_stmt = select(Order).where(
                 Order.source_channel == source_channel,
                 Order.source_message_id == source_message_id
             )
-            existing_msg = (await session.execute(msg_stmt)).scalars().first()
-            if existing_msg:
-                return existing_msg.to_dict()
+            existing = (await session.execute(msg_stmt)).scalars().first()
+
+        if existing:
+            existing_dt = existing.detected_at
+            if existing_dt and existing_dt.tzinfo is None:
+                existing_dt = existing_dt.replace(tzinfo=timezone.utc)
+            time_diff = (now - existing_dt).total_seconds() if existing_dt else 999999
+
+            # Если заказ пришел менее 24 часов назад — это дубликат (кросс-пост в другой канал или спам-повтор)
+            if time_diff < DEDUP_WINDOW_HOURS * 3600:
+                return existing.to_dict()
+
+            # Прошло >= 24 часов (например, 2-3 дня): заказчик повторно ищет исполнителя!
+            # Переводим на полный цикл скоринга и реактивации ниже
 
     # 2. Регистрация в реестре активной обработки (защита от race condition)
     if content_hash:
@@ -61,7 +125,12 @@ async def process_incoming_message(
                     dup_stmt = select(Order).where(Order.content_hash == content_hash)
                     existing = (await session.execute(dup_stmt)).scalars().first()
                     if existing:
-                        return existing.to_dict()
+                        existing_dt = existing.detected_at
+                        if existing_dt and existing_dt.tzinfo is None:
+                            existing_dt = existing_dt.replace(tzinfo=timezone.utc)
+                        time_diff = (now - existing_dt).total_seconds() if existing_dt else 999999
+                        if time_diff < DEDUP_WINDOW_HOURS * 3600:
+                            return existing.to_dict()
             _in_flight_hashes.add(content_hash)
 
     try:
@@ -79,84 +148,106 @@ async def process_incoming_message(
         if eval_result.get("status") == "CHAT_CHATTER":
             return {"status": "ignored", "reason": "CHAT_CHATTER"}
 
-        # 4. Транзакционное сохранение с двойной проверкой (Double-Checked Locking)
+        # 4. Транзакционное сохранение или реактивация существующего заказа
+        is_reactivation = False
         async with get_db_session() as session:
+            existing = None
             if content_hash:
                 dup_stmt = select(Order).where(Order.content_hash == content_hash)
                 existing = (await session.execute(dup_stmt)).scalars().first()
-                if existing:
-                    return existing.to_dict()
 
-            if source_channel and source_message_id:
+            if not existing and source_channel and source_message_id:
                 msg_stmt = select(Order).where(
                     Order.source_channel == source_channel,
                     Order.source_message_id == source_message_id
                 )
-                existing_msg = (await session.execute(msg_stmt)).scalars().first()
-                if existing_msg:
-                    return existing_msg.to_dict()
+                existing = (await session.execute(msg_stmt)).scalars().first()
 
-            # Сохраняем заказ в БД
-            order = Order(
-                source_channel=source_channel,
-                source_message_id=source_message_id,
-                author_username=author_username,
-                author_id=author_id,
-                lead_contact=extracted_contact,
-                content_hash=content_hash,
-                market_niche=eval_result.get("market_niche"),
-                raw_text=raw_text,
-                clean_text=eval_result["clean_text"],
-                translated_text=translated_text,
-                budget_raw=eval_result["budget_raw"],
-                budget_rub=eval_result["budget_rub"],
-                score=eval_result["score"],
-                score_reason=eval_result["score_reason"],
-                score_breakdown_json=json.dumps({
-                    "is_underpriced": eval_result["is_underpriced"],
-                    "requires_approval": eval_result["requires_approval"]
-                }, ensure_ascii=False),
-                status=eval_result["status"],
-                proposed_pitch=eval_result["proposed_pitch"],
-                detected_at=datetime.now(timezone.utc)
-            )
-            session.add(order)
-            
-            # Обновляем статистику канала
-            stmt_ch = select(ChannelStat).where(ChannelStat.channel_name == source_channel)
-            res_ch = await session.execute(stmt_ch)
-            channel = res_ch.scalars().first()
-            if not channel:
-                channel = ChannelStat(
-                    channel_name=source_channel,
-                    total_posts=0,
-                    high_score_orders=0,
-                    spam_detected=0,
-                    replies_converted=0
+            if existing:
+                existing_dt = existing.detected_at
+                if existing_dt and existing_dt.tzinfo is None:
+                    existing_dt = existing_dt.replace(tzinfo=timezone.utc)
+                time_diff = (now - existing_dt).total_seconds() if existing_dt else 999999
+
+                # Если сообщение пришло внутри 24-часового окна — это дубликат
+                if time_diff < DEDUP_WINDOW_HOURS * 3600:
+                    return existing.to_dict()
+
+                # Спустя >= 24 часов (2-3+ дня): реактивируем заказ!
+                is_reactivation = True
+                _reactivate_existing_order(
+                    existing=existing,
+                    now=now,
+                    source_channel=source_channel,
+                    source_message_id=source_message_id,
+                    author_username=author_username,
+                    raw_text=raw_text,
+                    eval_result=eval_result
                 )
-                session.add(channel)
-                
-            channel.total_posts = (channel.total_posts or 0) + 1
-            channel.last_post_at = datetime.now(timezone.utc)
-            if eval_result["status"] == "SCAM_PROCLADKA":
-                channel.spam_detected = (channel.spam_detected or 0) + 1
-                channel.is_blacklisted = True
-                channel.blacklist_reason = eval_result.get("score_reason") or "Спам / скам-прокладка"
-            elif eval_result["score"] >= 75:
-                channel.high_score_orders = (channel.high_score_orders or 0) + 1
-
-            try:
                 await session.commit()
-                order_dict = order.to_dict()
-            except Exception:
-                await session.rollback()
-                # При параллельном конфликте (IntegrityError) возвращаем уже закоммиченный заказ
-                if content_hash:
-                    dup_stmt = select(Order).where(Order.content_hash == content_hash)
-                    existing = (await session.execute(dup_stmt)).scalars().first()
-                    if existing:
-                        return existing.to_dict()
-                raise
+                order_dict = existing.to_dict()
+            else:
+                # Новый уникальный заказ — создаем запись в БД
+                order = Order(
+                    source_channel=source_channel,
+                    source_message_id=source_message_id,
+                    author_username=author_username,
+                    author_id=author_id,
+                    lead_contact=extracted_contact,
+                    content_hash=content_hash,
+                    market_niche=eval_result.get("market_niche"),
+                    raw_text=raw_text,
+                    clean_text=eval_result["clean_text"],
+                    translated_text=translated_text,
+                    budget_raw=eval_result["budget_raw"],
+                    budget_rub=eval_result["budget_rub"],
+                    score=eval_result["score"],
+                    score_reason=eval_result["score_reason"],
+                    score_breakdown_json=json.dumps({
+                        "is_underpriced": eval_result["is_underpriced"],
+                        "requires_approval": eval_result["requires_approval"]
+                    }, ensure_ascii=False),
+                    status=eval_result["status"],
+                    proposed_pitch=eval_result["proposed_pitch"],
+                    detected_at=now
+                )
+                session.add(order)
+                
+                # Обновляем статистику канала
+                stmt_ch = select(ChannelStat).where(ChannelStat.channel_name == source_channel)
+                res_ch = await session.execute(stmt_ch)
+                channel = res_ch.scalars().first()
+                if not channel:
+                    channel = ChannelStat(
+                        channel_name=source_channel,
+                        total_posts=0,
+                        high_score_orders=0,
+                        spam_detected=0,
+                        replies_converted=0
+                    )
+                    session.add(channel)
+                    
+                channel.total_posts = (channel.total_posts or 0) + 1
+                channel.last_post_at = now
+                if eval_result["status"] == "SCAM_PROCLADKA":
+                    channel.spam_detected = (channel.spam_detected or 0) + 1
+                    channel.is_blacklisted = True
+                    channel.blacklist_reason = eval_result.get("score_reason") or "Спам / скам-прокладка"
+                elif eval_result["score"] >= 75:
+                    channel.high_score_orders = (channel.high_score_orders or 0) + 1
+
+                try:
+                    await session.commit()
+                    order_dict = order.to_dict()
+                except Exception:
+                    await session.rollback()
+                    # При параллельном конфликте (IntegrityError) возвращаем уже закоммиченный заказ
+                    if content_hash:
+                        dup_stmt = select(Order).where(Order.content_hash == content_hash)
+                        existing = (await session.execute(dup_stmt)).scalars().first()
+                        if existing:
+                            return existing.to_dict()
+                    raise
 
     finally:
         if content_hash:
@@ -174,25 +265,9 @@ async def process_incoming_message(
         except Exception as e:
             print(f"Ошибка авто-отписки от спам-канала {source_channel}: {e}")
 
-    # Уведомляем фаундера о новом заказе
-    if eval_result.get("requires_approval") or eval_result.get("status") == "APPROVED":
+    # Уведомляем фаундера о новом или повторно активированном заказе
+    if eval_result.get("requires_approval") or eval_result.get("status") == "APPROVED" or is_reactivation:
         await notifier.notify_founder(order_dict["id"])
-
-    return order_dict
-
-    # Если обнаружен спам или скам-прокладка — автоматическая отписка со всех аккаунтов и блокировка
-    if eval_result["status"] == "SCAM_PROCLADKA":
-        try:
-            from services.channel_manager import channel_manager
-            await channel_manager.unsubscribe_and_blacklist_channel(
-                channel_name_or_username=source_channel,
-                reason=eval_result.get("score_reason") or "Спам / скам-прокладка"
-            )
-        except Exception as e:
-            print(f"Ошибка авто-отписки от спам-канала {source_channel}: {e}")
-
-    # Уведомляем фаундера о новом заказе
-    if eval_result.get("requires_approval") or eval_result.get("status") == "APPROVED":
-        await notifier.notify_founder(order_dict["id"])
+        await notifier.broadcast_ws("NEW_PENDING_ORDER" if not is_reactivation else "ORDER_STAGE_CHANGED", order_dict)
 
     return order_dict
