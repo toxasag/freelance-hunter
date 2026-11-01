@@ -85,7 +85,7 @@ async def process_incoming_message(
     - Мгновенное оповещение фаундера (SLA 5 минут)
     """
     now = datetime.now(timezone.utc)
-    extracted_contact = extract_order_contact(author_username, raw_text, source_channel=source_channel)
+    extracted_contact = extract_order_contact(author_username, raw_text, source_channel=source_channel, author_id=author_id)
     content_hash = compute_content_hash(raw_text, contact=extracted_contact)
 
     # 1. Быстрая проверка в БД перед блокировкой

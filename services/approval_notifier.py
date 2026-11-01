@@ -106,10 +106,12 @@ class ApprovalNotifier:
             order.sent_pitch = pitch_to_send
 
             # Отправка через аутрич-пул
+            target_uid = order.author_id if (order.author_id and order.author_id > 0) else None
             success, message, acc_id, acc_name = await outreach_manager.send_pitch(
                 order_id=order.id,
                 target_username=order.author_username or "",
-                pitch_text=pitch_to_send
+                pitch_text=pitch_to_send,
+                target_user_id=target_uid
             )
 
             if success:

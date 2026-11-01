@@ -139,7 +139,13 @@ class Order(Base):
         from services.scoring import classify_market_niche, extract_order_contact, compute_order_stage, extract_budget
 
         niche = self.market_niche or classify_market_niche(self.clean_text)
-        contact = extract_order_contact(self.author_username, self.clean_text, self.lead_contact, source_channel=self.source_channel)
+        contact = extract_order_contact(
+            self.author_username,
+            self.clean_text,
+            self.lead_contact,
+            source_channel=self.source_channel,
+            author_id=self.author_id
+        )
         
         # Исправляем отображение бюджета, если ранее ошибочно сохранилось '0 ₽'
         b_raw, b_rub = self.budget_raw, self.budget_rub

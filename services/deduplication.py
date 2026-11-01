@@ -24,7 +24,7 @@ KNOWN_BOT_USERNAMES = {
     "zelenka_post_bot", "combot", "fsub_bot", "traficmaker_subscribebot", "ghclone5bot",
     "chatassist_bot", "morejobs", "scam_bot", "arbitrage_bot_pro", "mari_pro_vakansii_bot",
     "defensy_bot", "creepermoderatorbot", "botsbaseru", "autoposb", "autopost",
-    "getclient_tg_bot", "no_scam_warn", "belbott1", "exchanger_bots"
+    "getclient_tg_bot", "no_scam_warn", "belbott1", "exchanger_bots", "digitaltenderbot"
 }
 
 
