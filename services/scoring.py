@@ -477,15 +477,17 @@ def extract_order_contact(
     author_username: Optional[str],
     text: str,
     lead_contact: Optional[str] = None,
-    source_channel: str = ""
+    source_channel: str = "",
+    author_id: Optional[int] = None
 ) -> Optional[str]:
     """
     Точно и надежно извлекает прямой контакт заказчика:
     1. Ищет контекстные маркеры отклика в тексте (отклик, писать в лс, связь, контакт, тг, tg, telegram, резюме) - ВЫСШИЙ ПРИОРИТЕТ!
-    2. Проверяет lead_contact, если он не является ботом или каналом
+    2. Проверяет lead_contact, если он не является ботом или каналом (включая id:123456)
     3. Ищет ссылки t.me/username и упоминания @username в тексте (не боты)
     4. Исключает ботов (_bot, bot), каналы и служебные аккаунты
     5. Использует author_username ТОЛЬКО если это реальный пользователь (не бот)
+    6. Фоллбек на Telegram user ID (author_id > 0), если автор — реальный пользователь (не канал)
     """
     from services.deduplication import is_bot_or_service_username
 
@@ -493,6 +495,10 @@ def extract_order_contact(
         if not u:
             return False
         clean_u = u.strip().lstrip("@")
+        if clean_u.startswith("id:"):
+            return len(clean_u) > 3 and clean_u[3:].isdigit()
+        if clean_u.isdigit():
+            return len(clean_u) >= 5
         if len(clean_u) < 3 or len(clean_u) > 32:
             return False
         if is_bot_or_service_username(clean_u):
@@ -515,7 +521,12 @@ def extract_order_contact(
 
     # ПРИОРИТЕТ 2: Проверяем переданный ранее контакт (если он валидный и не бот)
     if lead_contact and lead_contact.strip() and is_valid_candidate(lead_contact):
-        return "@" + lead_contact.strip().lstrip("@")
+        c = lead_contact.strip()
+        if c.startswith("id:"):
+            return c
+        if c.isdigit():
+            return f"id:{c}"
+        return "@" + c.lstrip("@")
 
     # ПРИОРИТЕТ 3: Поиск любой ссылки t.me/username в тексте (не бот)
     if text:
@@ -531,6 +542,10 @@ def extract_order_contact(
     # ПРИОРИТЕТ 5: Фоллбек на автора сообщения (только если не бот и не канал)
     if author_username and is_valid_candidate(author_username):
         return "@" + author_username.strip().lstrip("@")
+
+    # ПРИОРИТЕТ 6: Фоллбек на Telegram user ID (если автор — реальный пользователь > 0, не канал)
+    if author_id and isinstance(author_id, int) and author_id > 0:
+        return f"id:{author_id}"
 
     return None
 
@@ -656,6 +671,12 @@ def evaluate_order(raw_text: str, source_channel: str = "@freelance_feed") -> Di
 
     # 1. Проверка на спам-биржи и каналы-прокладки
     is_scam, scam_reason = is_scam_procladka(clean_text)
+    if not is_scam and source_channel:
+        ch_clean = source_channel.lower().strip().lstrip("@")
+        if ch_clean in ["digitaltender", "digitaltenderbot"]:
+            is_scam = True
+            scam_reason = "Канал-прокладка без прямого контакта заказчика (требуется запуск внешнего бота @digitaltenderbot)"
+
     if is_scam:
         return {
             "score": 0,

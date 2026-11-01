@@ -358,7 +358,17 @@ async def get_order_dialog(order_id: int):
             raise HTTPException(status_code=404, detail="Заказ не найден")
 
         contact = order.lead_contact or (f"@{order.author_username}" if order.author_username else None)
-        tg_username = contact.lstrip("@") if contact else None
+        if not contact and order.author_id and order.author_id > 0:
+            contact = f"id:{order.author_id}"
+
+        tg_url = None
+        if contact:
+            if contact.startswith("id:"):
+                tg_url = f"tg://user?id={contact[3:]}"
+            else:
+                tg_url = f"https://t.me/{contact.lstrip('@')}"
+        elif order.post_url:
+            tg_url = order.post_url
 
         # Ищем информацию об отправлявшем аккаунте
         sender_phone = None
@@ -379,7 +389,7 @@ async def get_order_dialog(order_id: int):
             "budget_raw": order.budget_raw or "Договорная",
             "score": order.score,
             "lead_contact": contact,
-            "telegram_url": f"https://t.me/{tg_username}" if tg_username else None,
+            "telegram_url": tg_url,
             "sent_pitch": order.sent_pitch or order.proposed_pitch,
             "sent_at": order.sent_at.isoformat() if order.sent_at else None,
             "client_replied": order.client_replied,

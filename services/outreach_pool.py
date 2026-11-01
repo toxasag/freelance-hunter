@@ -38,7 +38,8 @@ class OutreachPoolManager:
         self,
         order_id: int,
         target_username: str,
-        pitch_text: str
+        pitch_text: str,
+        target_user_id: Optional[int] = None
     ) -> Tuple[bool, str, Optional[int], Optional[str]]:
         """
         Отправляет отклик заказчику через выделенный аутрич-пул (роль OUTREACH).

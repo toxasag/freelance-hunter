@@ -4618,9 +4618,13 @@
 
             const budgetDisplay = (o.budget_raw && o.budget_raw !== '0 ₽') ? o.budget_raw : (o.budget_rub && o.budget_rub > 0 ? `${Math.round(o.budget_rub)} ₽` : 'Договорная');
             const rawContact = (o.lead_contact || '').trim();
-            const isBotContact = /bot$|_bot$|robot$|moderator$/i.test(rawContact) || ['vash_vacansy_bot', 'defensy_bot', 'botsbaseru', 'autoposb', 'getclient_tg_bot', 'no_scam_warn'].includes(rawContact.toLowerCase().replace(/^@/, ''));
+            const isBotContact = /bot$|_bot$|robot$|moderator$/i.test(rawContact) || ['vash_vacansy_bot', 'defensy_bot', 'botsbaseru', 'autoposb', 'getclient_tg_bot', 'no_scam_warn', 'digitaltenderbot'].includes(rawContact.toLowerCase().replace(/^@/, ''));
             const cleanContact = isBotContact ? '' : rawContact;
-            const tgUsername = cleanContact ? cleanContact.replace(/^@/, '') : '';
+
+            const isUserId = cleanContact.startsWith('id:') || (!cleanContact && o.author_id && o.author_id > 0);
+            const numericUserId = cleanContact.startsWith('id:') ? cleanContact.replace(/^id:/, '') : (o.author_id && o.author_id > 0 ? String(o.author_id) : '');
+            const tgUsername = (!isUserId && cleanContact) ? cleanContact.replace(/^@/, '') : '';
+            const postUrl = (o.post_url || '').trim();
 
             // Относительное время
             let timeAgo = '';
@@ -4645,12 +4649,17 @@
                         <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
                         <span>На проверку</span>
                     </button>
-                    ${cleanContact ? `
+                    ${tgUsername ? `
                     <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-ghost text-xs text-zinc-300 hover:text-white" title="Открыть диалог в Telegram">
                         <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
                         <span>В Telegram</span>
                     </a>
-                    ` : ''}
+                    ` : (numericUserId ? `
+                    <a href="tg://user?id=${numericUserId}" class="vc-btn vc-btn-ghost text-xs text-cyan-300 hover:text-white border border-cyan-500/20" title="Открыть диалог в приложении Telegram по ID">
+                        <i data-lucide="user" class="w-3.5 h-3.5"></i>
+                        <span>В Telegram (ID)</span>
+                    </a>
+                    ` : '')}
                     <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-danger text-xs" title="Переместить в спам">
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         <span>В спам</span>
@@ -4680,14 +4689,25 @@
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         <span>В спам</span>
                     </button>
-                    ${cleanContact ? `
+                    ${tgUsername ? `
                     <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-primary text-xs" title="Открыть диалог в Telegram">
                         <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
                         <span>Открыть в Telegram (${cleanContact})</span>
                     </a>
+                    ` : (numericUserId ? `
+                    <a href="tg://user?id=${numericUserId}" class="vc-btn vc-btn-primary text-xs" title="Открыть диалог в Telegram по ID">
+                        <i data-lucide="user" class="w-3.5 h-3.5"></i>
+                        <span>Написать в TG (ID: ${numericUserId})</span>
+                    </a>
+                    ${postUrl ? `
+                    <a href="${escapeHtml(postUrl)}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-secondary text-xs text-cyan-300 border-cyan-500/30 hover:border-cyan-500/60" title="Открыть сообщение в чате для перехода в ЛС">
+                        <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+                        <span>Пост в чате</span>
+                    </a>
+                    ` : ''}
                     ` : `
                     <span class="text-xs text-zinc-500 italic py-1 px-2">Контакт не указан в посте</span>
-                    `}
+                    `)}
                 `;
             } else if (stage === 'review') {
                 extraContentHtml = `
@@ -4788,13 +4808,19 @@
                         <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
                         <span>💬 Посмотреть диалог</span>
                     </button>
-                    ${cleanContact ? `
+                    ${tgUsername ? `
                         <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-secondary text-xs text-emerald-400 border-emerald-500/30 hover:border-emerald-500/60">
                             <i data-lucide="send" class="w-3.5 h-3.5"></i>
                             <span>Открыть в Telegram</span>
                             <i data-lucide="external-link" class="w-3 h-3 opacity-70"></i>
                         </a>
-                    ` : ''}
+                    ` : (numericUserId ? `
+                        <a href="tg://user?id=${numericUserId}" class="vc-btn vc-btn-secondary text-xs text-cyan-400 border-cyan-500/30 hover:border-cyan-500/60">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                            <span>Открыть в Telegram (ID: ${numericUserId})</span>
+                            <i data-lucide="external-link" class="w-3 h-3 opacity-70"></i>
+                        </a>
+                    ` : '')}
                 `;
             } else if (stage === 'spam') {
                 extraContentHtml = `
@@ -4837,26 +4863,45 @@
                             <!-- Прямой контакт заказчика -->
                             <div class="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
                                 <span class="text-zinc-400">Заказчик:</span>
-                                ${cleanContact ? `
+                                ${tgUsername ? `
                                     <div class="inline-flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-lg text-emerald-400 font-mono font-semibold">
                                         <i data-lucide="user" class="w-3 h-3"></i>
                                         <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="hover:underline flex items-center gap-1">
-                                            <span>${escapeHtml(cleanContact)}</span>
+                                            <span>@${escapeHtml(tgUsername)}</span>
                                             <i data-lucide="external-link" class="w-2.5 h-2.5 opacity-60"></i>
                                         </a>
                                     </div>
-                                    <button onclick="copyContact('${escapeHtml(cleanContact)}')" class="text-zinc-500 hover:text-zinc-300 transition p-0.5" title="Скопировать контакт">
+                                    <button onclick="copyContact('@${escapeHtml(tgUsername)}')" class="text-zinc-500 hover:text-zinc-300 transition p-0.5" title="Скопировать контакт">
                                         <i data-lucide="copy" class="w-3 h-3"></i>
                                     </button>
+                                ` : (numericUserId ? `
+                                    <div class="inline-flex items-center gap-1.5 bg-cyan-500/10 border border-cyan-500/25 px-2 py-0.5 rounded-lg text-cyan-300 font-mono font-medium" title="Telegram User ID (у пользователя не задан @username в настройках)">
+                                        <i data-lucide="user" class="w-3 h-3 text-cyan-400"></i>
+                                        <a href="tg://user?id=${numericUserId}" class="hover:underline flex items-center gap-1" title="Открыть диалог в приложении Telegram по ID">
+                                            <span>ID: ${numericUserId}</span>
+                                            <i data-lucide="external-link" class="w-2.5 h-2.5 opacity-60"></i>
+                                        </a>
+                                        <span class="text-[10px] text-zinc-400 font-sans font-normal">(нет @username)</span>
+                                    </div>
+                                    <button onclick="copyContact('${numericUserId}')" class="text-zinc-500 hover:text-zinc-300 transition p-0.5" title="Скопировать Telegram ID">
+                                        <i data-lucide="copy" class="w-3 h-3"></i>
+                                    </button>
+                                    ${postUrl ? `
+                                        <a href="${escapeHtml(postUrl)}" target="_blank" rel="noopener noreferrer" class="text-cyan-400 hover:underline inline-flex items-center gap-1 text-[11px] ml-1" title="Перейти к сообщению в чате, кликнуть на аватарку автора и написать в ЛС">
+                                            <i data-lucide="message-square" class="w-3 h-3"></i>
+                                            <span>Написать через пост в чате</span>
+                                            <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
+                                        </a>
+                                    ` : ''}
                                 ` : `
                                     <span class="text-zinc-500 italic">Контакт не указан в посте</span>
-                                    ${o.post_url ? `
-                                        <a href="${escapeHtml(o.post_url)}" target="_blank" rel="noopener noreferrer" class="text-cyan-400 hover:underline inline-flex items-center gap-0.5 text-[11px] ml-1">
+                                    ${postUrl ? `
+                                        <a href="${escapeHtml(postUrl)}" target="_blank" rel="noopener noreferrer" class="text-cyan-400 hover:underline inline-flex items-center gap-0.5 text-[11px] ml-1">
                                             <span>(проверить пост)</span>
                                             <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
                                         </a>
                                     ` : ''}
-                                `}
+                                `)}
                             </div>
                         </div>
 
@@ -5118,7 +5163,7 @@
                             'vc-badge-neutral'
                         }">${o.status}</span>
                         <span class="text-zinc-400">${o.source_channel}</span>
-                        <span class="text-zinc-200">@${o.author_username || 'anon'}</span>
+                        <span class="text-zinc-200">${o.author_username ? '@' + o.author_username : (o.author_id && o.author_id > 0 ? 'ID: ' + o.author_id : 'anon')}</span>
                         <span class="text-zinc-400 truncate max-w-xs sm:max-w-md font-sans">${o.clean_text}</span>
                     </div>
                     <div class="flex items-center gap-3 shrink-0">
