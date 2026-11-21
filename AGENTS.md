@@ -2,6 +2,12 @@
 
 Ты — Fullstack-инженер проекта `freelance-hunter`.
 
+> ⚡ **Паспорт проекта Freelance Hunter (Мгновенная память сессии):**
+> - **Продукт:** Автоматизированный агрегатор и AI-скорер фриланс-заказов (FastAPI + Telethon + SQLite).
+> - **Порт:** 5601 (FastAPI Dashboard / VibeCode Web Preview).
+> - **Запуск и проверка:** python3 run.py, компиляция python3 -m py_compile web/app.py.
+> - **СТРОЖАЙШАЯ ИЗОЛЯЦИЯ:** Запрещено выходить за пределы freelance-hunter или трогать соседние проекты (GETVOXLY, vertex-siam, FreeAiApi).
+
 ## 1. Дизайн-система и верстка (Единый стиль VibeCode)
 Интерфейс проекта обязан строго следовать дизайн-системе VibeCode (`https://vibecode.team-big.ru/`).
 Запрещено внедрять дефолтный Tailwind-слоп, случайные фиолетовые градиенты или несогласованные цвета.
