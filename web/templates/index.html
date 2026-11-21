@@ -503,7 +503,7 @@
             </div>
 
             <!-- Селектор целевых ниш фаундера для этапа «Отобраны» (мультивыбор с аккордеоном) -->
-            <div class="vc-panel p-3 sm:p-4 space-y-2.5 border border-emerald-500/20 bg-gradient-to-r from-zinc-900/90 via-zinc-900/60 to-zinc-950">
+            <div class="vc-panel p-3 sm:p-4 space-y-2 border border-emerald-500/20 bg-gradient-to-r from-zinc-900/90 via-zinc-900/60 to-zinc-950">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                     <button type="button" onclick="toggleNichesAccordion()" class="flex items-center gap-2 text-left group cursor-pointer focus:outline-none">
                         <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
@@ -518,6 +518,7 @@
                         <button onclick="clearTargetNiches()" class="text-zinc-400 hover:text-white underline">Сбросить</button>
                     </div>
                 </div>
+                <div class="text-[11px] text-zinc-400">В «Отобраны» попадают только выбранные целевые ниши. Заявки отключенных рубрик можно смотреть через фильтр «Все ниши рынка» выше.</div>
                 <div id="targetNichesContainer" class="flex flex-wrap gap-1.5 pt-0.5 transition-all">
                     <!-- Генерируются динамически: интерактивные пиллы ниш с чекбоксами -->
                 </div>

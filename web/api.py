@@ -201,37 +201,60 @@ async def get_orders(
                 Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
             )
         elif stage == "qualified":
-            stmt = stmt.where(
-                or_(
-                    Order.status.in_(["APPROVED", "QUALIFIED"]),
-                    and_(
-                        Order.score >= 65,
-                        Order.market_niche.in_(target_niches),
-                        Order.lead_contact.isnot(None)
-                    )
-                ),
-                ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
-                Order.client_replied != True
-            )
+            if niche and niche != "all":
+                stmt = stmt.where(
+                    or_(
+                        Order.status.in_(["APPROVED", "QUALIFIED"]),
+                        and_(
+                            Order.score >= 65,
+                            Order.lead_contact.isnot(None)
+                        )
+                    ),
+                    Order.market_niche == niche,
+                    ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
+                    Order.client_replied != True
+                )
+            else:
+                stmt = stmt.where(
+                    or_(
+                        Order.status.in_(["APPROVED", "QUALIFIED"]),
+                        and_(
+                            Order.score >= 65,
+                            Order.market_niche.in_(target_niches),
+                            Order.lead_contact.isnot(None)
+                        )
+                    ),
+                    ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
+                    Order.client_replied != True
+                )
         elif stage == "review":
-            stmt = stmt.where(
-                Order.market_niche.in_(target_niches),
-                or_(
-                    Order.status.in_(["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED", "PENDING_APPROVAL"]),
-                    Order.score < 65,
-                    Order.lead_contact.is_(None)
-                ),
-                ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
-                Order.client_replied != True
+            review_conds = or_(
+                Order.status.in_(["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED", "PENDING_APPROVAL"]),
+                Order.score < 65,
+                Order.lead_contact.is_(None)
             )
+            if niche and niche != "all":
+                stmt = stmt.where(
+                    review_conds,
+                    Order.market_niche == niche,
+                    ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
+                    Order.client_replied != True
+                )
+            else:
+                stmt = stmt.where(
+                    Order.market_niche.in_(target_niches),
+                    review_conds,
+                    ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
+                    Order.client_replied != True
+                )
         elif stage == "new":
             # Весь поток входящих
             pass
         elif status:
             stmt = stmt.where(Order.status == status)
 
-        # Фильтр по нише
-        if niche and niche != "all":
+        # Фильтр по нише для остальных стадий (new, spam, sent, replied)
+        if niche and niche != "all" and stage not in ["qualified", "review"]:
             stmt = stmt.where(Order.market_niche == niche)
 
         # Поиск по тексту, контакту или номеру ID
