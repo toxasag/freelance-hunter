@@ -7,3 +7,5 @@ __pycache__/
 .env
 .DS_Store
 web/static/avatars/
+logs/
+*.log
