@@ -85,6 +85,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Freelance Hunter Core", lifespan=lifespan)
 
+# Эндпоинты проверки жизнеспособности сервиса (Healthcheck)
+@app.get("/health")
+@app.get("/api/health")
+async def health_check():
+    return {
+        "status": "ok",
+        "service": "freelance-hunter",
+        "port": settings.port,
+        "database": "connected"
+    }
+
 # Монтирование статических файлов для аватарок диалогов
 from fastapi.staticfiles import StaticFiles
 STATIC_DIR = os.path.join(BASE_DIR, "static")

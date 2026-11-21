@@ -1,17 +1,19 @@
 [Unit]
-Description=Freelance Hunter Telegram Radar & SLA Service
+Description=Freelance Hunter Telegram Radar & Web Dashboard
 After=network.target
 
 [Service]
 Type=simple
 User=vibeforge
-WorkingDirectory=/home/vibeforge/.local/share/vibeforge/worktrees/e8ba55e8-4390-4e4a-befe-f4de144406ec/session
-Environment="PATH=/home/vibeforge/.local/share/vibeforge/worktrees/e8ba55e8-4390-4e4a-befe-f4de144406ec/session/.venv/bin:/usr/local/bin:/usr/bin:/bin"
-EnvironmentFile=/home/vibeforge/.local/share/vibeforge/worktrees/e8ba55e8-4390-4e4a-befe-f4de144406ec/session/.env
-ExecStart=/home/vibeforge/.local/share/vibeforge/worktrees/e8ba55e8-4390-4e4a-befe-f4de144406ec/session/.venv/bin/python run.py
+WorkingDirectory=/home/vibeforge/projects/freelance-hunter
+Environment="PATH=/home/vibeforge/projects/freelance-hunter/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+EnvironmentFile=/home/vibeforge/projects/freelance-hunter/.env
+ExecStart=/home/vibeforge/projects/freelance-hunter/.venv/bin/python run.py
 Restart=always
-RestartSec=5
+RestartSec=3
 LimitNOFILE=65535
+StandardOutput=append:/home/vibeforge/projects/freelance-hunter/logs/app.log
+StandardError=append:/home/vibeforge/projects/freelance-hunter/logs/error.log
 
 [Install]
 WantedBy=multi-user.target
