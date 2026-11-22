@@ -408,7 +408,7 @@ class AIService:
             '  "is_real_client_order": true,\n'
             '  "confidence": 95,\n'
             '  "category": "client_order",\n'
-            '  "market_niche": "Telegram Боты",\n'
+            '  "market_niche": "Разработка ботов",\n'
             '  "reason": "Краткое объяснение на русском"\n'
             "}"
         )
