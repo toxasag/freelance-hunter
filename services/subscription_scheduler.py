@@ -274,55 +274,58 @@ class SubscriptionScheduler:
 
         chosen_api_id = account.api_id or settings.telegram_api_id
         chosen_api_hash = account.api_hash or settings.telegram_api_hash
-        client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
+
+        from services.channel_manager import get_account_lock
 
         success = False
         status_code = "SUBSCRIBED"
         err_msg = None
 
-        await client.connect()
-        try:
-            clean_target = target.strip().lstrip("@")
-            if clean_target.startswith("+") or "joinchat" in clean_target:
-                hash_code = clean_target.replace("https://t.me/+", "").replace("https://t.me/joinchat/", "").lstrip("+")
-                await client(ImportChatInviteRequest(hash_code))
-                success = True
-            else:
-                clean_uname = clean_target.replace("https://t.me/", "").replace("t.me/", "")
-                entity = await client.get_entity(clean_uname)
-                if isinstance(entity, User):
-                    status_code = "SKIPPED"
-                    err_msg = f"@{clean_uname} является личным контактом заказчика, а не каналом"
-                    success = False
-                else:
-                    await client(JoinChannelRequest(entity))
+        async with get_account_lock(account.id):
+            client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
+            await client.connect()
+            try:
+                clean_target = target.strip().lstrip("@")
+                if clean_target.startswith("+") or "joinchat" in clean_target:
+                    hash_code = clean_target.replace("https://t.me/+", "").replace("https://t.me/joinchat/", "").lstrip("+")
+                    await client(ImportChatInviteRequest(hash_code))
                     success = True
-        except UserAlreadyParticipantError:
-            success = True
-            err_msg = "Уже состоит в канале"
-        except ChannelsTooMuchError:
-            # Превышен глобальный лимит каналов на аккаунте
-            self.needs_more_accounts = True
-            self.warning_message = f"Аккаунт {account.username or account.phone} достиг лимита 500 каналов Telegram! Подключите новый аккаунт."
-            await notifier.broadcast_ws("ACCOUNTS_CAPACITY_LIMIT", {
-                "needs_more_accounts": True,
-                "warning_message": self.warning_message,
-                "account_id": account.id
-            })
-            return {"status": "limit_reached", "message": self.warning_message}
-        except FloodWaitError as e:
-            err_msg = f"FloodWait: необходимо подождать {e.seconds} сек."
-            status_code = "FLOOD_WAIT"
-        except Exception as e:
-            err_str = str(e)
-            if "successfully requested to join" in err_str.lower():
+                else:
+                    clean_uname = clean_target.replace("https://t.me/", "").replace("t.me/", "")
+                    entity = await client.get_entity(clean_uname)
+                    if isinstance(entity, User):
+                        status_code = "SKIPPED"
+                        err_msg = f"@{clean_uname} является личным контактом заказчика, а не каналом"
+                        success = False
+                    else:
+                        await client(JoinChannelRequest(entity))
+                        success = True
+            except UserAlreadyParticipantError:
                 success = True
-                err_msg = "Заявка на вступление успешно отправлена"
-            else:
-                err_msg = f"Ошибка: {e}"
-                status_code = "FAILED"
-        finally:
-            await client.disconnect()
+                err_msg = "Уже состоит в канале"
+            except ChannelsTooMuchError:
+                # Превышен глобальный лимит каналов на аккаунте
+                self.needs_more_accounts = True
+                self.warning_message = f"Аккаунт {account.username or account.phone} достиг лимита 500 каналов Telegram! Подключите новый аккаунт."
+                await notifier.broadcast_ws("ACCOUNTS_CAPACITY_LIMIT", {
+                    "needs_more_accounts": True,
+                    "warning_message": self.warning_message,
+                    "account_id": account.id
+                })
+                return {"status": "limit_reached", "message": self.warning_message}
+            except FloodWaitError as e:
+                err_msg = f"FloodWait: необходимо подождать {e.seconds} сек."
+                status_code = "FLOOD_WAIT"
+            except Exception as e:
+                err_str = str(e)
+                if "successfully requested to join" in err_str.lower():
+                    success = True
+                    err_msg = "Заявка на вступление успешно отправлена"
+                else:
+                    err_msg = f"Ошибка: {e}"
+                    status_code = "FAILED"
+            finally:
+                await client.disconnect()
 
         # 4. Обновляем статус в БД
         async with get_db_session() as session:

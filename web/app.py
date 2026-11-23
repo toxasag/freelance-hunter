@@ -1,5 +1,6 @@
 import os
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, FileResponse
@@ -13,6 +14,8 @@ from web.api import api_router
 
 from services.subscription_scheduler import subscription_scheduler
 
+logger = logging.getLogger(__name__)
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 
@@ -20,9 +23,10 @@ TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 async def continuous_harvest_loop():
     """
     Фоновый непрерывный сбор свежих постов из всех активных аккаунтов Telegram.
-    Каждые 60 секунд проверяет новые входящие сообщения в отслеживаемых диалогах.
+    Проверяет новые входящие сообщения в отслеживаемых диалогах.
     """
-    await asyncio.sleep(10)
+    logger.info("🌾 continuous_harvest_loop запущен")
+    await asyncio.sleep(15)
     while True:
         try:
             from services.channel_manager import channel_manager
@@ -35,17 +39,20 @@ async def continuous_harvest_loop():
 
             for acc_id in acc_ids:
                 try:
-                    await channel_manager.harvest_account_messages(acc_id)
-                except Exception:
-                    pass
-                await asyncio.sleep(2)
+                    res_h = await channel_manager.harvest_account_messages(acc_id)
+                    if res_h.get("total_harvested", 0) > 0:
+                        logger.info(f"🌾 Собрано {res_h.get('total_harvested')} сообщений из аккаунта #{acc_id}")
+                except Exception as e:
+                    logger.warning(f"Ошибка сбора для аккаунта #{acc_id}: {e}")
+                await asyncio.sleep(5)
         except asyncio.CancelledError:
+            logger.info("🌾 continuous_harvest_loop остановлен")
             break
-        except Exception:
-            pass
+        except Exception as e:
+            logger.error(f"Ошибка в общем цикле continuous_harvest_loop: {e}")
 
-        # Интервал между итерациями проверки свежих сообщений (30 секунд)
-        await asyncio.sleep(30)
+        # Интервал между циклами проверки (45 секунд)
+        await asyncio.sleep(45)
 
 
 @asynccontextmanager

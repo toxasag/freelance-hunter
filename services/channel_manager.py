@@ -11,6 +11,7 @@ from telethon.tl.functions.channels import JoinChannelRequest, GetFullChannelReq
 from telethon.tl.functions.users import GetFullUserRequest
 from telethon.tl.functions.messages import ImportChatInviteRequest
 from telethon.tl.types import Channel, Chat, User
+from telethon.errors import FloodWaitError, RpcCallFailError
 from config import settings
 from database.connection import get_db_session
 from database.models import (
@@ -20,6 +21,15 @@ from services.approval_notifier import notifier
 from services.telegram_auth import CLIENT_DEVICE_PARAMS
 
 logger = logging.getLogger(__name__)
+
+# Блокировка сессий Telegram по ID аккаунта для исключения конкурентных запросов и повреждения сессии
+_account_locks: Dict[int, asyncio.Lock] = {}
+
+
+def get_account_lock(account_id: int) -> asyncio.Lock:
+    if account_id not in _account_locks:
+        _account_locks[account_id] = asyncio.Lock()
+    return _account_locks[account_id]
 
 # Ключевые слова для фильтрации каналов и рекомендаций (бизнес, IT, вакансии против развлекательного мусора)
 RELEVANT_POSITIVE_KEYWORDS = [
@@ -378,87 +388,123 @@ class ChannelManager:
 
             chosen_api_id = account.api_id or settings.telegram_api_id
             chosen_api_hash = account.api_hash or settings.telegram_api_hash
-            client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
 
-            await client.connect()
-            try:
-                for d in dialogs:
-                    is_first = not d.last_read_message_id or d.last_read_message_id == 0
-                    peer = d.username or d.peer_id
+            async with get_account_lock(account_id):
+                client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
 
+                await client.connect()
+                try:
+                    # Прогреваем кэш сущностей диалогов (чтобы знать access_hash для каналов без юзернейма)
                     try:
-                        if is_first:
-                            # Первое подключение: строго до 50 сообщений и не старше 1 часа
-                            messages = await client.get_messages(peer, limit=50)
-                            valid_msgs = []
-                            for msg in messages:
-                                if not msg.text:
-                                    continue
-                                msg_dt = msg.date
-                                if msg_dt and msg_dt.tzinfo is None:
-                                    msg_dt = msg_dt.replace(tzinfo=timezone.utc)
-                                if msg_dt and msg_dt < cutoff_1h:
-                                    break
-                                valid_msgs.append(msg)
-                        else:
-                            # Последующий сбор: только новые (min_id)
-                            min_id = d.last_read_message_id or 0
-                            messages = await client.get_messages(peer, min_id=min_id, limit=50)
-                            valid_msgs = [m for m in messages if m.text]
+                        await client.get_dialogs(limit=100)
+                    except Exception:
+                        pass
 
-                        if valid_msgs:
-                            max_msg_id = max(m.id for m in valid_msgs)
-                            channel_tag = f"@{d.username}" if d.username else d.title
+                    for idx, d in enumerate(dialogs, 1):
+                        # Пропускаем фиктивные peer_id без юзернейма
+                        if not d.username and (not d.peer_id or d.peer_id == 1009999 or abs(d.peer_id) < 10000):
+                            continue
 
-                            for msg in valid_msgs:
-                                author_uname = getattr(msg.sender, "username", None) if msg.sender else None
-                                author_id = msg.sender_id
+                        peer = f"@{d.username.lstrip('@')}" if d.username else d.peer_id
+                        is_first = not d.last_read_message_id or d.last_read_message_id == 0
 
-                                await process_incoming_message(
-                                    source_channel=channel_tag,
-                                    raw_text=msg.text,
-                                    source_message_id=msg.id,
-                                    author_username=author_uname,
-                                    author_id=author_id
-                                )
+                        try:
+                            if is_first:
+                                # Первое подключение: строго до 50 сообщений и не старше 1 часа
+                                messages = await client.get_messages(peer, limit=50)
+                                valid_msgs = []
+                                for msg in messages:
+                                    if not msg or not msg.text:
+                                        continue
+                                    msg_dt = msg.date
+                                    if msg_dt and msg_dt.tzinfo is None:
+                                        msg_dt = msg_dt.replace(tzinfo=timezone.utc)
+                                    if msg_dt and msg_dt < cutoff_1h:
+                                        break
+                                    valid_msgs.append(msg)
 
-                                if msg.fwd_from:
-                                    fwd_u = getattr(msg.fwd_from.from_id, "channel_id", None) if hasattr(msg.fwd_from, "from_id") else None
-                                    fwd_title = msg.fwd_from.from_name or None
-                                    await self.detect_and_handle_forward(
-                                        found_in_account_id=account_id,
-                                        found_in_dialog_title=d.title,
-                                        message_text=msg.text,
-                                        fwd_channel_username=None,
-                                        fwd_channel_title=fwd_title,
-                                        fwd_peer_id=fwd_u
+                                # Если сообщений нет в окне 1ч, но диалог не пуст — фиксируем оффсет,
+                                # чтобы не перечитывать старые посты на каждом тике
+                                if not valid_msgs and messages:
+                                    d.last_read_message_id = messages[0].id
+                                    d.last_harvested_at = datetime.now(timezone.utc)
+                            else:
+                                # Последующий сбор: только новые (min_id)
+                                min_id = d.last_read_message_id or 0
+                                messages = await client.get_messages(peer, min_id=min_id, limit=50)
+                                valid_msgs = [m for m in messages if m and m.text]
+
+                            if valid_msgs:
+                                max_msg_id = max(m.id for m in valid_msgs)
+                                channel_tag = f"@{d.username.lstrip('@')}" if d.username else d.title
+
+                                for msg in valid_msgs:
+                                    author_uname = getattr(msg.sender, "username", None) if msg.sender else None
+                                    author_id = getattr(msg, "sender_id", None)
+
+                                    await process_incoming_message(
+                                        source_channel=channel_tag,
+                                        raw_text=msg.text,
+                                        source_message_id=msg.id,
+                                        author_username=author_uname,
+                                        author_id=author_id
                                     )
 
-                                total_processed += 1
+                                    if msg.fwd_from:
+                                        fwd_u = getattr(msg.fwd_from.from_id, "channel_id", None) if hasattr(msg.fwd_from, "from_id") else None
+                                        fwd_title = getattr(msg.fwd_from, "from_name", None)
+                                        await self.detect_and_handle_forward(
+                                            found_in_account_id=account_id,
+                                            found_in_dialog_title=d.title,
+                                            message_text=msg.text,
+                                            fwd_channel_username=None,
+                                            fwd_channel_title=fwd_title,
+                                            fwd_peer_id=fwd_u
+                                        )
 
-                            try:
-                                await client.send_read_acknowledge(peer, max_id=max_msg_id)
-                            except Exception:
-                                pass
+                                    total_processed += 1
 
-                            d.last_read_message_id = max_msg_id
-                            d.unread_count = 0
-                            d.last_harvested_at = datetime.now(timezone.utc)
-                    except Exception:
-                        continue
+                                try:
+                                    await client.send_read_acknowledge(peer, max_id=max_msg_id)
+                                except Exception:
+                                    pass
 
-                await session.commit()
-                return {
-                    "status": "ok",
-                    "success": True,
-                    "dialogs_checked": len(dialogs),
-                    "total_harvested": total_processed,
-                    "processed": total_processed,
-                    "mode": "telethon",
-                    "message": f"Собрано {total_processed} новых сообщений. Сообщения помечены прочитанными."
-                }
-            finally:
-                await client.disconnect()
+                                d.last_read_message_id = max_msg_id
+                                d.unread_count = 0
+                                d.last_harvested_at = datetime.now(timezone.utc)
+
+                            # Регулярный коммит в БД, чтобы прогресс не терялся
+                            if valid_msgs or (idx % 10 == 0):
+                                await session.commit()
+
+                            # Щадящая задержка между запросами к Telegram для защиты от бана и RpcCallFailError
+                            await asyncio.sleep(0.3)
+
+                        except FloodWaitError as fe:
+                            logger.warning(f"FloodWait для аккаунта {account_id} на диалоге {d.title}: {fe.seconds}с")
+                            await session.commit()
+                            await asyncio.sleep(min(fe.seconds, 15))
+                            break
+                        except RpcCallFailError as re:
+                            logger.warning(f"Telegram RPC ошибка на диалоге {d.title}: {re}")
+                            await asyncio.sleep(2)
+                            continue
+                        except Exception as e:
+                            logger.debug(f"Ошибка сбора для {d.title}: {e}")
+                            continue
+
+                    await session.commit()
+                    return {
+                        "status": "ok",
+                        "success": True,
+                        "dialogs_checked": len(dialogs),
+                        "total_harvested": total_processed,
+                        "processed": total_processed,
+                        "mode": "telethon",
+                        "message": f"Собрано {total_processed} новых сообщений. Сообщения помечены прочитанными."
+                    }
+                finally:
+                    await client.disconnect()
 
 
     async def detect_and_handle_forward(
@@ -1173,63 +1219,90 @@ class ChannelManager:
 
                 chosen_api_id = acc.api_id or settings.telegram_api_id
                 chosen_api_hash = acc.api_hash or settings.telegram_api_hash
-                client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
 
-                await client.connect()
-                try:
+                async with get_account_lock(acc.id):
+                    client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
+
+                    await client.connect()
                     try:
-                        await client.get_dialogs(limit=100)
-                    except Exception:
-                        pass
-
-                    for d in dialogs:
-                        peer = d.username or d.peer_id
                         try:
-                            messages = await client.get_messages(peer, limit=max_posts_per_dialog)
-                            valid_msgs = []
-                            for m in messages:
-                                if not m or not m.text:
-                                    continue
-                                m_date = m.date
-                                if m_date and m_date.tzinfo is None:
-                                    m_date = m_date.replace(tzinfo=timezone.utc)
-                                if m_date and m_date >= cutoff_date:
-                                    valid_msgs.append(m)
+                            await client.get_dialogs(limit=100)
+                        except Exception:
+                            pass
 
-                            if valid_msgs:
-                                max_id = max(m.id for m in valid_msgs)
-                                channel_tag = f"@{d.username}" if d.username else d.title
+                        for idx, d in enumerate(dialogs, 1):
+                            # Пропускаем фиктивные peer_id без юзернейма
+                            if not d.username and (not d.peer_id or d.peer_id == 1009999 or abs(d.peer_id) < 10000):
+                                continue
 
-                                for msg in valid_msgs:
-                                    author_uname = getattr(msg.sender, "username", None) if msg.sender else None
-                                    author_id = getattr(msg, "sender_id", None)
+                            peer = f"@{d.username.lstrip('@')}" if d.username else d.peer_id
+                            try:
+                                messages = await client.get_messages(peer, limit=max_posts_per_dialog)
+                                valid_msgs = []
+                                for m in messages:
+                                    if not m or not m.text:
+                                        continue
+                                    m_date = m.date
+                                    if m_date and m_date.tzinfo is None:
+                                        m_date = m_date.replace(tzinfo=timezone.utc)
+                                    if m_date and m_date >= cutoff_date:
+                                        valid_msgs.append(m)
 
-                                    await process_incoming_message(
-                                        source_channel=channel_tag,
-                                        raw_text=msg.text,
-                                        source_message_id=msg.id,
-                                        author_username=author_uname,
-                                        author_id=author_id
-                                    )
-                                    total_collected += 1
+                                if valid_msgs:
+                                    max_id = max(m.id for m in valid_msgs)
+                                    channel_tag = f"@{d.username.lstrip('@')}" if d.username else d.title
 
-                                try:
-                                    await client.send_read_acknowledge(peer, max_id=max_id)
-                                except Exception:
-                                    pass
+                                    for msg in valid_msgs:
+                                        author_uname = getattr(msg.sender, "username", None) if msg.sender else None
+                                        author_id = getattr(msg, "sender_id", None)
 
-                                d.last_read_message_id = max_id
-                                d.unread_count = 0
-                                d.last_harvested_at = datetime.now(timezone.utc)
-                        except Exception as e:
-                            logger.warning(f"Ошибка сбора для {d.title}: {e}")
-                            continue
+                                        await process_incoming_message(
+                                            source_channel=channel_tag,
+                                            raw_text=msg.text,
+                                            source_message_id=msg.id,
+                                            author_username=author_uname,
+                                            author_id=author_id
+                                        )
+                                        total_collected += 1
 
-                    await session.commit()
-                except Exception as e:
-                    logger.error(f"Ошибка сбора постов для аккаунта {acc.phone or acc.id}: {e}")
-                finally:
-                    await client.disconnect()
+                                    try:
+                                        await client.send_read_acknowledge(peer, max_id=max_id)
+                                    except Exception:
+                                        pass
+
+                                    d.last_read_message_id = max_id
+                                    d.unread_count = 0
+                                    d.last_harvested_at = datetime.now(timezone.utc)
+                                elif messages:
+                                    # Фиксируем смещение на самом свежем посте
+                                    d.last_read_message_id = messages[0].id
+                                    d.last_harvested_at = datetime.now(timezone.utc)
+
+                                # Регулярный коммит в БД
+                                if valid_msgs or (idx % 10 == 0):
+                                    await session.commit()
+
+                                # Плавная задержка
+                                await asyncio.sleep(0.3)
+
+                            except FloodWaitError as fe:
+                                logger.warning(f"FloodWait для аккаунта {acc.id} на {d.title}: {fe.seconds}с")
+                                await session.commit()
+                                await asyncio.sleep(min(fe.seconds, 15))
+                                break
+                            except RpcCallFailError as re:
+                                logger.warning(f"Telegram RPC ошибка на диалоге {d.title}: {re}")
+                                await asyncio.sleep(2)
+                                continue
+                            except Exception as e:
+                                logger.debug(f"Ошибка сбора для {d.title}: {e}")
+                                continue
+
+                        await session.commit()
+                    except Exception as e:
+                        logger.error(f"Ошибка сбора постов для аккаунта {acc.phone or acc.id}: {e}")
+                    finally:
+                        await client.disconnect()
 
         logger.info(f"✅ Фоновый сбор завершен: собрано {total_collected} свежих постов из {dialogs_count} диалогов.")
         try:
