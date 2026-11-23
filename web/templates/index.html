@@ -503,6 +503,46 @@
                 </div>
             </div>
 
+            <!-- ПАНЕЛЬ РЕЖИМА АУТРИЧА (DRAFT vs FULL AUTO), ОТПРАВКИ И БОТ-СПАМА -->
+            <div class="vc-panel p-3.5 space-y-3 border-emerald-500/20 bg-gradient-to-r from-emerald-950/20 via-zinc-900/60 to-zinc-900/60">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <span class="text-xs font-semibold text-zinc-300">Режим рассылки:</span>
+                        <div class="inline-flex rounded-lg p-0.5 bg-black/40 border border-white/10">
+                            <button type="button" id="btnModeDraft" onclick="setOutreachMode('draft')" class="px-2.5 py-1 rounded-md text-xs font-medium transition-all text-white bg-emerald-600 shadow-sm flex items-center gap-1.5">
+                                <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                                <span>Черновики (Draft)</span>
+                            </button>
+                            <button type="button" id="btnModeAuto" onclick="setOutreachMode('full_auto')" class="px-2.5 py-1 rounded-md text-xs font-medium transition-all text-zinc-400 hover:text-white flex items-center gap-1.5">
+                                <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                                <span>Полный автомат (Full Auto)</span>
+                            </button>
+                        </div>
+                        <span id="outreachModeBadge" class="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">Проверка перед отправкой</span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" id="btnBatchSend" onclick="batchSendOutreach()" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5" title="Массово отправить готовые черновики">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                            <span>Отправить все черновики</span>
+                        </button>
+                        <button type="button" onclick="openPitchTemplateModal()" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5" title="Настроить текст и шаблон первого сообщения">
+                            <i data-lucide="file-edit" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>Шаблон отклика</span>
+                        </button>
+                        <button type="button" id="btnSpamReviews" onclick="openSpamReviewsModal()" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 text-zinc-300 border-zinc-700 hover:border-rose-500/50" title="Подозрительные боты и воронки-прокладки">
+                            <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-rose-400"></i>
+                            <span>Бот-прокладки</span>
+                            <span id="spamReviewsBadge" class="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500/20 text-rose-300 font-mono hidden">0</span>
+                        </button>
+                    </div>
+                </div>
+                <div id="outreachModeExplainer" class="text-[11px] text-zinc-400 flex items-center gap-1.5">
+                    <i data-lucide="info" class="w-3.5 h-3.5 text-cyan-400 shrink-0"></i>
+                    <span><b>Режим черновиков:</b> новые заказы генерируют персонализированный отклик с цитатой объявления и каналом. Вы можете проверить текст или отправить все в 1 клик.</span>
+                </div>
+            </div>
+
             <!-- Селектор целевых ниш фаундера для этапа «Отобраны» (мультивыбор с аккордеоном) -->
             <div class="vc-panel p-3 sm:p-4 space-y-2 border border-emerald-500/20 bg-gradient-to-r from-zinc-900/90 via-zinc-900/60 to-zinc-950">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
@@ -1222,6 +1262,10 @@
                     <p class="text-xs text-zinc-400">Строгий лимит: не более 10 сообщений не-контактам в день на 1 аккаунт. Персональный мобильный прокси на каждую сессию.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="openOutreachBrandingModal()" class="vc-btn vc-btn-secondary text-cyan-400 hover:text-cyan-300 text-xs flex items-center gap-1.5" title="Настроить единое имя, био, аватарку и stories для всех OUTREACH аккаунтов">
+                        <i data-lucide="palette" class="w-3.5 h-3.5"></i>
+                        <span>Единый стиль OUTREACH</span>
+                    </button>
                     <button onclick="cleanupTestAccounts()" class="vc-btn vc-btn-secondary text-amber-400 hover:text-amber-300 text-xs flex items-center gap-1.5" title="Удалить временные аккаунты +7999...">
                         <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
                         <span>Очистить тестовые</span>
@@ -1992,6 +2036,235 @@
         </div>
     </div>
 
+    <!-- МОДАЛЬНОЕ ОКНО: ШАБЛОН ОТКЛИКА И РЕЖИМ АУТРИЧА -->
+    <div id="modalPitchTemplate" class="fixed inset-0 vc-modal-backdrop z-50 hidden flex items-center justify-center p-3 sm:p-4" onclick="handlePitchTemplateModalBackdrop(event)">
+        <div class="vc-modal-card max-w-xl w-full p-4 sm:p-6 space-y-4 max-h-[94vh] flex flex-col overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-white/5 pb-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
+                        <i data-lucide="file-edit" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold text-white truncate">Шаблон первого отклика и Авто-отправка</h3>
+                        <p class="text-[11px] text-zinc-400 truncate">Формат сообщения, переменные цитирования и порог скоринга</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closePitchTemplateModal()" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors shrink-0">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-xs">
+                <!-- Переключатель режима -->
+                <div class="space-y-1.5">
+                    <label class="font-semibold text-zinc-300">Режим работы системы:</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button type="button" onclick="setOutreachModeFromModal('draft')" id="modalBtnModeDraft" class="p-2.5 rounded-xl border text-left flex items-start gap-2 bg-emerald-500/15 border-emerald-500/40 text-emerald-300">
+                            <i data-lucide="file-text" class="w-4 h-4 shrink-0 mt-0.5 text-emerald-400"></i>
+                            <div>
+                                <b class="block text-white text-xs">Черновики (Drafts)</b>
+                                <span class="text-[10px] text-zinc-400">Формирует тексты, отправка только после вашей проверки</span>
+                            </div>
+                        </button>
+                        <button type="button" onclick="setOutreachModeFromModal('full_auto')" id="modalBtnModeAuto" class="p-2.5 rounded-xl border text-left flex items-start gap-2 bg-zinc-900/60 border-white/10 text-zinc-400 hover:border-white/20">
+                            <i data-lucide="zap" class="w-4 h-4 shrink-0 mt-0.5 text-amber-400"></i>
+                            <div>
+                                <b class="block text-white text-xs">Полный автомат (Full Auto)</b>
+                                <span class="text-[10px] text-zinc-400">Мгновенно отправляет питч при подходящем скоринге</span>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Порог скоринга для авто-отправки -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label class="font-semibold text-zinc-300">Минимальный скоринг для полного автомата:</label>
+                        <span id="tplMinScoreDisplay" class="font-mono text-emerald-400 font-bold">75/100</span>
+                    </div>
+                    <input type="range" id="tplMinScoreInput" min="50" max="95" step="5" value="75" oninput="document.getElementById('tplMinScoreDisplay').innerText = this.value + '/100'" class="w-full accent-emerald-500">
+                    <div class="flex justify-between text-[10px] text-zinc-500 font-mono">
+                        <span>50 (Широкий охват)</span>
+                        <span>75 (Рекомендуемый)</span>
+                        <span>95 (Только топ-лиды)</span>
+                    </div>
+                </div>
+
+                <!-- Редактор шаблона -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label class="font-semibold text-zinc-300">Шаблон отклика (Переменные: {channel}, {quote}):</label>
+                        <button type="button" onclick="resetDefaultPitchTemplate()" class="text-zinc-500 hover:text-zinc-300 underline text-[11px]">По умолчанию</button>
+                    </div>
+                    <textarea id="tplPitchTextarea" rows="5" oninput="updatePitchPreview()" class="vc-input w-full font-mono text-xs leading-relaxed"></textarea>
+                    <div class="text-[10px] text-zinc-500">
+                        Используйте <code>{channel}</code> для подстановки канала и <code>{quote}</code> для цитаты объявления.
+                    </div>
+                </div>
+
+                <!-- Живой предпросмотр -->
+                <div class="space-y-1.5">
+                    <label class="font-semibold text-zinc-400">Предпросмотр сообщения для заказчика:</label>
+                    <div id="tplPitchPreview" class="p-3 rounded-xl bg-zinc-900/80 border border-white/10 text-zinc-200 text-xs whitespace-pre-wrap leading-relaxed font-sans">
+                        <!-- Динамический предпросмотр -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Кнопки действий -->
+            <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-white/5">
+                <button type="button" onclick="closePitchTemplateModal()" class="vc-btn vc-btn-secondary text-xs">
+                    Отмена
+                </button>
+                <button type="button" onclick="savePitchTemplateModal()" class="vc-btn vc-btn-primary text-xs">
+                    <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                    <span>Сохранить настройки</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ЕДИНЫЙ СТИЛЬ ПРОФИЛЕЙ OUTREACH -->
+    <div id="modalOutreachBranding" class="fixed inset-0 vc-modal-backdrop z-50 hidden flex items-center justify-center p-3 sm:p-4" onclick="handleBrandingModalBackdrop(event)">
+        <div class="vc-modal-card max-w-lg w-full p-4 sm:p-6 space-y-4 max-h-[94vh] flex flex-col overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-white/5 pb-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center text-cyan-400 shrink-0">
+                        <i data-lucide="palette" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold text-white truncate">Единый стиль OUTREACH профилей</h3>
+                        <p class="text-[11px] text-zinc-400 truncate">Аватарка, имя, bio до 70 символов и stories</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeOutreachBrandingModal()" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors shrink-0">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-xs">
+                <!-- Аватарка профиля -->
+                <div class="flex items-center gap-4 p-3 rounded-xl bg-zinc-900/60 border border-white/5">
+                    <div class="relative w-16 h-16 rounded-full overflow-hidden border-2 border-cyan-500/40 bg-zinc-800 shrink-0 flex items-center justify-center">
+                        <img id="brandingAvatarPreview" src="/static/profile_templates/outreach_avatar.jpg" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'64\' height=\'64\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2306b6d4\' stroke-width=\'2\'><path d=\'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2\'/><circle cx=\'12\' cy=\'7\' r=\'4\'/></svg>'" class="w-full h-full object-cover">
+                    </div>
+                    <div class="space-y-1.5 flex-1 min-w-0">
+                        <label class="font-semibold text-white block">Аватарка аккаунтов аутрича</label>
+                        <p class="text-[11px] text-zinc-400">JPG или PNG, квадратная форма, до 10 МБ</p>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="document.getElementById('brandingAvatarInput').click()" class="vc-btn vc-btn-secondary text-[11px] py-1 px-2.5">
+                                <i data-lucide="upload" class="w-3.5 h-3.5 text-cyan-400"></i>
+                                <span>Загрузить фото</span>
+                            </button>
+                            <input type="file" id="brandingAvatarInput" accept="image/jpeg,image/png,image/webp" onchange="uploadBrandingAvatarFile(this)" class="hidden">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Имя и фамилия -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1">
+                        <label class="font-semibold text-zinc-300">Имя (First name):</label>
+                        <input type="text" id="brandingFirstName" placeholder="Артем" class="vc-input w-full text-xs">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="font-semibold text-zinc-300">Фамилия (Last name):</label>
+                        <input type="text" id="brandingLastName" placeholder="(необязательно)" class="vc-input w-full text-xs">
+                    </div>
+                </div>
+
+                <!-- Bio / О себе с лимитом 70 символов -->
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between">
+                        <label class="font-semibold text-zinc-300">Bio / О себе (Лимит Telegram: 70 символов):</label>
+                        <span id="brandingBioCounter" class="text-[11px] font-mono text-zinc-400">0 / 70</span>
+                    </div>
+                    <textarea id="brandingAbout" rows="2" maxlength="70" oninput="updateBioCounter(this.value)" placeholder="Разработка Telegram-ботов, парсеров и бэкенда на Python. Пишите в ЛС" class="vc-input w-full text-xs leading-relaxed font-sans"></textarea>
+                </div>
+
+                <!-- Stories текст (для Telegram Premium) -->
+                <div class="space-y-1">
+                    <label class="font-semibold text-zinc-300 flex items-center gap-1.5">
+                        <span>Stories статус:</span>
+                        <span class="text-[10px] text-amber-400 font-normal">(для Telegram Premium)</span>
+                    </label>
+                    <input type="text" id="brandingStoryText" placeholder="Принимаю заказы на разработку ботов и сервисов" class="vc-input w-full text-xs">
+                </div>
+
+                <!-- Чекбокс авто-применения -->
+                <label class="flex items-start gap-2.5 cursor-pointer p-2.5 rounded-xl bg-zinc-900/60 border border-white/5 hover:border-white/10 transition-colors">
+                    <input type="checkbox" id="brandingAutoApply" class="mt-0.5 rounded border-zinc-700 bg-zinc-800 text-cyan-500 focus:ring-0">
+                    <span class="text-[11px] text-zinc-300">
+                        <b>Авто-применение к новым аккаунтам:</b> автоматически обновлять профиль, когда аккаунт добавляется или получает роль OUTREACH.
+                    </span>
+                </label>
+            </div>
+
+            <!-- Кнопки действий -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-white/5">
+                <button type="button" onclick="applyBrandingToAllOutreachAccounts()" id="btnApplyBrandingToAll" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span>Применить ко всем OUTREACH</span>
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeOutreachBrandingModal()" class="vc-btn vc-btn-secondary text-xs">
+                        Отмена
+                    </button>
+                    <button type="button" onclick="saveOutreachBrandingForm()" class="vc-btn vc-btn-secondary text-xs text-cyan-300 border-cyan-500/30">
+                        <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                        <span>Сохранить шаблон</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ПРОВЕРКА ПОДОЗРИТЕЛЬНЫХ БОТ-СПАМ ОТВЕТОВ -->
+    <div id="modalSpamReviews" class="fixed inset-0 vc-modal-backdrop z-50 hidden flex items-center justify-center p-3 sm:p-4" onclick="handleSpamModalBackdrop(event)">
+        <div class="vc-modal-card max-w-2xl w-full p-4 sm:p-6 space-y-4 max-h-[94vh] flex flex-col overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-white/5 pb-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-lg bg-rose-500/10 border border-rose-500/25 flex items-center justify-center text-rose-400 shrink-0">
+                        <i data-lucide="shield-alert" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold text-white truncate">Проверка бот-прокладок и спам-воронок</h3>
+                        <p class="text-[11px] text-zinc-400 truncate">Ответы заказчиков со ссылками на ботов и воронки подписки</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeSpamReviewsModal()" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors shrink-0">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Вкладки внутри модалки: На проверке vs Черный список -->
+            <div class="flex items-center justify-between border-b border-white/5 pb-2">
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="switchSpamModalTab('reviews')" id="spamTabBtnReviews" class="px-3 py-1 rounded-lg text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                        Очередь проверки (<span id="spamQueueCounter">0</span>)
+                    </button>
+                    <button type="button" onclick="switchSpamModalTab('blacklist')" id="spamTabBtnBlacklist" class="px-3 py-1 rounded-lg text-xs font-semibold bg-zinc-800/80 text-zinc-400 border border-white/5 hover:text-white">
+                        Черный список спамеров (<span id="spamBlacklistCounter">0</span>)
+                    </button>
+                </div>
+                <button type="button" onclick="triggerCheckOutreachReplies()" class="vc-btn vc-btn-ghost text-[11px] text-zinc-400 hover:text-white flex items-center gap-1" title="Принудительно проверить ЛС аутрич-аккаунтов">
+                    <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                    <span>Проверить ЛС сейчас</span>
+                </button>
+            </div>
+
+            <!-- Контейнер 1: Очередь ревью -->
+            <div id="spamReviewsList" class="space-y-3">
+                <!-- Генерируется через JS -->
+            </div>
+
+            <!-- Контейнер 2: Черный список -->
+            <div id="spammerBlacklistContainer" class="hidden space-y-3">
+                <!-- Генерируется через JS -->
+            </div>
+        </div>
+    </div>
+
     <script>
         // Утилита безопасного экранирования HTML
         function escapeHtml(str) {
@@ -2020,12 +2293,19 @@
 
             ws.onmessage = (event) => {
                 const msg = JSON.parse(event.data);
-                if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED', 'ORDER_STAGE_CHANGED', 'ORDER_REPLIED', 'LEAD_STATUS_UPDATED', 'NICHES_UPDATED', 'ORDERS_RESET', 'HARVEST_COMPLETED'].includes(msg.event)) {
+                if (['NEW_PENDING_ORDER', 'ORDER_APPROVED', 'ORDER_REJECTED', 'ORDER_EXPIRED', 'ORDER_STAGE_CHANGED', 'ORDER_REPLIED', 'LEAD_STATUS_UPDATED', 'NICHES_UPDATED', 'ORDERS_RESET', 'HARVEST_COMPLETED', 'SPAM_BOT_DETECTED', 'ORDER_CLIENT_REPLIED'].includes(msg.event)) {
                     loadPipelineStats();
                     loadPipelineOrders();
                     if (msg.event === 'NICHES_UPDATED' && typeof loadTargetNiches === 'function') loadTargetNiches();
                     if (msg.event === 'HARVEST_COMPLETED' && msg.data) {
                         showToast(`Сбор завершен: +${msg.data.total_fresh_collected || 0} постов из ${msg.data.dialogs_scanned || 0} диалогов`, 'success');
+                    }
+                    if (msg.event === 'SPAM_BOT_DETECTED') {
+                        showToast(`⚠️ Обнаружен бот-спам в ответе заказчика! Проверьте очередь ревью.`, 'warning');
+                        if (typeof loadSpamReviewsBadge === 'function') loadSpamReviewsBadge();
+                    }
+                    if (msg.event === 'ORDER_CLIENT_REPLIED') {
+                        showToast(`🎉 Заказчик ответил на ваш отклик в Telegram!`, 'success');
                     }
                     try { refreshAllData(); } catch(e) {}
                 } else if (['NEW_DISCOVERED_CHANNEL', 'CHANNEL_SUBSCRIBED', 'SCHEDULER_TICK', 'ACCOUNTS_CAPACITY_LIMIT', 'CHANNEL_BLACKLISTED'].includes(msg.event)) {
@@ -5275,12 +5555,20 @@
                             <span class="truncate max-w-[120px]">Proxy: ${a.proxy || 'Direct/Mobile'}</span>
                         </div>
 
-                        <!-- Кнопки управления: Вкл/Выкл и Удаление -->
+                        <!-- Кнопки управления: Вкл/Выкл, Оформить (для OUTREACH) и Удаление -->
                         <div class="pt-2 flex items-center justify-between border-t border-white/5 text-xs">
-                            <button onclick="toggleAccountActive(${a.id})" class="vc-btn vc-btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5 ${isActive ? 'text-amber-400 hover:text-amber-300' : 'text-emerald-400 hover:text-emerald-300'}" title="${isActive ? 'Приостановить работу аккаунта' : 'Возобновить активность'}">
-                                <i data-lucide="${isActive ? 'pause' : 'play'}" class="w-3.5 h-3.5"></i>
-                                <span>${isActive ? 'Отключить' : 'Включить'}</span>
-                            </button>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="toggleAccountActive(${a.id})" class="vc-btn vc-btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5 ${isActive ? 'text-amber-400 hover:text-amber-300' : 'text-emerald-400 hover:text-emerald-300'}" title="${isActive ? 'Приостановить работу аккаунта' : 'Возобновить активность'}">
+                                    <i data-lucide="${isActive ? 'pause' : 'play'}" class="w-3.5 h-3.5"></i>
+                                    <span>${isActive ? 'Отключить' : 'Включить'}</span>
+                                </button>
+                                ${isOutreach ? `
+                                <button onclick="applyBrandingToSingleAccount(${a.id})" class="vc-btn vc-btn-secondary text-xs py-1 px-2 text-cyan-400 hover:text-cyan-300 flex items-center gap-1" title="Применить единый профиль к этому аккаунту">
+                                    <i data-lucide="palette" class="w-3.5 h-3.5"></i>
+                                    <span>Оформить</span>
+                                </button>
+                                ` : ''}
+                            </div>
                             <button onclick="deleteAccount(${a.id}, '${a.phone}', '${a.username || ''}')" class="vc-btn vc-btn-danger text-xs py-1 px-2.5 flex items-center gap-1.5" title="Полное удаление аккаунта и сессии из базы">
                                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                                 <span>Удалить</span>
@@ -5807,12 +6095,646 @@
             }
         }
 
+        // =========================================================================
+        // УВЕДОМЛЕНИЯ (TOASTS) И УПРАВЛЕНИЕ РЕЖИМАМИ АУТРИЧА
+        // =========================================================================
+
+        function showToast(message, type = 'info') {
+            let container = document.getElementById('globalToastContainer');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'globalToastContainer';
+                container.className = 'fixed bottom-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4';
+                document.body.appendChild(container);
+            }
+            const toast = document.createElement('div');
+            const colorClasses = type === 'error' ? 'bg-rose-950/90 border-rose-500/50 text-rose-200' :
+                                 type === 'warning' ? 'bg-amber-950/90 border-amber-500/50 text-amber-200' :
+                                 type === 'success' ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200' :
+                                 'bg-zinc-900/90 border-cyan-500/40 text-cyan-200';
+            toast.className = `p-3 rounded-xl border backdrop-blur-md shadow-2xl text-xs flex items-center gap-2 pointer-events-auto transition-all duration-300 transform translate-y-2 opacity-0 ${colorClasses}`;
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        let currentOutreachSettings = {
+            mode: 'draft',
+            min_auto_score: 75,
+            template: "Здравствуйте! Увидел ваше объявление в канале {channel}:\n\n«{quote}»\n\nГотов обсудить задачу и реализовать проект."
+        };
+
+        async function loadOutreachSettings() {
+            try {
+                const res = await fetch('/api/settings/outreach');
+                const data = await res.json();
+                if (data) {
+                    currentOutreachSettings = Object.assign(currentOutreachSettings, data);
+                    renderOutreachModeUI();
+                }
+            } catch (e) {
+                console.error("Ошибка загрузки настроек аутрича:", e);
+            }
+        }
+
+        function renderOutreachModeUI() {
+            const isAuto = currentOutreachSettings.mode === 'full_auto';
+            const btnDraft = document.getElementById('btnModeDraft');
+            const btnAuto = document.getElementById('btnModeAuto');
+            const badge = document.getElementById('outreachModeBadge');
+            const explainer = document.getElementById('outreachModeExplainer');
+
+            if (btnDraft && btnAuto) {
+                if (isAuto) {
+                    btnDraft.className = 'px-2.5 py-1 rounded-md text-xs font-medium transition-all text-zinc-400 hover:text-white flex items-center gap-1.5';
+                    btnAuto.className = 'px-2.5 py-1 rounded-md text-xs font-medium transition-all text-white bg-amber-600 shadow-sm flex items-center gap-1.5';
+                } else {
+                    btnDraft.className = 'px-2.5 py-1 rounded-md text-xs font-medium transition-all text-white bg-emerald-600 shadow-sm flex items-center gap-1.5';
+                    btnAuto.className = 'px-2.5 py-1 rounded-md text-xs font-medium transition-all text-zinc-400 hover:text-white flex items-center gap-1.5';
+                }
+            }
+
+            if (badge) {
+                if (isAuto) {
+                    badge.className = 'text-[11px] font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20';
+                    badge.innerText = `⚡ Авто-отправка (скоринг >= ${currentOutreachSettings.min_auto_score})`;
+                } else {
+                    badge.className = 'text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20';
+                    badge.innerText = '📝 Черновики (проверка перед отправкой)';
+                }
+            }
+
+            if (explainer) {
+                if (isAuto) {
+                    explainer.innerHTML = `<i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i><span><b>Режим полного автомата:</b> система автоматически отправляет первый отклик заказчику, если скоринг заказа >= ${currentOutreachSettings.min_auto_score} и рубрика входит в активные целевые ниши.</span>`;
+                } else {
+                    explainer.innerHTML = `<i data-lucide="info" class="w-3.5 h-3.5 text-cyan-400 shrink-0"></i><span><b>Режим черновиков:</b> новые заказы генерируют персонализированный отклик с цитатой и каналом. Вы можете проверить текст или отправить все в 1 клик.</span>`;
+                }
+                lucide.createIcons();
+            }
+        }
+
+        async function setOutreachMode(mode) {
+            try {
+                const res = await fetch('/api/settings/outreach', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({mode: mode})
+                });
+                const data = await res.json();
+                if (data.success) {
+                    currentOutreachSettings.mode = mode;
+                    renderOutreachModeUI();
+                    showToast(mode === 'full_auto' ? 'Включен режим: Полный автомат' : 'Включен режим: Черновики', 'success');
+                }
+            } catch (e) {
+                showToast(`Ошибка смены режима: ${e.message}`, 'error');
+            }
+        }
+
+        function setOutreachModeFromModal(mode) {
+            currentOutreachSettings.mode = mode;
+            const bDraft = document.getElementById('modalBtnModeDraft');
+            const bAuto = document.getElementById('modalBtnModeAuto');
+            if (bDraft && bAuto) {
+                if (mode === 'full_auto') {
+                    bDraft.className = 'p-2.5 rounded-xl border text-left flex items-start gap-2 bg-zinc-900/60 border-white/10 text-zinc-400 hover:border-white/20';
+                    bAuto.className = 'p-2.5 rounded-xl border text-left flex items-start gap-2 bg-amber-500/15 border-amber-500/40 text-amber-300';
+                } else {
+                    bDraft.className = 'p-2.5 rounded-xl border text-left flex items-start gap-2 bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
+                    bAuto.className = 'p-2.5 rounded-xl border text-left flex items-start gap-2 bg-zinc-900/60 border-white/10 text-zinc-400 hover:border-white/20';
+                }
+            }
+        }
+
+        function openPitchTemplateModal() {
+            const modal = document.getElementById('modalPitchTemplate');
+            if (!modal) return;
+            setOutreachModeFromModal(currentOutreachSettings.mode || 'draft');
+            document.getElementById('tplMinScoreInput').value = currentOutreachSettings.min_auto_score || 75;
+            document.getElementById('tplMinScoreDisplay').innerText = (currentOutreachSettings.min_auto_score || 75) + '/100';
+            document.getElementById('tplPitchTextarea').value = currentOutreachSettings.template || '';
+            updatePitchPreview();
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closePitchTemplateModal() {
+            const modal = document.getElementById('modalPitchTemplate');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function handlePitchTemplateModalBackdrop(e) {
+            if (e.target.id === 'modalPitchTemplate') closePitchTemplateModal();
+        }
+
+        function updatePitchPreview() {
+            const rawTpl = document.getElementById('tplPitchTextarea').value || '';
+            const sampleChannel = '@freelance_feed';
+            const sampleQuote = 'Ищу Python-разработчика для создания парсера каталогов и интеграции с Telegram-ботом. Бюджет 45 000 руб.';
+            let preview = rawTpl.replace(/\{channel\}/g, sampleChannel).replace(/\{quote\}/g, sampleQuote);
+            document.getElementById('tplPitchPreview').innerText = preview;
+        }
+
+        function resetDefaultPitchTemplate() {
+            const defTpl = "Здравствуйте! Увидел ваше объявление в канале {channel}:\n\n«{quote}»\n\nГотов обсудить задачу и реализовать проект.";
+            document.getElementById('tplPitchTextarea').value = defTpl;
+            updatePitchPreview();
+        }
+
+        async function savePitchTemplateModal() {
+            const tpl = document.getElementById('tplPitchTextarea').value;
+            const minScore = parseInt(document.getElementById('tplMinScoreInput').value) || 75;
+            try {
+                const res = await fetch('/api/settings/outreach', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        mode: currentOutreachSettings.mode,
+                        template: tpl,
+                        min_auto_score: minScore
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    currentOutreachSettings = data.settings;
+                    renderOutreachModeUI();
+                    closePitchTemplateModal();
+                    showToast('Настройки откликов успешно сохранены', 'success');
+                } else {
+                    showToast('Ошибка сохранения настроек', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            }
+        }
+
+        async function batchSendOutreach() {
+            const btn = document.getElementById('btnBatchSend');
+            const originalHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Отправка...</span>`;
+            }
+
+            try {
+                const res = await fetch('/api/orders/batch-outreach', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({})
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(data.message || `Отправлено ${data.sent} откликов!`, 'success');
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                } else {
+                    showToast(data.message || 'Нет черновиков или нет доступных OUTREACH аккаунтов', 'warning');
+                }
+            } catch (e) {
+                showToast(`Ошибка массовой отправки: ${e.message}`, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = originalHtml;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        // =========================================================================
+        // ЕДИНЫЙ СТИЛЬ ПРОФИЛЕЙ OUTREACH (БРЕНДИНГ)
+        // =========================================================================
+
+        let currentBranding = null;
+
+        async function loadOutreachBranding() {
+            try {
+                const res = await fetch('/api/settings/outreach/profile-template');
+                currentBranding = await res.json();
+                if (currentBranding) {
+                    document.getElementById('brandingFirstName').value = currentBranding.first_name || '';
+                    document.getElementById('brandingLastName').value = currentBranding.last_name || '';
+                    document.getElementById('brandingAbout').value = currentBranding.about || '';
+                    document.getElementById('brandingStoryText').value = currentBranding.story_text || '';
+                    document.getElementById('brandingAutoApply').checked = !!currentBranding.auto_apply_on_add;
+                    updateBioCounter(currentBranding.about || '');
+                    if (currentBranding.avatar_url) {
+                        document.getElementById('brandingAvatarPreview').src = currentBranding.avatar_url + '?t=' + Date.now();
+                    }
+                }
+            } catch (e) {
+                console.error("Ошибка загрузки шаблона брендинга:", e);
+            }
+        }
+
+        function updateBioCounter(val) {
+            const len = (val || '').length;
+            const counter = document.getElementById('brandingBioCounter');
+            if (counter) {
+                counter.innerText = `${len} / 70`;
+                counter.className = len >= 65 ? 'text-[11px] font-mono text-amber-400 font-bold' : 'text-[11px] font-mono text-zinc-400';
+            }
+        }
+
+        function openOutreachBrandingModal() {
+            const modal = document.getElementById('modalOutreachBranding');
+            if (!modal) return;
+            loadOutreachBranding();
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeOutreachBrandingModal() {
+            const modal = document.getElementById('modalOutreachBranding');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function handleBrandingModalBackdrop(e) {
+            if (e.target.id === 'modalOutreachBranding') closeOutreachBrandingModal();
+        }
+
+        async function uploadBrandingAvatarFile(input) {
+            if (!input.files || !input.files[0]) return;
+            const file = input.files[0];
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                showToast('Загрузка аватарки...', 'info');
+                const res = await fetch('/api/settings/outreach/avatar', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+                if (data.success && data.avatar_url) {
+                    document.getElementById('brandingAvatarPreview').src = data.avatar_url + '?t=' + Date.now();
+                    showToast('Аватарка успешно загружена', 'success');
+                } else {
+                    showToast(data.detail || 'Ошибка загрузки аватара', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка загрузки: ${e.message}`, 'error');
+            }
+        }
+
+        async function saveOutreachBrandingForm() {
+            const payload = {
+                first_name: document.getElementById('brandingFirstName').value,
+                last_name: document.getElementById('brandingLastName').value,
+                about: document.getElementById('brandingAbout').value,
+                story_text: document.getElementById('brandingStoryText').value,
+                auto_apply_on_add: document.getElementById('brandingAutoApply').checked
+            };
+
+            try {
+                const res = await fetch('/api/settings/outreach/profile-template', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast('Шаблон профиля успешно сохранен', 'success');
+                    currentBranding = data.template;
+                } else {
+                    showToast('Ошибка сохранения шаблона', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            }
+        }
+
+        async function applyBrandingToAllOutreachAccounts() {
+            const btn = document.getElementById('btnApplyBrandingToAll');
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Оформление аккаунтов...</span>`;
+            }
+
+            await saveOutreachBrandingForm();
+
+            try {
+                showToast('Применяем профиль ко всем OUTREACH аккаунтам...', 'info');
+                const res = await fetch('/api/accounts/apply-outreach-template', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({})
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(data.message || 'Профили успешно обновлены!', 'success');
+                    closeOutreachBrandingModal();
+                    loadAccounts();
+                } else {
+                    showToast(data.message || data.error || 'Ошибка применения', 'warning');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = orig;
+                    lucide.createIcons();
+                }
+            }
+        }
+
+        async function applyBrandingToSingleAccount(accId) {
+            try {
+                showToast(`Оформляем профиль аккаунта #${accId}...`, 'info');
+                const res = await fetch('/api/accounts/apply-outreach-template', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({account_id: accId})
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(data.message || `Аккаунт #${accId} успешно оформлен!`, 'success');
+                    loadAccounts();
+                } else {
+                    showToast(data.error || 'Ошибка оформления', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            }
+        }
+
+        // =========================================================================
+        // ПРОВЕРКА БОТ-СПАМА И ЧЕРНЫЙ СПИСОК
+        // =========================================================================
+
+        async function loadSpamReviewsBadge() {
+            try {
+                const res = await fetch('/api/spam/reviews?status=pending');
+                const data = await res.json();
+                const count = (data && data.reviews) ? data.reviews.length : 0;
+                const badge = document.getElementById('spamReviewsBadge');
+                if (badge) {
+                    badge.innerText = count;
+                    if (count > 0) {
+                        badge.classList.remove('hidden');
+                        badge.classList.add('animate-pulse');
+                    } else {
+                        badge.classList.add('hidden');
+                        badge.classList.remove('animate-pulse');
+                    }
+                }
+            } catch (e) {
+                console.error("Ошибка бейджа спам-ревью:", e);
+            }
+        }
+
+        async function openSpamReviewsModal() {
+            const modal = document.getElementById('modalSpamReviews');
+            if (!modal) return;
+            switchSpamModalTab('reviews');
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeSpamReviewsModal() {
+            const modal = document.getElementById('modalSpamReviews');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function handleSpamModalBackdrop(e) {
+            if (e.target.id === 'modalSpamReviews') closeSpamReviewsModal();
+        }
+
+        function switchSpamModalTab(tab) {
+            const btnRev = document.getElementById('spamTabBtnReviews');
+            const btnBlack = document.getElementById('spamTabBtnBlacklist');
+            const cRev = document.getElementById('spamReviewsList');
+            const cBlack = document.getElementById('spammerBlacklistContainer');
+
+            if (tab === 'reviews') {
+                btnRev.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+                btnBlack.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-zinc-800/80 text-zinc-400 border border-white/5 hover:text-white';
+                cRev.classList.remove('hidden');
+                cBlack.classList.add('hidden');
+                loadSpamReviewsList();
+            } else {
+                btnRev.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-zinc-800/80 text-zinc-400 border border-white/5 hover:text-white';
+                btnBlack.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+                cRev.classList.add('hidden');
+                cBlack.classList.remove('hidden');
+                loadSpammerBlacklist();
+            }
+        }
+
+        async function loadSpamReviewsList() {
+            const container = document.getElementById('spamReviewsList');
+            container.innerHTML = `<div class="p-6 text-center text-zinc-500 text-xs">Загрузка очереди проверки...</div>`;
+
+            try {
+                const res = await fetch('/api/spam/reviews?status=pending');
+                const data = await res.json();
+                const reviews = data.reviews || [];
+                document.getElementById('spamQueueCounter').innerText = reviews.length;
+
+                if (reviews.length === 0) {
+                    container.innerHTML = `
+                        <div class="p-8 text-center text-zinc-500 vc-panel text-xs space-y-2">
+                            <i data-lucide="shield-check" class="w-8 h-8 mx-auto text-emerald-400 opacity-60"></i>
+                            <div class="font-bold text-white">Подозрительных ботов не обнаружено</div>
+                            <p class="text-[11px] text-zinc-400">Все входящие ответы заказчиков проверены. Спам-ботов в переписках нет.</p>
+                        </div>
+                    `;
+                    lucide.createIcons();
+                    return;
+                }
+
+                container.innerHTML = reviews.map(r => `
+                    <div class="vc-panel p-4 space-y-3 border-rose-500/30 bg-rose-950/10">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="font-bold text-white text-xs">@${escapeHtml(r.author_username || 'id:' + r.author_id)}</span>
+                                    <span class="vc-badge vc-badge-rose text-[10px]">Бот-прокладка</span>
+                                </div>
+                                <div class="text-[11px] text-zinc-400 mt-0.5">Канал: <code>${escapeHtml(r.source_channel || 'Telegram')}</code> | Заказ #${r.order_id}</div>
+                            </div>
+                            <span class="text-[10px] font-mono text-zinc-500">${new Date(r.created_at).toLocaleTimeString()}</span>
+                        </div>
+
+                        <div class="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
+                            <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0"></i>
+                            <span>${escapeHtml(r.reason)} ${r.detected_bot ? `(<b>${escapeHtml(r.detected_bot)}</b>)` : ''}</span>
+                        </div>
+
+                        <div class="space-y-1">
+                            <label class="text-[10px] font-mono uppercase text-zinc-400">Входящий ответ от автора:</label>
+                            <div class="p-3 rounded-lg bg-zinc-950/80 border border-white/5 text-zinc-200 text-xs font-sans whitespace-pre-wrap leading-relaxed">${escapeHtml(r.reply_text)}</div>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-1 border-t border-white/5">
+                            <button type="button" onclick="rejectSpamReview(${r.order_id})" class="vc-btn vc-btn-secondary text-xs text-emerald-400 border-emerald-500/30 hover:border-emerald-500/60 flex items-center gap-1.5" title="Это реальный клиент, восстановить заказ">
+                                <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                                <span>Ложная тревога (Клиент)</span>
+                            </button>
+                            <button type="button" onclick="confirmSpamReview(${r.order_id})" class="vc-btn vc-btn-danger text-xs flex items-center gap-1.5" title="Заблокировать навсегда и добавить в черный список">
+                                <i data-lucide="shield-ban" class="w-3.5 h-3.5"></i>
+                                <span>Подтвердить спам и забанить</span>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+                lucide.createIcons();
+            } catch (e) {
+                container.innerHTML = `<div class="p-4 text-rose-400 text-xs">Ошибка загрузки: ${e.message}</div>`;
+            }
+        }
+
+        async function confirmSpamReview(orderId) {
+            try {
+                const res = await fetch(`/api/spam/reviews/${orderId}/confirm`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({comment: 'Подтверждено фаундером через интерфейс проверки'})
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(`Автор @${data.author_username || orderId} занесен в черный список спамеров!`, 'success');
+                    loadSpamReviewsList();
+                    loadSpamReviewsBadge();
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                } else {
+                    showToast('Ошибка подтверждения спама', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            }
+        }
+
+        async function rejectSpamReview(orderId) {
+            try {
+                const res = await fetch(`/api/spam/reviews/${orderId}/reject`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({comment: 'Ложная тревога, заказ подтвержден как целевой'})
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(`Заказ #${orderId} восстановлен в статус «Ответили»`, 'success');
+                    loadSpamReviewsList();
+                    loadSpamReviewsBadge();
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                } else {
+                    showToast('Ошибка отклонения подозрения', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            }
+        }
+
+        async function loadSpammerBlacklist() {
+            const container = document.getElementById('spammerBlacklistContainer');
+            container.innerHTML = `<div class="p-6 text-center text-zinc-500 text-xs">Загрузка черного списка...</div>`;
+
+            try {
+                const res = await fetch('/api/spam/blacklist');
+                const data = await res.json();
+                const list = data.blacklist || [];
+                document.getElementById('spamBlacklistCounter').innerText = list.length;
+
+                if (list.length === 0) {
+                    container.innerHTML = `<div class="p-6 text-center text-zinc-500 vc-panel text-xs">Черный список пуст.</div>`;
+                    return;
+                }
+
+                container.innerHTML = `
+                    <div class="vc-panel overflow-hidden">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-black/30 border-b border-white/5 text-[11px] font-mono text-zinc-400">
+                                <tr>
+                                    <th class="p-2.5">Спамер / Автор</th>
+                                    <th class="p-2.5">Причина бана</th>
+                                    <th class="p-2.5">Дата блокировки</th>
+                                    <th class="p-2.5 text-right">Действие</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-white/5 text-zinc-300">
+                                ${list.map(item => `
+                                    <tr class="hover:bg-white/[0.02]">
+                                        <td class="p-2.5 font-bold text-white">
+                                            ${item.username ? '@' + escapeHtml(item.username) : 'ID: ' + item.author_id}
+                                        </td>
+                                        <td class="p-2.5 text-rose-300 text-[11px]">
+                                            ${escapeHtml(item.reason || 'Спам-бот / прокладка')}
+                                        </td>
+                                        <td class="p-2.5 text-zinc-400 text-[11px] font-mono">
+                                            ${item.blocked_at ? new Date(item.blocked_at).toLocaleDateString() : '—'}
+                                        </td>
+                                        <td class="p-2.5 text-right">
+                                            <button type="button" onclick="deleteSpammer('${escapeHtml(item.username || item.author_id)}')" class="vc-btn vc-btn-ghost text-xs text-zinc-400 hover:text-white py-0.5 px-2">
+                                                Разбанить
+                                            </button>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+                lucide.createIcons();
+            } catch (e) {
+                container.innerHTML = `<div class="p-4 text-rose-400 text-xs">Ошибка: ${e.message}</div>`;
+            }
+        }
+
+        async function deleteSpammer(identifier) {
+            try {
+                const res = await fetch(`/api/spam/blacklist/${encodeURIComponent(identifier)}`, {
+                    method: 'DELETE'
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(`Бан снят со спамера ${identifier}`, 'success');
+                    loadSpammerBlacklist();
+                } else {
+                    showToast('Ошибка удаления из черного списка', 'error');
+                }
+            } catch (e) {
+                showToast(`Ошибка: ${e.message}`, 'error');
+            }
+        }
+
+        async function triggerCheckOutreachReplies() {
+            try {
+                showToast('Проверяем входящие сообщения в Telegram...', 'info');
+                const res = await fetch('/api/outreach/check-replies', {method: 'POST'});
+                const data = await res.json();
+                if (data.success) {
+                    const r = data.result || {};
+                    showToast(`Проверено диалогов: ${r.total_checked_dialogs || 0}. Новых ответов: ${r.new_replies || 0}. Спам-ботов: ${r.spam_bots_detected || 0}`, 'success');
+                    loadSpamReviewsList();
+                    loadSpamReviewsBadge();
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                }
+            } catch (e) {
+                showToast(`Ошибка проверки: ${e.message}`, 'error');
+            }
+        }
+
         initWebSocket();
         refreshAllData();
         populateAccountSelectors();
         loadTelegramSettings();
         loadAiSettings();
         loadTargetNiches();
+        loadOutreachSettings();
+        loadSpamReviewsBadge();
         switchPipelineStage('new');
     </script>
 </body>

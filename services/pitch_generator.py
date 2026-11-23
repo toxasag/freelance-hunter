@@ -1,5 +1,46 @@
 import re
-from typing import Optional
+from typing import Optional, Dict, Any
+
+DEFAULT_OUTREACH_TEMPLATE = (
+    "Здравствуйте! Увидел ваше объявление в канале {channel}:\n\n"
+    "«{quote}»\n\n"
+    "Готов обсудить задачу и реализовать проект."
+)
+
+
+def build_outreach_pitch(
+    raw_text: str,
+    source_channel: Optional[str] = None,
+    template: Optional[str] = None,
+    max_quote_len: int = 250
+) -> str:
+    """
+    Формирует отклик строго по заданному формату:
+    - Приветствие
+    - Указание канала, где найдено объявление
+    - Цитата текста объявления
+    - Готовность обсудить и реализовать задачу
+    """
+    tpl = template or DEFAULT_OUTREACH_TEMPLATE
+    ch = (source_channel or "Telegram").strip()
+    if ch and not ch.startswith("@") and not ch.startswith("http") and not ch.startswith("t.me"):
+        ch = f"@{ch}" if not " " in ch else ch
+
+    # Очищаем цитату от лишних переносов и хэштегов в начале/конце
+    cleaned = " ".join(raw_text.split())
+    if len(cleaned) > max_quote_len:
+        cleaned = cleaned[:max_quote_len].rstrip() + "..."
+
+    try:
+        return tpl.format(
+            channel=ch,
+            quote=cleaned
+        )
+    except Exception:
+        return DEFAULT_OUTREACH_TEMPLATE.format(
+            channel=ch,
+            quote=cleaned
+        )
 
 
 def generate_pitch(

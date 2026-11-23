@@ -4,11 +4,14 @@ from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 from sqlalchemy import select, or_
 from database.connection import get_db_session
-from database.models import Order, ChannelStat
+from database.models import Order, ChannelStat, SystemSetting
 from services.deduplication import compute_content_hash
 from services.ai_service import ai_service, is_foreign_text
 from services.approval_notifier import notifier
 from services.scoring import extract_order_contact
+from services.spam_detector import is_author_blacklisted
+from services.outreach_pool import outreach_manager
+from services.pitch_generator import build_outreach_pitch
 
 # Глобальный блокировщик и реестр сообщений в обработке для предотвращения race condition
 _pipeline_lock = asyncio.Lock()
@@ -84,6 +87,10 @@ async def process_incoming_message(
     - Сохранение в БД с гарантией уникальности
     - Мгновенное оповещение фаундера (SLA 5 минут)
     """
+    # 0. Строгий фильтр: проверка черного списка спамеров (Spammer Blacklist)
+    if await is_author_blacklisted(author_username, author_id):
+        return {"status": "ignored", "reason": "AUTHOR_BLACKLISTED"}
+
     now = datetime.now(timezone.utc)
     extracted_contact = extract_order_contact(author_username, raw_text, source_channel=source_channel, author_id=author_id)
     content_hash = compute_content_hash(raw_text, contact=extracted_contact)
@@ -147,6 +154,16 @@ async def process_incoming_message(
         eval_result = await ai_service.analyze_and_pitch(eval_text, source_channel=source_channel)
         if eval_result.get("status") == "CHAT_CHATTER":
             return {"status": "ignored", "reason": "CHAT_CHATTER"}
+
+        # Гарантируем формирование персонализированного отклика строго по шаблону аутрича
+        outreach_cfg = await outreach_manager.get_outreach_settings()
+        if not eval_result.get("proposed_pitch") or eval_result.get("proposed_pitch") == "Привет! Готов быстро и надежно реализовать твой проект на Python.":
+            eval_result["proposed_pitch"] = build_outreach_pitch(
+                raw_text=raw_text,
+                source_channel=source_channel,
+                template=outreach_cfg.get("template"),
+                max_quote_len=outreach_cfg.get("max_quote_len", 250)
+            )
 
         # 4. Транзакционное сохранение или реактивация существующего заказа
         is_reactivation = False
@@ -269,5 +286,27 @@ async def process_incoming_message(
     if eval_result.get("requires_approval") or eval_result.get("status") == "APPROVED" or is_reactivation:
         await notifier.notify_founder(order_dict["id"])
         await notifier.broadcast_ws("NEW_PENDING_ORDER" if not is_reactivation else "ORDER_STAGE_CHANGED", order_dict)
+
+    # 5. Авто-отправка отклика при включенном режиме «Полный автомат» (Full Auto)
+    if outreach_cfg.get("mode") == "full_auto" and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED", "CHAT_CHATTER"]:
+        min_score = outreach_cfg.get("min_auto_score", 75)
+        niche = eval_result.get("market_niche")
+        
+        # Проверяем, активна ли рубрика заказа в настройках целевых ниш фаундера
+        is_niche_active = True
+        async with get_db_session() as session:
+            stmt_n = select(SystemSetting).where(SystemSetting.key == "target_niches")
+            setting_n = (await session.execute(stmt_n)).scalars().first()
+            if setting_n and setting_n.value:
+                try:
+                    active_niches = json.loads(setting_n.value)
+                    if isinstance(active_niches, list) and niche and niche not in active_niches:
+                        is_niche_active = False
+                except Exception:
+                    pass
+
+        if is_niche_active and eval_result.get("score", 0) >= min_score and extracted_contact:
+            # Запускаем авто-отправку отклика через пул аутрич-аккаунтов
+            asyncio.create_task(notifier.approve_order(order_dict["id"], custom_pitch=eval_result.get("proposed_pitch")))
 
     return order_dict

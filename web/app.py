@@ -45,6 +45,13 @@ async def continuous_harvest_loop():
                 except Exception as e:
                     logger.warning(f"Ошибка сбора для аккаунта #{acc_id}: {e}")
                 await asyncio.sleep(5)
+
+            # Проверка входящих ответов и детекция бот-спама на OUTREACH аккаунтах
+            try:
+                from services.outreach_pool import outreach_manager
+                await outreach_manager.check_outreach_replies()
+            except Exception as e_rep:
+                logger.warning(f"Ошибка проверки ответов аутрича: {e_rep}")
         except asyncio.CancelledError:
             logger.info("🌾 continuous_harvest_loop остановлен")
             break

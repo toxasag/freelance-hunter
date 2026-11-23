@@ -4,7 +4,7 @@ import json
 import random
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, HTTPException, Query, Body, Response
+from fastapi import APIRouter, HTTPException, Query, Body, Response, File, UploadFile
 from sqlalchemy import select, func, desc, delete, update, or_, and_, case, cast, String
 from database.connection import get_db_session
 from database.models import Order, TelegramAccount, ChannelStat, AccountDialog, DiscoveredChannel, ForwardDiscoveryRule, SystemSetting
@@ -575,7 +575,19 @@ async def update_account_role(account_id: int, payload: Dict[str, Any] = Body(..
 
         account.role = new_role
         await session.commit()
-        return account.to_dict()
+        acc_dict = account.to_dict()
+
+    if new_role == "OUTREACH":
+        try:
+            import asyncio
+            from services.profile_branding import get_branding_template, apply_branding_to_account
+            tpl = await get_branding_template()
+            if tpl.get("auto_apply_on_add", True):
+                asyncio.create_task(apply_branding_to_account(account_id))
+        except Exception as e:
+            pass
+
+    return acc_dict
 
 
 @api_router.delete("/accounts/{account_id}")
@@ -1709,6 +1721,130 @@ async def reset_orders_endpoint(payload: Dict[str, Any] = Body(default={})):
         run_in_background=True
     )
     return res
+
+
+# =========================================================================
+# ЭНДПОИНТЫ УПРАВЛЕНИЯ АУТРИЧЕМ, ШАБЛОНАМИ И АНТИ-СПАМ СИСТЕМОЙ
+# =========================================================================
+
+@api_router.get("/settings/outreach")
+async def get_outreach_config_endpoint():
+    """Возвращает текущие настройки режима отправки откликов (Draft vs Full Auto)."""
+    from services.outreach_pool import outreach_manager
+    cfg = await outreach_manager.get_outreach_settings()
+    return cfg
+
+
+@api_router.post("/settings/outreach")
+async def save_outreach_config_endpoint(payload: Dict[str, Any] = Body(...)):
+    """Сохраняет настройки режима отправки откликов."""
+    from services.outreach_pool import outreach_manager
+    updated = await outreach_manager.save_outreach_settings(payload)
+    return {"success": True, "settings": updated}
+
+
+@api_router.get("/settings/outreach/profile-template")
+async def get_profile_template_endpoint():
+    """Возвращает шаблон оформления профилей OUTREACH аккаунтов."""
+    from services.profile_branding import get_branding_template
+    return await get_branding_template()
+
+
+@api_router.post("/settings/outreach/profile-template")
+async def save_profile_template_endpoint(payload: Dict[str, Any] = Body(...)):
+    """Сохраняет шаблон оформления профилей OUTREACH аккаунтов."""
+    from services.profile_branding import save_branding_template
+    saved = await save_branding_template(payload)
+    return {"success": True, "template": saved}
+
+
+@api_router.post("/settings/outreach/avatar")
+async def upload_outreach_avatar_endpoint(file: UploadFile = File(...)):
+    """Загружает файл аватарки для единого оформления OUTREACH аккаунтов."""
+    from services.profile_branding import save_avatar_image
+    content = await file.read()
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Файл аватара слишком большой (максимум 10 МБ)")
+    avatar_url = save_avatar_image(content)
+    return {"success": True, "avatar_url": avatar_url}
+
+
+@api_router.post("/accounts/apply-outreach-template")
+async def apply_outreach_template_endpoint(payload: Dict[str, Any] = Body(default={})):
+    """
+    Применяет сохраненный профильный шаблон (имя, био, аватарка)
+    к одному или ко всем активным OUTREACH аккаунтам.
+    """
+    from services.profile_branding import apply_branding_to_all_outreach, apply_branding_to_account
+    target_acc_id = payload.get("account_id")
+    if target_acc_id:
+        return await apply_branding_to_account(int(target_acc_id))
+    return await apply_branding_to_all_outreach()
+
+
+@api_router.post("/orders/batch-outreach")
+async def batch_send_outreach_endpoint(payload: Dict[str, Any] = Body(default={})):
+    """Массовая отправка сформированных черновиков откликов фаундером."""
+    from services.outreach_pool import outreach_manager
+    order_ids = payload.get("order_ids")
+    return await outreach_manager.batch_send_drafts(order_ids=order_ids)
+
+
+@api_router.get("/spam/reviews")
+async def get_spam_reviews_endpoint(status: Optional[str] = "pending"):
+    """Возвращает очередь подозрительных бот-ответов для фаундер-ревью."""
+    from services.spam_detector import get_spam_reviews
+    reviews = await get_spam_reviews(status=status)
+    return {"reviews": reviews, "total": len(reviews)}
+
+
+@api_router.post("/spam/reviews/{order_id}/confirm")
+async def confirm_spam_review_endpoint(order_id: int, payload: Dict[str, Any] = Body(default={})):
+    """
+    Фаундер подтверждает, что ответ является спамом / ботом-прокладкой:
+    - Автор вносится в Spammer Blacklist (навсегда игнорируется).
+    - Заказ помечается статусом SCAM_PROCLADKA.
+    """
+    from services.spam_detector import confirm_spam_review
+    comment = payload.get("comment", "")
+    return await confirm_spam_review(order_id, comment=comment)
+
+
+@api_router.post("/spam/reviews/{order_id}/reject")
+async def reject_spam_review_endpoint(order_id: int, payload: Dict[str, Any] = Body(default={})):
+    """
+    Фаундер отклоняет подозрение в спаме:
+    - Автор НЕ блокируется.
+    - Заказ восстанавливается в статус REPLIED.
+    """
+    from services.spam_detector import reject_spam_review
+    comment = payload.get("comment", "")
+    return await reject_spam_review(order_id, comment=comment)
+
+
+@api_router.get("/spam/blacklist")
+async def get_spammer_blacklist_endpoint():
+    """Возвращает список авторов в черном списке спамеров."""
+    from services.spam_detector import get_spammer_blacklist
+    blacklist = await get_spammer_blacklist()
+    return {"blacklist": blacklist, "total": len(blacklist)}
+
+
+@api_router.delete("/spam/blacklist/{identifier}")
+async def delete_spammer_from_blacklist_endpoint(identifier: str):
+    """Снимает бан со спамера по юзернейму или ID."""
+    from services.spam_detector import remove_author_from_blacklist
+    success = await remove_author_from_blacklist(identifier)
+    return {"success": success, "identifier": identifier}
+
+
+@api_router.post("/outreach/check-replies")
+async def check_outreach_replies_endpoint():
+    """Ручной запуск сканирования входящих сообщений на OUTREACH аккаунтах."""
+    from services.outreach_pool import outreach_manager
+    res = await outreach_manager.check_outreach_replies()
+    return {"success": True, "result": res}
+
 
 
 

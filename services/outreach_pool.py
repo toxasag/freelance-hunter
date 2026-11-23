@@ -1,10 +1,96 @@
+import os
+import json
 import asyncio
-from datetime import datetime, timezone
-from typing import Optional, Tuple
-from sqlalchemy import select
+import logging
+from datetime import datetime, timezone, timedelta
+from typing import Optional, Tuple, Dict, Any, List
+from sqlalchemy import select, or_
+
+from telethon import TelegramClient
+from telethon.sessions import StringSession
+from telethon.errors import (
+    FloodWaitError,
+    UserPrivacyRestrictedError,
+    PeerFloodError,
+    UserDeactivatedError,
+    UserDeactivatedBanError,
+    RpcCallFailError
+)
+
 from config import settings
 from database.connection import get_db_session
-from database.models import TelegramAccount, decrypt_session
+from database.models import TelegramAccount, SystemSetting, Order, decrypt_session
+from services.telegram_auth import CLIENT_DEVICE_PARAMS
+from services.pitch_generator import DEFAULT_OUTREACH_TEMPLATE, build_outreach_pitch
+from services.spam_detector import check_for_bot_spam, add_spam_review
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_OUTREACH_CONFIG = {
+    "mode": "draft",  # "draft" (только черновики) или "full_auto" (авто-отправка)
+    "min_auto_score": 75,
+    "template": DEFAULT_OUTREACH_TEMPLATE,
+    "max_quote_len": 250,
+    "auto_branding_enabled": True
+}
+
+
+async def get_outreach_settings() -> Dict[str, Any]:
+    """Возвращает настройки режима отправки откликов (Draft vs Full Auto)."""
+    async with get_db_session() as session:
+        stmt = select(SystemSetting).where(SystemSetting.key == "outreach_settings")
+        res = await session.execute(stmt)
+        setting = res.scalars().first()
+        if setting and setting.value:
+            try:
+                data = json.loads(setting.value)
+                cfg = dict(DEFAULT_OUTREACH_CONFIG)
+                cfg.update(data)
+                return cfg
+            except Exception:
+                pass
+    return dict(DEFAULT_OUTREACH_CONFIG)
+
+
+async def save_outreach_settings(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Сохраняет настройки режима аутрича."""
+    current = await get_outreach_settings()
+    if "mode" in data:
+        mode = str(data["mode"]).lower()
+        if mode in ["draft", "full_auto"]:
+            current["mode"] = mode
+    if "min_auto_score" in data:
+        try:
+            current["min_auto_score"] = max(0, min(100, int(data["min_auto_score"])))
+        except (ValueError, TypeError):
+            pass
+    if "template" in data and data["template"]:
+        current["template"] = str(data["template"]).strip()
+    if "max_quote_len" in data:
+        try:
+            current["max_quote_len"] = max(50, min(1000, int(data["max_quote_len"])))
+        except (ValueError, TypeError):
+            pass
+    if "auto_branding_enabled" in data:
+        current["auto_branding_enabled"] = bool(data["auto_branding_enabled"])
+
+    async with get_db_session() as session:
+        stmt = select(SystemSetting).where(SystemSetting.key == "outreach_settings")
+        res = await session.execute(stmt)
+        setting = res.scalars().first()
+        if setting:
+            setting.value = json.dumps(current, ensure_ascii=False)
+            setting.updated_at = datetime.now(timezone.utc)
+        else:
+            setting = SystemSetting(
+                key="outreach_settings",
+                value=json.dumps(current, ensure_ascii=False)
+            )
+            session.add(setting)
+        await session.commit()
+
+    logger.info(f"💾 Настройки аутрича обновлены: mode={current['mode']}, min_score={current['min_auto_score']}")
+    return current
 
 
 class OutreachPoolManager:
@@ -12,8 +98,16 @@ class OutreachPoolManager:
     Менеджер пула 10-20 аккаунтов Telegram:
     - LRU-ротация по времени последнего использования.
     - Строгое соблюдение лимита <= 10 сообщений не-контактам в сутки.
-    - Учет FloodWait и штрафов Telegram.
+    - Отправка только через выделенный OUTREACH пул (сборщики HARVESTER/SCOUT защищены от банов).
+    - Обработка ошибок MTProto (FloodWait, UserPrivacyRestricted, PeerFlood).
+    - Мониторинг входящих ответов и детекция бот-спама.
     """
+
+    async def get_outreach_settings(self) -> Dict[str, Any]:
+        return await get_outreach_settings()
+
+    async def save_outreach_settings(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        return await save_outreach_settings(data)
 
     async def get_best_available_account(self) -> Optional[TelegramAccount]:
         """Возвращает наименее загруженный доступный аккаунт для отправки (только роль OUTREACH)."""
@@ -45,8 +139,20 @@ class OutreachPoolManager:
         Отправляет отклик заказчику через выделенный аутрич-пул (роль OUTREACH).
         Аккаунты сборщиков (HARVESTER/SCOUT) защищены от банов и никогда не используются для рассылки.
         """
+        clean_username = (target_username or "").strip().lstrip("@")
+        if not clean_username and not target_user_id:
+            return False, "Не указан контакт заказчика (ни юзернейма, ни ID)", None, None
+
+        # 1. Поиск доступного аккаунта в OUTREACH пуле
+        account_id = None
+        raw_session = None
+        api_id = None
+        api_hash = None
+        acc_phone = None
+        acc_uname = None
+        sent_today = 0
+
         async with get_db_session() as session:
-            # Поиск только в выделенном OUTREACH пуле
             stmt = select(TelegramAccount).where(
                 TelegramAccount.role == "OUTREACH",
                 TelegramAccount.status == "ACTIVE",
@@ -59,19 +165,293 @@ class OutreachPoolManager:
             if not account or not account.can_send():
                 return (
                     False,
-                    "Отправка заблокирована: нет доступных аутрич-аккаунтов (роль OUTREACH). Сборщики вакансий работают строго в режиме чтения (антибан).",
+                    "Отправка заблокирована: нет доступных аутрич-аккаунтов (роль OUTREACH). Добавьте аккаунты или переключите их роль на OUTREACH в пуле аккаунтов.",
                     None,
                     None
                 )
 
-            # Успешная фиксация отправки для аутрич-аккаунта
-            account.messages_sent_today += 1
-            account.last_sent_at = datetime.now(timezone.utc)
-            account.last_used_at = datetime.now(timezone.utc)
-            await session.commit()
+            account_id = account.id
+            raw_session = decrypt_session(account.encrypted_session) if account.encrypted_session else ""
+            api_id = account.api_id or settings.telegram_api_id
+            api_hash = account.api_hash or settings.telegram_api_hash
+            acc_phone = account.phone
+            acc_uname = account.username
+            sent_today = account.messages_sent_today or 0
+
+        if not raw_session:
+            return False, f"Ошибка сессии аккаунта #{account_id}: пустая или поврежденная сессия", account_id, None
+
+        acc_display = f"{acc_phone or ''} (@{acc_uname or ''})".strip()
+
+        # 2. Отправка реального сообщения через Telethon под замком
+        from services.channel_manager import get_account_lock
+        async with get_account_lock(account_id):
+            client = TelegramClient(StringSession(raw_session), api_id, api_hash, **CLIENT_DEVICE_PARAMS)
+            await client.connect()
+            try:
+                # Определение целевого пользователя
+                target_entity = None
+                if clean_username:
+                    try:
+                        target_entity = await client.get_input_entity(clean_username)
+                    except Exception:
+                        target_entity = clean_username
+                elif target_user_id:
+                    try:
+                        target_entity = await client.get_input_entity(int(target_user_id))
+                    except Exception:
+                        target_entity = int(target_user_id)
+
+                # Реальная отправка сообщения
+                await client.send_message(target_entity, pitch_text)
+                logger.info(f"🚀 Успешно отправлен питч по заказу #{order_id} -> {clean_username or target_user_id} через {acc_display}")
+
+                # 3. Фиксация в БД
+                now = datetime.now(timezone.utc)
+                async with get_db_session() as session:
+                    stmt_acc = select(TelegramAccount).where(TelegramAccount.id == account_id)
+                    acc_obj = (await session.execute(stmt_acc)).scalars().first()
+                    if acc_obj:
+                        acc_obj.messages_sent_today = (acc_obj.messages_sent_today or 0) + 1
+                        acc_obj.last_sent_at = now
+                        acc_obj.last_used_at = now
+                        sent_today = acc_obj.messages_sent_today
+                    await session.commit()
+
+                success_msg = f"Отправлено через {acc_display} (Лимит: {sent_today}/{settings.outreach_daily_limit})"
+                return True, success_msg, account_id, acc_display
+
+            except UserPrivacyRestrictedError:
+                err_msg = f"Заказчик @{clean_username or target_user_id} ограничил входящие сообщения в настройках приватности"
+                logger.warning(f"🔒 {err_msg}")
+                return False, err_msg, account_id, acc_display
+
+            except PeerFloodError:
+                # Временное ограничение Telegram на спам неконтактам
+                err_msg = f"PeerFloodError: аккаунт {acc_display} временно ограничен Telegram на отправку неконтактам. Ротируйте аккаунт."
+                logger.warning(f"⚠️ {err_msg}")
+                async with get_db_session() as session:
+                    stmt_acc = select(TelegramAccount).where(TelegramAccount.id == account_id)
+                    acc_obj = (await session.execute(stmt_acc)).scalars().first()
+                    if acc_obj:
+                        acc_obj.messages_sent_today = settings.outreach_daily_limit  # исчерпываем квоту на сегодня
+                    await session.commit()
+                return False, err_msg, account_id, acc_display
+
+            except FloodWaitError as fe:
+                err_msg = f"FloodWaitError: Telegram требует паузу {fe.seconds}с на аккаунте {acc_display}"
+                logger.warning(f"⏳ {err_msg}")
+                return False, err_msg, account_id, acc_display
+
+            except (UserDeactivatedError, UserDeactivatedBanError):
+                err_msg = f"Аккаунт {acc_display} деактивирован или заблокирован Telegram"
+                logger.error(f"❌ {err_msg}")
+                async with get_db_session() as session:
+                    stmt_acc = select(TelegramAccount).where(TelegramAccount.id == account_id)
+                    acc_obj = (await session.execute(stmt_acc)).scalars().first()
+                    if acc_obj:
+                        acc_obj.status = "DISABLED"
+                    await session.commit()
+                return False, err_msg, account_id, acc_display
+
+            except RpcCallFailError as re:
+                err_msg = f"Telegram RPC ошибка при отправке: {re}"
+                logger.warning(f"RPC Fail: {err_msg}")
+                return False, err_msg, account_id, acc_display
+
+            except Exception as e:
+                err_msg = f"Ошибка отправки через Telegram: {e}"
+                logger.error(f"❌ Ошибка отправки питча #{order_id}: {e}")
+                return False, err_msg, account_id, acc_display
+
+            finally:
+                await client.disconnect()
+
+    async def check_outreach_replies(self) -> Dict[str, Any]:
+        """
+        Проверяет входящие сообщения в диалогах всех активных OUTREACH аккаунтов:
+        - Если заказчик ответил на наш отклик — фиксирует ответ (status=REPLIED, client_replied=True).
+        - Запускает жесткую проверку check_for_bot_spam:
+          если заказчик шлет ссылку на бота или спам-воронку («переходи в бота», «все заявки в боте»),
+          заказ сразу отправляется в очередь Founder Review, а автор готовится к бану.
+        - СТРОГОЕ ПРАВИЛО: аккаунты OUTREACH НИКОГДА сами не ведут переписку, только детектят ответы!
+        """
+        async with get_db_session() as session:
+            stmt = select(TelegramAccount).where(
+                TelegramAccount.role == "OUTREACH",
+                TelegramAccount.status == "ACTIVE"
+            )
+            res = await session.execute(stmt)
+            outreach_accounts = res.scalars().all()
+            acc_data = [
+                (a.id, a.phone, a.username, decrypt_session(a.encrypted_session) if a.encrypted_session else "", a.api_id or settings.telegram_api_id, a.api_hash or settings.telegram_api_hash)
+                for a in outreach_accounts
+            ]
+
+        total_checked_dialogs = 0
+        new_replies_count = 0
+        spam_bots_detected = 0
+
+        from services.approval_notifier import notifier
+
+        for acc_id, phone, uname, raw_session, api_id, api_hash in acc_data:
+            if not raw_session:
+                continue
+
+            try:
+                from services.channel_manager import get_account_lock
+                async with get_account_lock(acc_id):
+                    client = TelegramClient(StringSession(raw_session), api_id, api_hash, **CLIENT_DEVICE_PARAMS)
+                    await client.connect()
+                    try:
+                        # Читаем последние 25 личных диалогов
+                        dialogs = await client.get_dialogs(limit=25)
+                        for d in dialogs:
+                            if not d.is_user or getattr(d.entity, "bot", False):
+                                continue
+
+                            total_checked_dialogs += 1
+                            # Проверяем последнее сообщение
+                            last_msg = d.message
+                            if not last_msg or last_msg.out:
+                                continue  # Сообщение исходящее или пустое
+
+                            partner_uname = (getattr(d.entity, "username", None) or "").strip().lstrip("@")
+                            partner_id = getattr(d.entity, "id", None)
+                            msg_text = last_msg.message or ""
+
+                            # Ищем заказ в БД по автору или назначенному аккаунту
+                            async with get_db_session() as session:
+                                conditions = []
+                                if partner_uname:
+                                    conditions.append(Order.author_username.ilike(f"%{partner_uname}%"))
+                                    conditions.append(Order.lead_contact.ilike(f"%{partner_uname}%"))
+                                if partner_id:
+                                    conditions.append(Order.author_id == partner_id)
+
+                                if not conditions:
+                                    continue
+
+                                stmt_o = select(Order).where(
+                                    Order.assigned_account_id == acc_id,
+                                    or_(*conditions)
+                                ).order_by(Order.detected_at.desc())
+
+                                res_o = await session.execute(stmt_o)
+                                order = res_o.scalars().first()
+
+                                # Если не нашли строго по assigned_account_id, ищем любой отправленный заказ этому автору
+                                if not order:
+                                    stmt_o2 = select(Order).where(
+                                        Order.status.in_(["SENT", "APPROVED", "PENDING_APPROVAL"]),
+                                        or_(*conditions)
+                                    ).order_by(Order.detected_at.desc())
+                                    order = (await session.execute(stmt_o2)).scalars().first()
+
+                                if not order:
+                                    continue
+
+                                # Если ответ уже был обработан ранее с этим текстом
+                                if order.client_replied and order.replied_message_text == msg_text:
+                                    continue
+
+                                now = datetime.now(timezone.utc)
+                                order.client_replied = True
+                                order.replied_at = now
+                                order.replied_message_text = msg_text
+                                new_replies_count += 1
+
+                                # Проверяем на спам-бота / прокладку
+                                is_bot_spam, spam_reason, detected_bot = check_for_bot_spam(msg_text)
+                                if is_bot_spam:
+                                    spam_bots_detected += 1
+                                    order.status = "SCAM_PROCLADKA"
+                                    order.score_reason = f"Спам-бот в ответе: {spam_reason}"
+                                    await session.commit()
+
+                                    # Добавляем в очередь Founder Review
+                                    review = await add_spam_review(
+                                        order_id=order.id,
+                                        author_username=partner_uname or order.author_username,
+                                        author_id=partner_id or order.author_id,
+                                        reply_text=msg_text,
+                                        reason=spam_reason,
+                                        detected_bot=detected_bot,
+                                        source_channel=order.source_channel
+                                    )
+
+                                    # Оповещаем фаундера по WebSocket
+                                    await notifier.broadcast_ws("SPAM_BOT_DETECTED", {
+                                        "order_id": order.id,
+                                        "review": review,
+                                        "order": order.to_dict()
+                                    })
+                                else:
+                                    order.status = "REPLIED"
+                                    await session.commit()
+
+                                    # Оповещаем фаундера о реальном ответе заказчика
+                                    await notifier.broadcast_ws("ORDER_CLIENT_REPLIED", order.to_dict())
+
+                    finally:
+                        await client.disconnect()
+
+            except Exception as e:
+                logger.warning(f"Ошибка проверки ответов для OUTREACH аккаунта #{acc_id}: {e}")
+
+        return {
+            "total_checked_dialogs": total_checked_dialogs,
+            "new_replies": new_replies_count,
+            "spam_bots_detected": spam_bots_detected
+        }
+
+    async def batch_send_drafts(self, order_ids: Optional[List[int]] = None) -> Dict[str, Any]:
+        """
+        Массовая отправка сформированных черновиков откликов:
+        - Фаундер нажимает «Отправить все черновики»
+        - Система берет заказы со статусом APPROVED / PENDING_APPROVAL и отправляет через OUTREACH пул
+        - Соблюдает безопасную паузу 2-3 секунды между отправками
+        """
+        from services.approval_notifier import notifier
+
+        async with get_db_session() as session:
+            stmt = select(Order).where(
+                Order.status.in_(["PENDING_APPROVAL", "APPROVED"]),
+                Order.proposed_pitch.isnot(None),
+                Order.proposed_pitch != ""
+            )
+            if order_ids:
+                stmt = stmt.where(Order.id.in_(order_ids))
             
-            acc_name = f"{account.phone or ''} (@{account.username or ''})".strip()
-            return True, f"Отправлено через аккаунт {acc_name} (Лимит: {account.messages_sent_today}/{settings.outreach_daily_limit})", account.id, acc_name
+            stmt = stmt.order_by(Order.score.desc())
+            res = await session.execute(stmt)
+            orders = res.scalars().all()
+            targets = [(o.id, o.proposed_pitch) for o in orders]
+
+        if not targets:
+            return {"success": True, "total": 0, "sent": 0, "message": "Нет черновиков для отправки"}
+
+        sent_count = 0
+        failed_count = 0
+        results = []
+
+        for oid, pitch in targets:
+            res = await notifier.approve_order(oid, custom_pitch=pitch)
+            results.append(res)
+            if res.get("success"):
+                sent_count += 1
+            else:
+                failed_count += 1
+            await asyncio.sleep(2)  # Безопасная пауза между отправками
+
+        return {
+            "success": sent_count > 0,
+            "total": len(targets),
+            "sent": sent_count,
+            "failed": failed_count,
+            "results": results,
+            "message": f"Успешно отправлено {sent_count} из {len(targets)} откликов."
+        }
 
 
 outreach_manager = OutreachPoolManager()
