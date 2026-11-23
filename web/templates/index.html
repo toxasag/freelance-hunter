@@ -2265,6 +2265,94 @@
         </div>
     </div>
 
+    <!-- МОДАЛЬНОЕ ОКНО: СМЕНИТЬ РУБРИКУ И ОБУЧИТЬ AI -->
+    <div id="modalChangeNiche" class="fixed inset-0 vc-modal-backdrop z-50 hidden flex items-center justify-center p-3 sm:p-4" onclick="handleChangeNicheModalBackdrop(event)">
+        <div class="vc-modal-card max-w-lg w-full p-4 sm:p-6 space-y-4 max-h-[94vh] flex flex-col overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-white/5 pb-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
+                        <i data-lucide="tag" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold text-white truncate">Сменить рубрику и обучить AI</h3>
+                        <p class="text-[11px] text-zinc-400 truncate">Заказ <span id="changeNicheOrderNumber" class="font-mono text-cyan-300">#---</span>: корректировка классификации</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeChangeNicheModal()" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors shrink-0">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Превью текста заказа -->
+            <div class="p-3 rounded-xl bg-zinc-950/80 border border-white/5 text-xs text-zinc-300 max-h-32 overflow-y-auto whitespace-pre-wrap select-text font-sans" id="changeNicheOrderText">
+                Загрузка текста заказа...
+            </div>
+
+            <!-- Форма изменения рубрики -->
+            <form id="formChangeNiche" onsubmit="submitChangeNicheForm(event)" class="space-y-4">
+                <input type="hidden" id="changeNicheOrderId" value="">
+
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-200 mb-1.5">
+                        Новая целевая рубрика:
+                    </label>
+                    <select id="changeNicheSelect" class="vc-input w-full text-xs py-2 bg-zinc-900 border-white/10 text-white rounded-xl focus:border-emerald-500 focus:outline-none">
+                        <option value="Разработка ботов">Разработка ботов</option>
+                        <option value="Программирование & Кодинг">Программирование & Кодинг</option>
+                        <option value="Разработка сайтов & Web-дизайн">Разработка сайтов & Web-дизайн</option>
+                        <option value="Маркетолог">Маркетолог</option>
+                        <option value="Лидогенераторы">Лидогенераторы</option>
+                        <option value="SEO продвижение">SEO продвижение</option>
+                        <option value="Контекстная реклама & Директ">Контекстная реклама & Директ</option>
+                        <option value="Таргетированная реклама">Таргетированная реклама</option>
+                        <option value="Закупщик рекламы">Закупщик рекламы</option>
+                        <option value="Авитологи">Авитологи</option>
+                        <option value="SMM & Ведение каналов">SMM & Ведение каналов</option>
+                        <option value="Копирайтинг & Сценарии">Копирайтинг & Сценарии</option>
+                        <option value="Инфографика & Карточки WB/Ozon">Инфографика & Карточки WB/Ozon</option>
+                        <option value="Менеджеры маркетплейсов">Менеджеры маркетплейсов</option>
+                        <option value="Графический дизайн & Логотипы">Графический дизайн & Логотипы</option>
+                        <option value="Дизайн превью & Баннеры">Дизайн превью & Баннеры</option>
+                        <option value="Видеомонтаж & Reels">Видеомонтаж & Reels</option>
+                        <option value="Продюсеры онлайн-школ и запусков">Продюсеры онлайн-школ и запусков</option>
+                        <option value="Project Manager в IT и агентства">Project Manager в IT и агентства</option>
+                        <option value="Ассистенты & Операторы чата">Ассистенты & Операторы чата</option>
+                        <option value="Не определена">Не определена</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-200 mb-1 flex items-center justify-between">
+                        <span>Комментарий для обучения нейросети (Few-Shot):</span>
+                        <span class="text-[10px] text-zinc-400 font-normal">Необязательно</span>
+                    </label>
+                    <textarea id="changeNicheComment" rows="3" class="vc-input w-full text-xs font-sans rounded-xl resize-y" placeholder="Например: 'В посте ищут в первую очередь дизайнера, а боты упомянуты вскользь', или 'Это SEO по карточкам Wildberries, а не по сайтам'."></textarea>
+                    <p class="text-[10.5px] text-zinc-400 mt-1 flex items-start gap-1">
+                        <i data-lucide="info" class="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5"></i>
+                        <span>Ваш комментарий будет сохранён в память AI (Few-Shot Learning) и автоматически учитываться при скоринге и распределении будущих заказов.</span>
+                    </p>
+                </div>
+
+                <div class="flex items-center gap-2 p-2.5 rounded-xl bg-zinc-900/60 border border-white/5">
+                    <input type="checkbox" id="changeNicheRegeneratePitch" class="rounded border-zinc-700 text-emerald-500 focus:ring-emerald-500/20" checked>
+                    <label for="changeNicheRegeneratePitch" class="text-xs text-zinc-300 cursor-pointer select-none">
+                        Автоматически обновить черновик отклика под новую рубрику
+                    </label>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-white/5">
+                    <button type="button" onclick="closeChangeNicheModal()" class="vc-btn vc-btn-ghost text-xs">
+                        Отмена
+                    </button>
+                    <button type="submit" id="btnSubmitChangeNiche" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5">
+                        <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                        <span>Сохранить и переобучить</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script>
         // Утилита безопасного экранирования HTML
         function escapeHtml(str) {
@@ -4866,6 +4954,7 @@
                 const res = await fetch(`/api/orders?${params.toString()}`);
                 if (!res.ok) throw new Error('Ошибка сервера при получении заказов');
                 const orders = await res.json();
+                window.cachedPipelineOrders = orders || [];
 
                 if (!orders || orders.length === 0) {
                     const cfg = STAGE_CONFIG[currentPipelineStage] || STAGE_CONFIG.new;
@@ -4974,22 +5063,42 @@
                     </button>
                 `;
             } else if (stage === 'qualified') {
-                if (o.proposed_pitch && o.proposed_pitch.trim()) {
-                    extraContentHtml = `
-                        <div class="p-3 rounded-xl bg-zinc-900/60 border border-white/5 space-y-1.5">
-                            <div class="flex items-center justify-between text-xs text-zinc-300 font-medium">
-                                <span class="flex items-center gap-1.5 text-emerald-400">
-                                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                                    <span>Черновик отклика в ЛС:</span>
-                                </span>
-                                <span class="text-[10px] text-zinc-500">Можно отредактировать</span>
+                const draftPitch = (o.proposed_pitch && o.proposed_pitch.trim()) 
+                    ? o.proposed_pitch 
+                    : buildClientPitchFallback(o.raw_text, o.source_channel);
+
+                extraContentHtml = `
+                    <div class="p-3.5 rounded-xl bg-zinc-900/80 border border-white/10 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="flex items-center gap-1.5 text-emerald-400 font-semibold">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                <span>Черновик отклика в ЛС:</span>
+                            </span>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="regenerateOrderPitch(${o.id})" class="vc-btn vc-btn-ghost text-[11px] text-cyan-300 hover:text-cyan-200 py-0.5 px-2 h-auto" title="Перегенерировать питч по актуальному шаблону">
+                                    <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                                    <span>Перегенерировать</span>
+                                </button>
+                                <button type="button" onclick="copyPitchText(${o.id})" class="vc-btn vc-btn-ghost text-[11px] text-zinc-300 hover:text-white py-0.5 px-2 h-auto" title="Скопировать текст отклика">
+                                    <i data-lucide="copy" class="w-3 h-3"></i>
+                                    <span>Копировать</span>
+                                </button>
+                                <span class="text-[10px] text-zinc-500">Автосохранение</span>
                             </div>
-                            <textarea id="pitch_${o.id}" rows="2" class="vc-input w-full text-xs font-sans">${escapeHtml(o.proposed_pitch)}</textarea>
                         </div>
-                    `;
-                }
+                        <textarea id="pitch_${o.id}" rows="5" class="vc-input w-full text-xs sm:text-sm font-sans leading-relaxed resize-y min-h-[110px]" onchange="saveOrderPitch(${o.id}, this.value)" placeholder="Введите текст отклика...">${escapeHtml(draftPitch)}</textarea>
+                    </div>
+                `;
                 actionButtonsHtml = `
-                    <button onclick="moveOrderStage(${o.id}, 'review')" class="vc-btn vc-btn-secondary text-xs text-amber-400" title="Вернуть на проверку">
+                    <button onclick="approveOrder(${o.id})" class="vc-btn vc-btn-primary text-xs font-semibold" title="Отправить подготовленный отклик заказчику через систему аутрича">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                        <span>🚀 Отправить отклик</span>
+                    </button>
+                    <button onclick="openChangeNicheModal(${o.id}, '${escapeHtml(o.market_niche || '')}')" class="vc-btn vc-btn-secondary text-xs text-cyan-300 border-cyan-500/30 hover:border-cyan-500/60" title="Сменить рубрику и обучить AI">
+                        <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                        <span>Сменить рубрику</span>
+                    </button>
+                    <button onclick="moveOrderStage(${o.id}, 'review')" class="vc-btn vc-btn-secondary text-xs text-amber-400 border-amber-500/30 hover:border-amber-500/60" title="Вернуть на ручную проверку">
                         <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
                         <span>На проверку</span>
                     </button>
@@ -4998,24 +5107,16 @@
                         <span>В спам</span>
                     </button>
                     ${tgUsername ? `
-                    <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-primary text-xs" title="Открыть диалог в Telegram">
+                    <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-ghost text-xs text-zinc-300 hover:text-white" title="Открыть диалог в Telegram">
                         <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                        <span>Открыть в Telegram (${cleanContact})</span>
+                        <span>В Telegram (${cleanContact})</span>
                     </a>
                     ` : (numericUserId ? `
-                    <a href="tg://user?id=${numericUserId}" class="vc-btn vc-btn-primary text-xs" title="Открыть диалог в Telegram по ID">
+                    <a href="tg://user?id=${numericUserId}" class="vc-btn vc-btn-ghost text-xs text-cyan-300 hover:text-white" title="Открыть диалог в Telegram по ID">
                         <i data-lucide="user" class="w-3.5 h-3.5"></i>
-                        <span>Написать в TG (ID: ${numericUserId})</span>
+                        <span>В TG (ID: ${numericUserId})</span>
                     </a>
-                    ${postUrl ? `
-                    <a href="${escapeHtml(postUrl)}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-secondary text-xs text-cyan-300 border-cyan-500/30 hover:border-cyan-500/60" title="Открыть сообщение в чате для перехода в ЛС">
-                        <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
-                        <span>Пост в чате</span>
-                    </a>
-                    ` : ''}
-                    ` : `
-                    <span class="text-xs text-zinc-500 italic py-1 px-2">Контакт не указан в посте</span>
-                    `)}
+                    ` : '')}
                 `;
             } else if (stage === 'review') {
                 extraContentHtml = `
@@ -5164,7 +5265,10 @@
                                         <span>🔗 Пост в TG</span>
                                     </a>
                                 ` : ''}
-                                <span class="vc-badge ${nicheBadgeClass} font-mono">${escapeHtml(o.market_niche || 'Разработка')}</span>
+                                <button type="button" onclick="openChangeNicheModal(${o.id}, '${escapeHtml(o.market_niche || '')}')" class="vc-badge ${nicheBadgeClass} font-mono cursor-pointer hover:brightness-125 transition inline-flex items-center gap-1" title="Нажмите, чтобы сменить рубрику и обучить AI">
+                                    <span>🏷️ ${escapeHtml(o.market_niche || 'Разработка')}</span>
+                                    <i data-lucide="edit-2" class="w-2.5 h-2.5 opacity-60"></i>
+                                </button>
                                 <span class="vc-badge vc-badge-neutral font-mono font-medium">${budgetDisplay}</span>
                                 ${o.assigned_account_name ? `<span class="vc-badge vc-badge-indigo font-mono text-[11px]" title="Telegram аккаунт отправителя"><i data-lucide="user-check" class="w-3 h-3 inline mr-1"></i>${escapeHtml(o.assigned_account_name)}</span>` : ''}
                             </div>
@@ -5307,6 +5411,137 @@
 
         async function rejectOrder(id) {
             moveOrderStage(id, 'spam');
+        }
+
+        async function saveOrderPitch(orderId, pitchText) {
+            try {
+                await fetch(`/api/orders/${orderId}/save-pitch`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ pitch: pitchText })
+                });
+                showToast('Черновик сохранён', 'success');
+            } catch (e) {
+                console.error('Ошибка сохранения черновика', e);
+            }
+        }
+
+        async function regenerateOrderPitch(orderId) {
+            try {
+                const res = await fetch(`/api/orders/${orderId}/regenerate-pitch`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                const data = await res.json();
+                if (data.success && data.pitch) {
+                    const textarea = document.getElementById('pitch_' + orderId);
+                    if (textarea) textarea.value = data.pitch;
+                    showToast('Черновик успешно перегенерирован', 'success');
+                } else {
+                    showToast(data.error || 'Не удалось перегенерировать отклик', 'error');
+                }
+            } catch (e) {
+                showToast('Ошибка перегенерации: ' + e.message, 'error');
+            }
+        }
+
+        function copyPitchText(orderId) {
+            const textarea = document.getElementById('pitch_' + orderId);
+            if (!textarea || !textarea.value.trim()) {
+                showToast('Черновик пуст', 'warning');
+                return;
+            }
+            navigator.clipboard.writeText(textarea.value.trim());
+            showToast('Текст отклика скопирован в буфер', 'success');
+        }
+
+        function buildClientPitchFallback(rawText, sourceChannel) {
+            return `Здравствуйте! Увидел ваш заказ в ${sourceChannel ? sourceChannel : 'Telegram'}. Готов оперативно реализовать задачу под ключ с гарантией качества и поддержки. Подскажите, пожалуйста, актуален ли еще проект и можно ли уточнить детали ТЗ?`;
+        }
+
+        function openChangeNicheModal(orderId, currentNiche) {
+            const modal = document.getElementById('modalChangeNiche');
+            if (!modal) return;
+
+            document.getElementById('changeNicheOrderId').value = orderId;
+            document.getElementById('changeNicheOrderNumber').textContent = `#${orderId}`;
+
+            const order = (window.cachedPipelineOrders || []).find(o => o.id === orderId);
+            const textPreview = order ? (order.clean_text || order.raw_text || '') : 'Текст заказа';
+            const textEl = document.getElementById('changeNicheOrderText');
+            if (textEl) {
+                textEl.textContent = textPreview.length > 500 ? textPreview.slice(0, 500) + '...' : textPreview;
+            }
+
+            const selectEl = document.getElementById('changeNicheSelect');
+            if (selectEl) {
+                selectEl.value = currentNiche || (order ? order.market_niche : '') || 'Разработка ботов';
+            }
+
+            const commentEl = document.getElementById('changeNicheComment');
+            if (commentEl) commentEl.value = '';
+
+            const regenEl = document.getElementById('changeNicheRegeneratePitch');
+            if (regenEl) regenEl.checked = true;
+
+            modal.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeChangeNicheModal() {
+            const modal = document.getElementById('modalChangeNiche');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function handleChangeNicheModalBackdrop(event) {
+            if (event.target && event.target.id === 'modalChangeNiche') {
+                closeChangeNicheModal();
+            }
+        }
+
+        async function submitChangeNicheForm(event) {
+            if (event) event.preventDefault();
+            const orderId = document.getElementById('changeNicheOrderId')?.value;
+            const newNiche = document.getElementById('changeNicheSelect')?.value;
+            const comment = document.getElementById('changeNicheComment')?.value || '';
+            const regenPitch = document.getElementById('changeNicheRegeneratePitch')?.checked ?? true;
+
+            if (!orderId || !newNiche) return;
+
+            const btn = document.getElementById('btnSubmitChangeNiche');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Сохранение...</span>';
+                if (window.lucide) lucide.createIcons();
+            }
+
+            try {
+                const res = await fetch(`/api/orders/${orderId}/change-niche`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        new_niche: newNiche,
+                        comment: comment,
+                        regenerate_pitch: regenPitch
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(`Рубрика заказа #${orderId} изменена на «${newNiche}». AI обучен!`, 'success');
+                    closeChangeNicheModal();
+                    loadPipelineOrders();
+                } else {
+                    showToast(data.detail || data.error || 'Ошибка смены рубрики', 'error');
+                }
+            } catch (e) {
+                showToast('Ошибка соединения: ' + e.message, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i data-lucide="save" class="w-3.5 h-3.5"></i><span>Сохранить и переобучить</span>';
+                    if (window.lucide) lucide.createIcons();
+                }
+            }
         }
 
         async function simulateOrderReply(orderId) {

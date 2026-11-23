@@ -1846,6 +1846,145 @@ async def check_outreach_replies_endpoint():
     return {"success": True, "result": res}
 
 
+@api_router.post("/orders/{order_id}/change-niche")
+async def change_order_niche_endpoint(order_id: int, payload: Dict[str, Any] = Body(...)):
+    """
+    Смена рубрики заказа фаундером с фиксацией комментария для обучения ИИ.
+    """
+    new_niche = payload.get("new_niche")
+    if not new_niche:
+        raise HTTPException(status_code=400, detail="Не указана новая рубрика")
+    comment = payload.get("comment", "")
+    regenerate_pitch = payload.get("regenerate_pitch", True)
+
+    async with get_db_session() as session:
+        stmt = select(Order).where(Order.id == order_id)
+        res = await session.execute(stmt)
+        order = res.scalars().first()
+        if not order:
+            raise HTTPException(status_code=404, detail="Заказ не найден")
+
+        old_niche = order.market_niche
+        order.market_niche = new_niche
+        if comment:
+            base_reason = order.score_reason or ""
+            order.score_reason = f"{base_reason} [Рубрика изменена: {new_niche} ({comment})]".strip()
+
+        if regenerate_pitch:
+            from services.outreach_pool import outreach_manager
+            from services.pitch_generator import build_outreach_pitch
+            outreach_cfg = await outreach_manager.get_outreach_settings()
+            order.proposed_pitch = build_outreach_pitch(
+                raw_text=order.raw_text,
+                source_channel=order.source_channel,
+                template=outreach_cfg.get("template"),
+                max_quote_len=outreach_cfg.get("max_quote_len", 250)
+            )
+
+        await session.commit()
+        order_dict = order.to_dict()
+
+    # Сохраняем прецедент в базу Few-Shot обучения
+    try:
+        from services.niche_learning import save_niche_correction
+        await save_niche_correction(
+            order_id=order_id,
+            old_niche=old_niche,
+            new_niche=new_niche,
+            comment=comment,
+            post_text=order_dict.get("raw_text", "")
+        )
+    except Exception as e_learn:
+        pass
+
+    await notifier.broadcast_ws("ORDER_STAGE_CHANGED", order_dict)
+    return {"success": True, "order": order_dict, "message": f"Рубрика изменена на «{new_niche}». Прецедент сохранен для обучения ИИ."}
+
+
+@api_router.post("/orders/{order_id}/save-pitch")
+async def save_order_pitch_endpoint(order_id: int, payload: Dict[str, Any] = Body(...)):
+    """Сохраняет отредактированный черновик отклика по заказу."""
+    pitch = payload.get("pitch", "")
+    async with get_db_session() as session:
+        stmt = select(Order).where(Order.id == order_id)
+        res = await session.execute(stmt)
+        order = res.scalars().first()
+        if not order:
+            raise HTTPException(status_code=404, detail="Заказ не найден")
+
+        order.proposed_pitch = pitch
+        await session.commit()
+        order_dict = order.to_dict()
+
+    return {"success": True, "pitch": pitch, "order_id": order_id}
+
+
+@api_router.post("/orders/{order_id}/regenerate-pitch")
+async def regenerate_order_pitch_endpoint(order_id: int):
+    """Принудительно перегенерирует черновик отклика по актуальному шаблону."""
+    from services.outreach_pool import outreach_manager
+    from services.pitch_generator import build_outreach_pitch
+
+    async with get_db_session() as session:
+        stmt = select(Order).where(Order.id == order_id)
+        res = await session.execute(stmt)
+        order = res.scalars().first()
+        if not order:
+            raise HTTPException(status_code=404, detail="Заказ не найден")
+
+        outreach_cfg = await outreach_manager.get_outreach_settings()
+        new_pitch = build_outreach_pitch(
+            raw_text=order.raw_text,
+            source_channel=order.source_channel,
+            template=outreach_cfg.get("template"),
+            max_quote_len=outreach_cfg.get("max_quote_len", 250)
+        )
+        order.proposed_pitch = new_pitch
+        await session.commit()
+        order_dict = order.to_dict()
+
+    await notifier.broadcast_ws("ORDER_STAGE_CHANGED", order_dict)
+    return {"success": True, "pitch": new_pitch, "order": order_dict}
+
+
+@api_router.get("/orders/niche-corrections")
+async def get_niche_corrections_api_endpoint(limit: int = 50):
+    """Возвращает историю ручных исправлений рубрик."""
+    from services.niche_learning import get_niche_corrections
+    corrections = await get_niche_corrections(limit=limit)
+    return {"corrections": corrections, "total": len(corrections)}
+
+
+@api_router.post("/orders/backfill-pitches")
+async def backfill_order_pitches_endpoint():
+    """
+    Заполняет черновики откликов для всех целевых заказов,
+    у которых черновик ранее отсутствовал.
+    """
+    from services.outreach_pool import outreach_manager
+    from services.pitch_generator import build_outreach_pitch
+    outreach_cfg = await outreach_manager.get_outreach_settings()
+
+    async with get_db_session() as session:
+        stmt = select(Order).where(
+            (Order.proposed_pitch == None) | (Order.proposed_pitch == ""),
+            Order.status.in_(["APPROVED", "QUALIFIED", "PENDING_APPROVAL"])
+        )
+        orders = (await session.execute(stmt)).scalars().all()
+        count = 0
+        for o in orders:
+            o.proposed_pitch = build_outreach_pitch(
+                raw_text=o.raw_text,
+                source_channel=o.source_channel,
+                template=outreach_cfg.get("template"),
+                max_quote_len=outreach_cfg.get("max_quote_len", 250)
+            )
+            count += 1
+        await session.commit()
+
+    return {"success": True, "backfilled_count": count, "message": f"Черновики сформированы для {count} заказов."}
+
+
 
 
 

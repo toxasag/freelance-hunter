@@ -162,6 +162,15 @@ class Order(Base):
             "client_replied": self.client_replied,
             "lead_status": self.lead_status
         })
+
+        pitch = self.proposed_pitch
+        if not pitch and self.raw_text:
+            try:
+                from services.pitch_generator import build_outreach_pitch
+                pitch = build_outreach_pitch(self.raw_text, self.source_channel)
+            except Exception:
+                pitch = None
+
         return {
             "id": self.id,
             "source_channel": self.source_channel,
@@ -182,7 +191,7 @@ class Order(Base):
             "lead_contact": contact,
             "post_url": self.post_url,
             "content_hash": self.content_hash,
-            "proposed_pitch": self.proposed_pitch,
+            "proposed_pitch": pitch,
             "sent_pitch": self.sent_pitch,
             "assigned_account_id": self.assigned_account_id,
             "assigned_account_name": self.assigned_account_name,
