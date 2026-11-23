@@ -40,7 +40,7 @@ ALL_AVAILABLE_NICHES = [
 
 
 async def get_active_target_niches(session) -> List[str]:
-    """Возвращает список целевых ниш фаундера из системных настроек."""
+    """Возвращает список целевых ниш фаундера из системных настроек (по умолчанию все доступные)."""
     stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
     res = await session.execute(stmt)
     setting = res.scalars().first()
@@ -48,10 +48,14 @@ async def get_active_target_niches(session) -> List[str]:
         try:
             val = json.loads(setting.value)
             if isinstance(val, list) and val:
-                return val
+                valid_niches = [n for n in val if n in ALL_AVAILABLE_NICHES]
+                # Если сохранен старый дефолтный список из 7 ниш, расширяем до всех 20 ниш
+                if len(valid_niches) < len(ALL_AVAILABLE_NICHES) and len(valid_niches) <= 7:
+                    return list(ALL_AVAILABLE_NICHES)
+                return valid_niches if valid_niches else list(ALL_AVAILABLE_NICHES)
         except Exception:
             pass
-    return ALL_AVAILABLE_NICHES
+    return list(ALL_AVAILABLE_NICHES)
 
 
 def get_deduplicated_orders_subquery():
@@ -113,14 +117,14 @@ async def get_orders_pipeline_stats():
         )
         count_spam = res_spam.scalar() or 0
 
-        # 4. Отобраны (строго целевые ниши из мультивыбора фаундера + скоринг >= 65 + контакт)
+        # 4. Отобраны (целевые ниши фаундера + одобренные заказы APPROVED / QUALIFIED)
         res_qualified = await session.execute(
             select(func.count(Order.id)).where(
                 base_cond,
-                Order.market_niche.in_(target_niches),
                 or_(
                     Order.status.in_(["APPROVED", "QUALIFIED"]),
                     and_(
+                        Order.market_niche.in_(target_niches),
                         Order.score >= 65,
                         Order.lead_contact.isnot(None)
                     )
@@ -135,7 +139,11 @@ async def get_orders_pipeline_stats():
         res_review = await session.execute(
             select(func.count(Order.id)).where(
                 base_cond,
-                Order.market_niche.in_(target_niches),
+                or_(
+                    Order.market_niche.in_(target_niches),
+                    Order.market_niche.is_(None),
+                    Order.market_niche == "Не определена"
+                ),
                 or_(
                     Order.status.in_(["NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED", "PENDING_APPROVAL"]),
                     Order.score < 65,
@@ -217,10 +225,10 @@ async def get_orders(
                 )
             else:
                 stmt = stmt.where(
-                    Order.market_niche.in_(target_niches),
                     or_(
                         Order.status.in_(["APPROVED", "QUALIFIED"]),
                         and_(
+                            Order.market_niche.in_(target_niches),
                             Order.score >= 65,
                             Order.lead_contact.isnot(None)
                         )
@@ -243,7 +251,11 @@ async def get_orders(
                 )
             else:
                 stmt = stmt.where(
-                    Order.market_niche.in_(target_niches),
+                    or_(
+                        Order.market_niche.in_(target_niches),
+                        Order.market_niche.is_(None),
+                        Order.market_niche == "Не определена"
+                    ),
                     review_conds,
                     ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
                     Order.client_replied != True
