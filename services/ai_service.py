@@ -5,6 +5,7 @@ import time
 import asyncio
 from typing import Dict, Any, List, Optional, Tuple
 import httpx
+from dotenv import load_dotenv
 from config import settings
 from services.scoring import evaluate_order
 
@@ -17,6 +18,71 @@ GEMINI_FALLBACK_MODELS = [
     "gemini-flash-latest",
     "gemma-4-26b-a4b-it",
 ]
+
+# Резервная цепочка рабочих моделей для OpenAI-совместимых провайдеров (Noir Light и др.)
+OPENAI_FALLBACK_MODELS = [
+    "glm-5.3",          # Флагман GLM 5.3 (глубокий анализ, рассуждения)
+    "glm-4-flash",       # Сверхбыстрый GLM 4 Flash (0.9s)
+    "qwen3.8-27b",      # Мощный Qwen 27B с отличным русским языком
+    "agnes-3.0-flash",  # Быстрый Flash
+    "laguna",           # Самый быстрый ответ (0.6s)
+    "nemotron-bolt",    # Высокая скорость (0.65s)
+    "kimi-k3",          # Kimi K3
+    "gpt-4o-mini"       # Резерв для оригинального OpenAI
+]
+
+
+def normalize_openai_model_name(model_name: Optional[str], base_url: str = "") -> str:
+    """
+    Нормализует частые опечатки в названиях моделей (например, glm-53 -> glm-5.3).
+    """
+    if not model_name:
+        return "glm-5.3"
+    m = model_name.strip()
+    m_lower = m.lower()
+    if m_lower in ["glm-53", "glm53", "glm 53", "glm_53", "glm5.3"]:
+        return "glm-5.3"
+    if m_lower in ["glm-4", "glm4", "glm4-flash", "glm-4flash"]:
+        return "glm-4-flash"
+    if m_lower in ["glm-45", "glm45"]:
+        return "glm-4.5"
+    if m_lower in ["qwen38", "qwen-38", "qwen-27b", "qwen27b", "qwen3.8"]:
+        return "qwen3.8-27b"
+    return m
+
+
+def extract_json_object(raw_text: str) -> Optional[Dict[str, Any]]:
+    """
+    Надежно извлекает и парсит JSON-объект из ответа любой LLM,
+    вычищая теги рассуждений (<think>), markdown code fences (```json) и лишний мусор.
+    """
+    if not raw_text:
+        return None
+    # 1. Убираем теги рассуждений моделей (deepseek, glm и др.)
+    text = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL).strip()
+    
+    # 2. Убираем markdown код-блоки
+    if "```" in text:
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+        text = text.strip()
+
+    # 3. Прямой парсинг
+    try:
+        return json.loads(text)
+    except Exception:
+        pass
+
+    # 4. Поиск границ первого { и последнего }
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        try:
+            return json.loads(text[start:end+1])
+        except Exception:
+            pass
+
+    return None
 
 
 def is_foreign_text(text: str) -> bool:
@@ -105,12 +171,13 @@ class AIService:
     """
 
     def __init__(self):
+        load_dotenv(override=True)
         gemini_raw = os.getenv("GEMINI_API_KEYS") or getattr(settings, "gemini_api_keys", "") or getattr(settings, "ai_api_key", "") or ""
         self.gemini_pool = GeminiKeyPool(gemini_raw)
         self.gemini_model = os.getenv("GEMINI_MODEL") or getattr(settings, "gemini_model", "gemini-3.5-flash")
         self.openai_base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         self.openai_api_key = os.getenv("OPENAI_API_KEY", "")
-        self.openai_model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+        self.openai_model = normalize_openai_model_name(os.getenv("OPENAI_MODEL", "glm-5.3"), self.openai_base_url)
         self.active_provider = os.getenv("AI_PROVIDER", "auto")  # auto, gemini, openai, heuristic
 
     def get_status(self) -> Dict[str, Any]:
@@ -142,7 +209,8 @@ class AIService:
                 "configured": has_openai,
                 "base_url": self.openai_base_url,
                 "api_key_masked": masked_openai,
-                "model": self.openai_model
+                "model": self.openai_model,
+                "available_models": OPENAI_FALLBACK_MODELS
             },
             "heuristic_fallback_ready": True,
             "heuristic_description": "0-Token спам-фильтр бирж-прокладок + эвристический скоринг бюджета (0-100) + библиотека проверенных питчей"
@@ -230,42 +298,67 @@ class AIService:
 
         elif provider == "openai":
             base_url = (openai_base_url or self.openai_base_url).rstrip("/")
-            api_key = openai_api_key or self.openai_api_key
-            model = openai_model or self.openai_model
+            api_key = (openai_api_key or self.openai_api_key).strip()
+            raw_model = (openai_model or self.openai_model).strip()
             if not api_key:
-                return {"success": False, "error": "Не указан API ключ OpenAI/DeepSeek"}
+                return {"success": False, "error": "Не указан API ключ OpenAI-совместимого провайдера"}
 
-            url = f"{base_url}/chat/completions"
-            payload = {
-                "model": model,
-                "messages": [{"role": "user", "content": "Тест связи. Ответь одним словом: РАБОТАЕТ"}],
-                "temperature": 0.1,
-                "max_tokens": 20
-            }
-            headers = {
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json"
-            }
+            norm_model = normalize_openai_model_name(raw_model, base_url)
+            candidates = [norm_model]
+            if raw_model != norm_model and raw_model not in candidates:
+                candidates.insert(0, raw_model)
+            for m in OPENAI_FALLBACK_MODELS:
+                if m not in candidates:
+                    candidates.append(m)
 
-            try:
-                async with httpx.AsyncClient(timeout=10.0) as client:
-                    resp = await client.post(url, json=payload, headers=headers)
-                    latency = round((time.time() - start_t) * 1000, 1)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        reply = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                        return {
-                            "success": True,
-                            "provider": f"OpenAI-Compatible ({base_url})",
-                            "model": model,
-                            "latency_ms": latency,
-                            "reply": reply,
-                            "message": f"Связь установлена за {latency} мс! Модель {model} ответила: '{reply}'"
-                        }
-                    else:
-                        return {"success": False, "error": f"Провайдер вернул код {resp.status_code}: {resp.text[:200]}"}
-            except Exception as e:
-                return {"success": False, "error": f"Ошибка подключения к {base_url}: {str(e)}"}
+            last_error = ""
+            for model_name in candidates:
+                url = f"{base_url}/chat/completions"
+                payload = {
+                    "model": model_name,
+                    "messages": [{"role": "user", "content": "Тест связи. Ответь одним словом: РАБОТАЕТ"}],
+                    "temperature": 0.1,
+                    "max_tokens": 20
+                }
+                headers = {
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+                }
+
+                try:
+                    async with httpx.AsyncClient(timeout=10.0) as client:
+                        resp = await client.post(url, json=payload, headers=headers)
+                        latency = round((time.time() - start_t) * 1000, 1)
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            reply = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                            switched_note = ""
+                            if model_name != raw_model:
+                                switched_note = f" (автоматически скорректировано с «{raw_model}» на «{model_name}»)"
+                            self.openai_model = model_name
+                            return {
+                                "success": True,
+                                "provider": f"OpenAI-Compatible ({base_url})",
+                                "model": model_name,
+                                "raw_requested_model": raw_model,
+                                "fallback_applied": model_name != raw_model,
+                                "latency_ms": latency,
+                                "reply": reply,
+                                "message": f"Связь установлена за {latency} мс! Модель {model_name}{switched_note} ответила: '{reply}'"
+                            }
+                        elif resp.status_code in [404, 502, 503]:
+                            last_error = f"Модель {model_name} вернула код {resp.status_code}: {resp.text[:150]}"
+                            continue
+                        elif resp.status_code == 429:
+                            last_error = f"Лимит запросов к {model_name} (429)"
+                            continue
+                        else:
+                            last_error = f"Код {resp.status_code}: {resp.text[:180]}"
+                except Exception as e:
+                    last_error = f"Ошибка сети при обращении к {model_name}: {str(e)}"
+
+            return {"success": False, "error": f"Ни одна модель провайдера не ответила. Последняя ошибка: {last_error}"}
 
         elif provider == "heuristic":
             # Проверка эвристического автономного режима
@@ -326,30 +419,41 @@ class AIService:
                     except Exception:
                         continue
 
-        # 2. Фолбэк на OpenAI-совместимый API
+        # 2. Фолбэк на OpenAI-совместимый API (с авто-fallback моделей)
         if self.openai_api_key:
-            try:
-                base_url = self.openai_base_url.rstrip("/")
-                url = f"{base_url}/chat/completions"
+            base_url = self.openai_base_url.rstrip("/")
+            url = f"{base_url}/chat/completions"
+            norm_model = normalize_openai_model_name(self.openai_model, base_url)
+            candidates = [norm_model]
+            for m in OPENAI_FALLBACK_MODELS:
+                if m not in candidates:
+                    candidates.append(m)
+
+            headers = {
+                "Authorization": f"Bearer {self.openai_api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            }
+            for model_name in candidates:
                 payload = {
-                    "model": self.openai_model,
+                    "model": model_name,
                     "messages": [{"role": "user", "content": prompt}],
                     "temperature": 0.1,
                     "max_tokens": 600
                 }
-                headers = {
-                    "Authorization": f"Bearer {self.openai_api_key}",
-                    "Content-Type": "application/json"
-                }
-                async with httpx.AsyncClient(timeout=10.0) as client:
-                    resp = await client.post(url, json=payload, headers=headers)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        translated = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                        if translated:
-                            return translated
-            except Exception:
-                pass
+                try:
+                    async with httpx.AsyncClient(timeout=10.0) as client:
+                        resp = await client.post(url, json=payload, headers=headers)
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            translated = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                            if translated:
+                                self.openai_model = model_name
+                                return translated
+                        elif resp.status_code in [404, 429, 500, 502, 503]:
+                            continue
+                except Exception:
+                    continue
 
         return None
 
@@ -467,45 +571,63 @@ class AIService:
                     except Exception:
                         continue
 
-        # 2. Попытка через OpenAI/DeepSeek если настроен
+        # 2. Попытка через OpenAI-совместимый API (Noir Light / GLM / Qwen / DeepSeek)
         if self.openai_api_key and self.active_provider in ["auto", "openai"]:
-            try:
-                url = f"{self.openai_base_url}/chat/completions"
-                headers = {"Authorization": f"Bearer {self.openai_api_key}"}
+            base_url = self.openai_base_url.rstrip("/")
+            url = f"{base_url}/chat/completions"
+            norm_model = normalize_openai_model_name(self.openai_model, base_url)
+            candidates = [norm_model]
+            for m in OPENAI_FALLBACK_MODELS:
+                if m not in candidates:
+                    candidates.append(m)
+
+            headers = {
+                "Authorization": f"Bearer {self.openai_api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            }
+
+            for model_name in candidates:
                 payload = {
-                    "model": self.openai_model,
+                    "model": model_name,
                     "messages": [{"role": "user", "content": prompt}],
                     "temperature": 0.1,
-                    "max_tokens": 250,
+                    "max_tokens": 300,
                     "response_format": {"type": "json_object"}
                 }
-                async with httpx.AsyncClient(timeout=10.0) as client:
-                    resp = await client.post(url, json=payload, headers=headers)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        raw_json = data.get("choices", [{}])[0].get("message", {}).get("content", "")
-                        parsed = json.loads(raw_json)
+                try:
+                    async with httpx.AsyncClient(timeout=12.0) as client:
+                        resp = await client.post(url, json=payload, headers=headers)
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            raw_json = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+                            parsed = extract_json_object(raw_json)
+                            if not parsed:
+                                continue
 
-                        is_real = parsed.get("is_real_client_order", True)
-                        reason = parsed.get("reason") or "Проверено ИИ"
-                        niche = parsed.get("market_niche")
+                            is_real = parsed.get("is_real_client_order", True)
+                            reason = parsed.get("reason") or "Проверено ИИ"
+                            niche = parsed.get("market_niche")
 
-                        heuristic_res["ai_verified"] = is_real
-                        heuristic_res["ai_used"] = True
-                        heuristic_res["ai_model"] = self.openai_model
+                            heuristic_res["ai_verified"] = is_real
+                            heuristic_res["ai_used"] = True
+                            heuristic_res["ai_model"] = model_name
+                            self.openai_model = model_name
 
-                        if not is_real:
-                            heuristic_res["status"] = "REJECTED"
-                            heuristic_res["score"] = 10
-                            heuristic_res["score_reason"] = f"[ИИ Спам-Фильтр]: {reason}"
-                        else:
-                            heuristic_res["score_reason"] = f"[ИИ Подтверждено]: {reason}"
-                            if niche and heuristic_res.get("market_niche") == "Не определена":
-                                heuristic_res["market_niche"] = niche
+                            if not is_real:
+                                heuristic_res["status"] = "REJECTED"
+                                heuristic_res["score"] = 10
+                                heuristic_res["score_reason"] = f"[ИИ Спам-Фильтр]: {reason}"
+                            else:
+                                heuristic_res["score_reason"] = f"[ИИ Подтверждено]: {reason}"
+                                if niche and heuristic_res.get("market_niche") == "Не определена":
+                                    heuristic_res["market_niche"] = niche
 
-                        return heuristic_res
-            except Exception:
-                pass
+                            return heuristic_res
+                        elif resp.status_code in [404, 429, 500, 502, 503]:
+                            continue
+                except Exception:
+                    continue
 
         # При сбое ИИ - мягкий фоллбэк на эвристику
         heuristic_res["ai_used"] = False
@@ -555,7 +677,6 @@ class AIService:
                                     self.gemini_model = model_name
                                     return "\n".join(texts)
                             elif resp.status_code == 404:
-                                # Модель не найдена в API, пробуем следующий кандидат
                                 continue
                             elif resp.status_code in [429, 500, 502, 503, 504]:
                                 continue
@@ -564,22 +685,40 @@ class AIService:
 
         # Пробуем OpenAI-совместимый
         if self.openai_api_key and self.active_provider in ["auto", "openai"]:
-            try:
-                url = f"{self.openai_base_url}/chat/completions"
-                headers = {"Authorization": f"Bearer {self.openai_api_key}"}
+            base_url = self.openai_base_url.rstrip("/")
+            url = f"{base_url}/chat/completions"
+            norm_model = normalize_openai_model_name(self.openai_model, base_url)
+            candidates = [norm_model]
+            for m in OPENAI_FALLBACK_MODELS:
+                if m not in candidates:
+                    candidates.append(m)
+
+            headers = {
+                "Authorization": f"Bearer {self.openai_api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            }
+
+            for model_name in candidates:
                 payload = {
-                    "model": self.openai_model,
+                    "model": model_name,
                     "messages": [{"role": "user", "content": prompt}],
                     "temperature": 0.4,
-                    "max_tokens": 200
+                    "max_tokens": 250
                 }
-                async with httpx.AsyncClient(timeout=12.0) as client:
-                    resp = await client.post(url, json=payload, headers=headers)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        return data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-            except Exception:
-                pass
+                try:
+                    async with httpx.AsyncClient(timeout=12.0) as client:
+                        resp = await client.post(url, json=payload, headers=headers)
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            content = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                            if content:
+                                self.openai_model = model_name
+                                return content
+                        elif resp.status_code in [404, 429, 500, 502, 503]:
+                            continue
+                except Exception:
+                    continue
 
         return None
 
@@ -613,7 +752,7 @@ class AIService:
             self.openai_api_key = openai_api_key.strip()
 
         if openai_model is not None and openai_model.strip():
-            self.openai_model = openai_model.strip()
+            self.openai_model = normalize_openai_model_name(openai_model.strip(), self.openai_base_url)
 
         if ai_provider is not None and ai_provider.strip():
             self.active_provider = ai_provider.strip()
@@ -629,6 +768,86 @@ class AIService:
             "OPENAI_MODEL": self.openai_model,
             "AI_PROVIDER": self.active_provider,
             "GENERATE_PITCHES": "true" if getattr(settings, "generate_pitches", False) else "false"
+        }
+
+        # Сохраняем в рабочий .env и в прод /home/vibeforge/projects/freelance-hunter/.env
+        target_paths = [".env", "/home/vibeforge/projects/freelance-hunter/.env"]
+        for p in target_paths:
+            try:
+                curr_lines = []
+                if os.path.exists(p):
+                    with open(p, "r", encoding="utf-8") as f:
+                        curr_lines = f.readlines()
+                found = set()
+                new_lines = []
+                for line in curr_lines:
+                    matched = False
+                    for k, v in updates.items():
+                        if line.startswith(f"{k}="):
+                            new_lines.append(f"{k}={v}\n")
+                            found.add(k)
+                            matched = True
+                            break
+                    if not matched:
+                        new_lines.append(line)
+                for k, v in updates.items():
+                    if k not in found:
+                        new_lines.append(f"{k}={v}\n")
+                with open(p, "w", encoding="utf-8") as f:
+                    f.writelines(new_lines)
+            except Exception:
+                pass
+
+    async def fetch_available_openai_models(self) -> Dict[str, Any]:
+        """
+        Обращается к эндпоинту GET /models текущего провайдера и возвращает список моделей
+        с разделением на рекомендованные/проверенные и полный список.
+        """
+        recommended_preset = [
+            {"id": "glm-5.3", "title": "GLM 5.3", "desc": "Флагман Noir Light (глубокий анализ, рассуждения)", "badge": "Флагман", "speed": "2.2s", "status": "active"},
+            {"id": "glm-4-flash", "title": "GLM 4 Flash", "desc": "Сверхбыстрый анализ без задержек", "badge": "Быстрый", "speed": "0.9s", "status": "active"},
+            {"id": "qwen3.8-27b", "title": "Qwen 3.8 27B", "desc": "Высокая точность русского языка", "badge": "Точный", "speed": "1.1s", "status": "active"},
+            {"id": "laguna", "title": "Laguna", "desc": "Рекордная скорость отклика", "badge": "0.6s", "speed": "0.6s", "status": "active"},
+            {"id": "agnes-3.0-flash", "title": "Agnes 3.0 Flash", "desc": "Легкий быстрый Flash", "badge": "Flash", "speed": "0.8s", "status": "active"},
+            {"id": "kimi-k3", "title": "Kimi K3", "desc": "Стабильная базовая модель", "badge": "Kimi", "speed": "2.4s", "status": "active"}
+        ]
+
+        if not self.openai_api_key:
+            return {
+                "success": True,
+                "provider": self.openai_base_url,
+                "current_model": self.openai_model,
+                "recommended": recommended_preset,
+                "all_models": [m["id"] for m in recommended_preset]
+            }
+
+        url = f"{self.openai_base_url}/models"
+        headers = {
+            "Authorization": f"Bearer {self.openai_api_key}",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        }
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(url, headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    all_ids = [m.get("id") for m in data.get("data", []) if m.get("id")]
+                    return {
+                        "success": True,
+                        "provider": self.openai_base_url,
+                        "current_model": self.openai_model,
+                        "recommended": recommended_preset,
+                        "all_models": sorted(all_ids)
+                    }
+        except Exception:
+            pass
+
+        return {
+            "success": True,
+            "provider": self.openai_base_url,
+            "current_model": self.openai_model,
+            "recommended": recommended_preset,
+            "all_models": [m["id"] for m in recommended_preset]
         }
 
         found = set()

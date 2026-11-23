@@ -1390,6 +1390,12 @@ async def get_ai_settings():
     return ai_service.get_status()
 
 
+@api_router.get("/settings/ai/models")
+async def get_available_ai_models():
+    """Возвращает список проверенных и доступных моделей от текущего OpenAI-совместимого провайдера."""
+    return await ai_service.fetch_available_openai_models()
+
+
 @api_router.post("/settings/ai")
 async def save_ai_settings(payload: Dict[str, Any] = Body(...)):
     """Сохраняет настройки Gemini, OpenAI-совместимых провайдеров и режим работы."""

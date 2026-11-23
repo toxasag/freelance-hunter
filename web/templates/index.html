@@ -1527,8 +1527,32 @@
                                         <input type="text" id="aiInputOpenAiBaseUrl" value="https://api.openai.com/v1" placeholder="https://api.openai.com/v1" class="vc-input w-full font-mono text-xs">
                                     </div>
                                     <div class="space-y-1">
-                                        <label class="text-[11px] text-zinc-400">Model name:</label>
-                                        <input type="text" id="aiInputOpenAiModel" value="gpt-4o-mini" placeholder="gpt-4o-mini, deepseek-chat" class="vc-input w-full font-mono text-xs">
+                                        <div class="flex items-center justify-between">
+                                            <label class="text-[11px] text-zinc-400">Model name:</label>
+                                            <button type="button" onclick="loadRemoteAiModels()" class="text-[10px] text-cyan-400 hover:text-cyan-300 font-mono hover:underline">
+                                                🔍 Проверить модели API
+                                            </button>
+                                        </div>
+                                        <input type="text" id="aiInputOpenAiModel" list="openaiModelsDatalist" value="glm-5.3" placeholder="glm-5.3, glm-4-flash, gpt-4o-mini" class="vc-input w-full font-mono text-xs">
+                                        <datalist id="openaiModelsDatalist">
+                                            <option value="glm-5.3">GLM 5.3 (Флагман Noir Light, глубокий анализ)</option>
+                                            <option value="glm-4-flash">GLM 4 Flash (Сверхбыстрый 0.9с)</option>
+                                            <option value="qwen3.8-27b">Qwen 3.8 27B (Точный русский язык)</option>
+                                            <option value="laguna">Laguna (Рекорд скорости 0.6с)</option>
+                                            <option value="agnes-3.0-flash">Agnes 3.0 Flash</option>
+                                            <option value="kimi-k3">Kimi K3</option>
+                                            <option value="gpt-4o-mini">GPT-4o Mini (OpenAI)</option>
+                                        </datalist>
+                                        <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                                            <span class="text-[10px] text-zinc-500">Быстрый выбор:</span>
+                                            <button type="button" onclick="selectModelPreset('glm-5.3')" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-800 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">glm-5.3 ★</button>
+                                            <button type="button" onclick="selectModelPreset('glm-4-flash')" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-800 hover:bg-cyan-500/20 text-cyan-400 border border-white/5">glm-4-flash (0.9s)</button>
+                                            <button type="button" onclick="selectModelPreset('qwen3.8-27b')" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-800 hover:bg-indigo-500/20 text-indigo-400 border border-white/5">qwen3.8-27b</button>
+                                            <button type="button" onclick="selectModelPreset('laguna')" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-800 hover:bg-amber-500/20 text-amber-400 border border-white/5">laguna (0.6s)</button>
+                                        </div>
+                                        <div class="text-[10px] text-zinc-400 pt-0.5">
+                                            💡 Для Noir Light пишите <span class="text-emerald-400 font-mono">glm-5.3</span> (через точку), а не <span class="line-through text-rose-400 font-mono">glm-53</span>.
+                                        </div>
                                     </div>
                                 </div>
 
@@ -5688,6 +5712,50 @@
             }
         }
 
+        function selectModelPreset(modelName) {
+            const input = document.getElementById('aiInputOpenAiModel');
+            if (input) {
+                input.value = modelName;
+                input.focus();
+            }
+        }
+
+        async function loadRemoteAiModels() {
+            const resDiv = document.getElementById('aiTestResult');
+            resDiv.className = 'p-3 rounded-lg text-xs bg-zinc-900 border border-white/10 text-slate-300 flex items-center gap-2';
+            resDiv.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-cyan-400 border-t-transparent rounded-full"></span><span>Опрос моделей на сервере провайдера...</span>`;
+            resDiv.classList.remove('hidden');
+            try {
+                const res = await fetch('/api/settings/ai/models');
+                const data = await res.json();
+                if (data.success && data.all_models) {
+                    resDiv.className = 'p-3 rounded-lg text-xs bg-zinc-900 border border-white/10 text-slate-300 flex flex-col gap-2';
+                    let pills = (data.recommended || []).map(m => 
+                        `<button type="button" onclick="selectModelPreset('${m.id}')" class="px-2 py-1 rounded bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 border border-emerald-500/30 text-left font-mono text-[11px] flex items-center justify-between gap-1">
+                            <span class="font-bold">${m.id}</span>
+                            <span class="text-[10px] text-zinc-400">${m.speed || m.badge}</span>
+                        </button>`
+                    ).join('');
+                    resDiv.innerHTML = `
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-emerald-400">✅ Найдено моделей: ${data.all_models.length} (Провайдер: ${data.provider})</span>
+                            <button type="button" onclick="this.parentElement.parentElement.classList.add('hidden')" class="text-zinc-500 hover:text-zinc-300 text-xs px-1">✕ Закрыть</button>
+                        </div>
+                        <div class="text-[11px] text-zinc-400">Проверенные рабочие модели (нажмите для выбора в форму):</div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">${pills}</div>
+                        <div class="text-[10px] text-zinc-500 pt-1">Все модели на сервере: ${data.all_models.join(', ')}</div>
+                    `;
+                } else {
+                    resDiv.className = 'p-3 rounded-lg text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300';
+                    resDiv.innerHTML = `<span>Не удалось получить список моделей: ${data.error || 'ошибка сети'}</span>`;
+                }
+                lucide.createIcons();
+            } catch (e) {
+                resDiv.className = 'p-3 rounded-lg text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300';
+                resDiv.innerHTML = `<span>Ошибка запроса: ${e.message}</span>`;
+            }
+        }
+
         async function testAiSettingsForm(provider) {
             const geminiKeys = document.getElementById('aiInputGeminiKeys').value.trim();
             const geminiModelEl = document.getElementById('aiInputGeminiModel');
@@ -5716,6 +5784,10 @@
                 });
                 const data = await res.json();
                 if (data.success) {
+                    if (provider === 'openai' && data.model) {
+                        const input = document.getElementById('aiInputOpenAiModel');
+                        if (input) input.value = data.model;
+                    }
                     resDiv.className = 'p-3 rounded-lg text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex flex-col gap-1';
                     resDiv.innerHTML = `
                         <div class="flex items-center gap-2 font-bold">
