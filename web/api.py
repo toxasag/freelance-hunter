@@ -113,15 +113,15 @@ async def get_orders_pipeline_stats():
         )
         count_spam = res_spam.scalar() or 0
 
-        # 4. Отобраны (целевые ниши, хорошая оценка >= 65, контакт в наличии)
+        # 4. Отобраны (строго целевые ниши из мультивыбора фаундера + скоринг >= 65 + контакт)
         res_qualified = await session.execute(
             select(func.count(Order.id)).where(
                 base_cond,
+                Order.market_niche.in_(target_niches),
                 or_(
                     Order.status.in_(["APPROVED", "QUALIFIED"]),
                     and_(
                         Order.score >= 65,
-                        Order.market_niche.in_(target_niches),
                         Order.lead_contact.isnot(None)
                     )
                 ),
@@ -217,11 +217,11 @@ async def get_orders(
                 )
             else:
                 stmt = stmt.where(
+                    Order.market_niche.in_(target_niches),
                     or_(
                         Order.status.in_(["APPROVED", "QUALIFIED"]),
                         and_(
                             Order.score >= 65,
-                            Order.market_niche.in_(target_niches),
                             Order.lead_contact.isnot(None)
                         )
                     ),

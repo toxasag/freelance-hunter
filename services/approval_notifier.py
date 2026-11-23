@@ -98,6 +98,23 @@ class ApprovalNotifier:
             if not order:
                 return {"success": False, "error": "Заказ не найден"}
 
+            # Защита: блокируем отправку откликов по рубрикам, отключенным в целевых нишах
+            from database.models import SystemSetting
+            stmt_n = select(SystemSetting).where(SystemSetting.key == "target_niches")
+            res_n = await session.execute(stmt_n)
+            setting_n = res_n.scalars().first()
+            if setting_n and setting_n.value:
+                try:
+                    active_niches = json.loads(setting_n.value)
+                    if isinstance(active_niches, list) and order.market_niche and order.market_niche not in active_niches:
+                        return {
+                            "success": False,
+                            "error": f"Отправка заблокирована: рубрика «{order.market_niche}» отключена в настройках целевых ниш фаундера.",
+                            "order": order.to_dict()
+                        }
+                except Exception:
+                    pass
+
             now = datetime.now(timezone.utc)
             order.decision_at = now
             order.status = "APPROVED"
