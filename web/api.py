@@ -40,7 +40,7 @@ ALL_AVAILABLE_NICHES = [
 
 
 async def get_active_target_niches(session) -> List[str]:
-    """Возвращает список целевых ниш фаундера из системных настроек (по умолчанию все доступные)."""
+    """Возвращает список целевых ниш фаундера из системных настроек."""
     stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
     res = await session.execute(stmt)
     setting = res.scalars().first()
@@ -49,10 +49,8 @@ async def get_active_target_niches(session) -> List[str]:
             val = json.loads(setting.value)
             if isinstance(val, list) and val:
                 valid_niches = [n for n in val if n in ALL_AVAILABLE_NICHES]
-                # Если сохранен старый дефолтный список из 7 ниш, расширяем до всех 20 ниш
-                if len(valid_niches) < len(ALL_AVAILABLE_NICHES) and len(valid_niches) <= 7:
-                    return list(ALL_AVAILABLE_NICHES)
-                return valid_niches if valid_niches else list(ALL_AVAILABLE_NICHES)
+                if valid_niches:
+                    return valid_niches
         except Exception:
             pass
     return list(ALL_AVAILABLE_NICHES)
@@ -117,14 +115,14 @@ async def get_orders_pipeline_stats():
         )
         count_spam = res_spam.scalar() or 0
 
-        # 4. Отобраны (целевые ниши фаундера + одобренные заказы APPROVED / QUALIFIED)
+        # 4. Отобраны (СТРОГО выбранные целевые ниши фаундера)
         res_qualified = await session.execute(
             select(func.count(Order.id)).where(
                 base_cond,
+                Order.market_niche.in_(target_niches),
                 or_(
                     Order.status.in_(["APPROVED", "QUALIFIED"]),
                     and_(
-                        Order.market_niche.in_(target_niches),
                         Order.score >= 65,
                         Order.lead_contact.isnot(None)
                     )
@@ -225,10 +223,10 @@ async def get_orders(
                 )
             else:
                 stmt = stmt.where(
+                    Order.market_niche.in_(target_niches),
                     or_(
                         Order.status.in_(["APPROVED", "QUALIFIED"]),
                         and_(
-                            Order.market_niche.in_(target_niches),
                             Order.score >= 65,
                             Order.lead_contact.isnot(None)
                         )
