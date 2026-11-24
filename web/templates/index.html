@@ -2182,13 +2182,38 @@
                     <textarea id="brandingAbout" rows="2" maxlength="70" oninput="updateBioCounter(this.value)" placeholder="Разработка Telegram-ботов, парсеров и бэкенда на Python. Пишите в ЛС" class="vc-input w-full text-xs leading-relaxed font-sans"></textarea>
                 </div>
 
-                <!-- Stories текст (для Telegram Premium) -->
-                <div class="space-y-1">
-                    <label class="font-semibold text-zinc-300 flex items-center gap-1.5">
-                        <span>Stories статус:</span>
-                        <span class="text-[10px] text-amber-400 font-normal">(для Telegram Premium)</span>
-                    </label>
-                    <input type="text" id="brandingStoryText" placeholder="Принимаю заказы на разработку ботов и сервисов" class="vc-input w-full text-xs">
+                <!-- Секция: Видео Stories для профилей (поддержка нескольких видео) -->
+                <div class="space-y-2 p-3 rounded-xl bg-zinc-900/60 border border-white/5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <label class="font-semibold text-white text-xs flex items-center gap-1.5">
+                                <i data-lucide="video" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                                <span class="truncate">Видео Stories профилей</span>
+                                <span id="brandingStoriesBadge" class="text-[10px] text-amber-400 font-normal shrink-0">(несколько видео)</span>
+                            </label>
+                            <p class="text-[11px] text-zinc-400 truncate">MP4/MOV до 100 МБ для публикации в историях всех OUTREACH аккаунтов</p>
+                        </div>
+                        <button type="button" onclick="document.getElementById('brandingStoriesInput').click()" class="vc-btn vc-btn-secondary text-[11px] py-1 px-2.5 text-cyan-400 hover:text-cyan-300 flex items-center gap-1 shrink-0">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                            <span>Добавить видео</span>
+                        </button>
+                        <input type="file" id="brandingStoriesInput" accept="video/mp4,video/quicktime,video/webm,video/x-m4v,image/jpeg,image/png" multiple onchange="uploadBrandingStoriesFiles(this)" class="hidden">
+                    </div>
+
+                    <!-- Список загруженных видео сторис -->
+                    <div id="brandingStoriesList" class="space-y-2 max-h-56 overflow-y-auto pr-1">
+                        <!-- Карточки сторис рендерятся динамически -->
+                    </div>
+
+                    <!-- Заглушка когда сторис еще не добавлены -->
+                    <div id="brandingStoriesEmpty" class="text-center py-3.5 border border-dashed border-white/10 rounded-lg text-zinc-500 text-[11px]">
+                        Видео сторис пока не добавлены. Нажмите «Добавить видео», чтобы прикрепить ролики для историй.
+                    </div>
+
+                    <div class="pt-1.5 border-t border-white/5">
+                        <label class="text-[11px] text-zinc-400 block mb-1">Текстовый статус для профиля (резервный):</label>
+                        <input type="text" id="brandingStoryText" placeholder="Принимаю заказы на разработку ботов и сервисов" class="vc-input w-full text-xs">
+                    </div>
                 </div>
 
                 <!-- Чекбокс авто-применения -->
@@ -6549,6 +6574,121 @@
 
         let currentBranding = null;
 
+        function formatDuration(sec) {
+            if (!sec || isNaN(sec)) return '0:15';
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${m}:${s < 10 ? '0' : ''}${s}`;
+        }
+
+        function renderBrandingStories(stories) {
+            const list = document.getElementById('brandingStoriesList');
+            const empty = document.getElementById('brandingStoriesEmpty');
+            const badge = document.getElementById('brandingStoriesBadge');
+            if (!list) return;
+
+            if (!stories || stories.length === 0) {
+                list.innerHTML = '';
+                if (empty) empty.classList.remove('hidden');
+                if (badge) badge.innerText = '(0 видео)';
+                return;
+            }
+
+            if (empty) empty.classList.add('hidden');
+            if (badge) badge.innerText = `(${stories.length} видео)`;
+
+            list.innerHTML = stories.map((s, idx) => `
+                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-2.5 rounded-lg bg-zinc-800/60 border border-white/5 relative group" data-story-id="${s.id}">
+                    <div class="relative w-16 h-20 sm:w-14 sm:h-20 rounded-md overflow-hidden bg-black shrink-0 border border-white/10 flex items-center justify-center">
+                        ${s.thumb_url ? 
+                            `<img src="${s.thumb_url}?t=${Date.now()}" class="w-full h-full object-cover">` : 
+                            `<video src="${s.url}" class="w-full h-full object-cover" preload="metadata" muted></video>`
+                        }
+                        <div class="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/75 text-[9px] font-mono text-zinc-200">
+                            ${formatDuration(s.duration)}
+                        </div>
+                        <div class="absolute top-1 left-1 px-1 py-0.2 rounded bg-cyan-500/80 text-[9px] font-bold text-black">
+                            #${idx + 1}
+                        </div>
+                    </div>
+                    <div class="flex-1 min-w-0 space-y-1 w-full">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-medium text-white truncate" title="${s.filename}">${s.filename}</span>
+                            <span class="text-[10px] text-zinc-400 shrink-0">${(s.size_mb || 0).toFixed(1)} МБ</span>
+                        </div>
+                        <input type="text" placeholder="Подпись к этой истории (текст поверх сторис)" value="${s.caption || ''}" onchange="updateStoryCaption('${s.id}', this.value)" class="vc-input w-full text-[11px] py-1 px-2 text-zinc-200">
+                    </div>
+                    <button type="button" onclick="deleteBrandingStory('${s.id}')" class="text-zinc-500 hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-500/10 transition-colors self-end sm:self-center shrink-0" title="Удалить эту видео-сторис">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        async function uploadBrandingStoriesFiles(input) {
+            if (!input.files || input.files.length === 0) return;
+            const files = Array.from(input.files);
+            showToast(`Загрузка ${files.length} видео сторис...`, 'info');
+
+            for (const file of files) {
+                const formData = new FormData();
+                formData.append('file', file);
+                try {
+                    const res = await fetch('/api/settings/outreach/stories/upload', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        if (!currentBranding) currentBranding = {};
+                        currentBranding.video_stories = data.video_stories || [];
+                        renderBrandingStories(currentBranding.video_stories);
+                        showToast(`Видео «${file.name}» загружено`, 'success');
+                    } else {
+                        showToast(data.detail || `Ошибка загрузки ${file.name}`, 'error');
+                    }
+                } catch (e) {
+                    showToast(`Ошибка загрузки ${file.name}: ${e.message}`, 'error');
+                }
+            }
+            input.value = '';
+        }
+
+        async function deleteBrandingStory(storyId) {
+            try {
+                const res = await fetch(`/api/settings/outreach/stories/${storyId}`, {
+                    method: 'DELETE'
+                });
+                const data = await res.json();
+                if (data.success) {
+                    if (!currentBranding) currentBranding = {};
+                    currentBranding.video_stories = data.video_stories || [];
+                    renderBrandingStories(currentBranding.video_stories);
+                    showToast('Видео сторис удалено', 'info');
+                }
+            } catch (e) {
+                showToast(`Ошибка удаления: ${e.message}`, 'error');
+            }
+        }
+
+        async function updateStoryCaption(storyId, caption) {
+            try {
+                await fetch(`/api/settings/outreach/stories/${storyId}/caption`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({caption: caption})
+                });
+                if (currentBranding && currentBranding.video_stories) {
+                    const found = currentBranding.video_stories.find(s => s.id === storyId);
+                    if (found) found.caption = caption;
+                }
+            } catch (e) {
+                console.error("Ошибка сохранения подписи:", e);
+            }
+        }
+
         async function loadOutreachBranding() {
             try {
                 const res = await fetch('/api/settings/outreach/profile-template');
@@ -6563,6 +6703,7 @@
                     if (currentBranding.avatar_url) {
                         document.getElementById('brandingAvatarPreview').src = currentBranding.avatar_url + '?t=' + Date.now();
                     }
+                    renderBrandingStories(currentBranding.video_stories || []);
                 }
             } catch (e) {
                 console.error("Ошибка загрузки шаблона брендинга:", e);
@@ -6625,7 +6766,8 @@
                 last_name: document.getElementById('brandingLastName').value,
                 about: document.getElementById('brandingAbout').value,
                 story_text: document.getElementById('brandingStoryText').value,
-                auto_apply_on_add: document.getElementById('brandingAutoApply').checked
+                auto_apply_on_add: document.getElementById('brandingAutoApply').checked,
+                video_stories: currentBranding ? (currentBranding.video_stories || []) : []
             };
 
             try {

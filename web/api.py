@@ -1779,6 +1779,74 @@ async def upload_outreach_avatar_endpoint(file: UploadFile = File(...)):
     return {"success": True, "avatar_url": avatar_url}
 
 
+@api_router.post("/settings/outreach/stories/upload")
+async def upload_outreach_story_endpoint(file: UploadFile = File(...), caption: str = Form(default="")):
+    """
+    Загружает файл видео (или фото) сторис для единого оформления OUTREACH аккаунтов.
+    Поддерживает добавление нескольких видео-сторис.
+    """
+    import os
+    from services.profile_branding import save_video_story_file, get_branding_template, save_branding_template
+
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in [".mp4", ".mov", ".webm", ".m4v", ".avi", ".mkv", ".jpg", ".jpeg", ".png", ".webp"]:
+        raise HTTPException(status_code=400, detail="Поддерживаются видеофайлы (MP4, MOV, WEBM) или изображения до 100 МБ")
+
+    content = await file.read()
+    if len(content) > 100 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Файл видео слишком большой (максимум 100 МБ)")
+
+    story_item = save_video_story_file(content, file.filename or "story.mp4", caption=caption)
+
+    # Добавляем в сохраненный шаблон
+    tpl = await get_branding_template()
+    stories = tpl.get("video_stories", [])
+    stories.append(story_item)
+    tpl["video_stories"] = stories
+    saved = await save_branding_template(tpl)
+
+    return {
+        "success": True,
+        "story": story_item,
+        "video_stories": saved.get("video_stories", []),
+        "message": f"Видео сторис «{file.filename}» успешно загружено"
+    }
+
+
+@api_router.delete("/settings/outreach/stories/{story_id}")
+async def delete_outreach_story_endpoint(story_id: str):
+    """Удаляет конкретную видео-сторис из шаблона оформления OUTREACH."""
+    from services.profile_branding import delete_video_story_file, get_branding_template, save_branding_template
+
+    delete_video_story_file(story_id)
+
+    tpl = await get_branding_template()
+    stories = [s for s in tpl.get("video_stories", []) if s.get("id") != story_id]
+    tpl["video_stories"] = stories
+    saved = await save_branding_template(tpl)
+
+    return {
+        "success": True,
+        "video_stories": saved.get("video_stories", []),
+        "message": "Видео сторис удалено"
+    }
+
+
+@api_router.put("/settings/outreach/stories/{story_id}/caption")
+async def update_story_caption_endpoint(story_id: str, payload: Dict[str, Any] = Body(...)):
+    """Обновляет подпись к видео-сторис."""
+    from services.profile_branding import get_branding_template, save_branding_template
+
+    new_caption = payload.get("caption", "").strip()
+    tpl = await get_branding_template()
+    for s in tpl.get("video_stories", []):
+        if s.get("id") == story_id:
+            s["caption"] = new_caption
+            break
+    saved = await save_branding_template(tpl)
+    return {"success": True, "video_stories": saved.get("video_stories", [])}
+
+
 @api_router.post("/accounts/apply-outreach-template")
 async def apply_outreach_template_endpoint(payload: Dict[str, Any] = Body(default={})):
     """
