@@ -2,6 +2,7 @@ import io
 import csv
 import json
 import random
+import logging
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Query, Body, Response, File, UploadFile, Form
@@ -12,6 +13,8 @@ from services.approval_notifier import notifier
 from services.order_pipeline import process_incoming_message
 from services.ai_service import ai_service
 from services.scoring import classify_market_niche, extract_order_contact
+
+logger = logging.getLogger(__name__)
 
 api_router = APIRouter(prefix="/api")
 
