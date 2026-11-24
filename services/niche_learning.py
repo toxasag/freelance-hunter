@@ -82,7 +82,7 @@ async def save_niche_correction(
         return entry
 
 
-async def get_few_shot_niche_examples(limit: int = 5) -> str:
+async def get_few_shot_niche_examples(limit: int = 25) -> str:
     """
     Формирует текстовый блок примеров ручных исправлений фаундером
     для подстановки в системный промпт AI-верификатора и классификатора.

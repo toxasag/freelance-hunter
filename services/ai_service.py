@@ -505,14 +505,27 @@ class AIService:
         few_shot_block = ""
         try:
             from services.niche_learning import get_few_shot_niche_examples
-            few_shot_block = await get_few_shot_niche_examples(limit=6)
+            few_shot_block = await get_few_shot_niche_examples(limit=25)
         except Exception:
             pass
+
+        from services.scoring import CANONICAL_TARGET_NICHES
+        allowed_niches_str = "\n".join(f"- {n}" for n in CANONICAL_TARGET_NICHES)
 
         prompt = (
             "Ты — строгий AI-аудитор заказов freelance биржи.\n"
             "Определи, является ли этот пост РЕАЛЬНЫМ заказом/вакансией от заказчика, который ищет исполнителя и готов платить деньги за разработку/дизайн/услуги, ИЛИ это реклама/спам/продажа/экспертный пост/лид-магнит/предложение услуг исполнителя.\n"
-            "ВАЖНО: Шаблоны вроде «Возьмем в команду», «Берем в команду», «Набор в команду» и нецелевой рекрутинг в агентства без конкретного ТЗ/бюджета строго считай спамом (is_real_client_order: false, category: 'spam').\n"
+            "ВАЖНО: Шаблоны вроде «Возьмем в команду», «Берем в команду», «Набор в команду» и нецелевой рекрутинг в агентства без конкретного ТЗ/бюджета строго считай спамом (is_real_client_order: false, category: 'spam').\n\n"
+            "СТРОГО ВЫБИРАЙ market_niche ТОЛЬКО ИЗ СПИСКА РАЗРЕШЕННЫХ РУБРИК:\n"
+            f"{allowed_niches_str}\n\n"
+            "ПРАВИЛО ПРИОРИТЕТА СПЕЦИАЛИЗАЦИЙ (строго следуй ему, даже если автор использовал общее слово маркетолог/дизайнер):\n"
+            "1. Закупка рекламы, посевы, реклама у блогеров -> «Закупщик рекламы» (даже если в тексте написано менеджер-маркетолог!).\n"
+            "2. Таргет, таргетолог, VK Ads, Telegram Ads -> «Таргетированная реклама» (даже если написано маркетолог или лидогенератор!).\n"
+            "3. Авитолог, продвижение на Авито -> «Авитологи» (даже если написано маркетолог!).\n"
+            "4. Маркетплейсы, менеджер маркетплейса, карточки WB/Ozon, SEO карточек -> «Менеджеры маркетплейсов».\n"
+            "5. Сценарист, копирайтер, написание текстов -> «Копирайтинг & Сценарии».\n"
+            "6. Рилсмейкер, монтажер, reels, shorts, моушен -> «Видеомонтаж & Reels».\n"
+            "7. Рубрику «Маркетолог» выбирай ТОЛЬКО если ищут маркетолога на общую стратегию без конкретной узкой специализации выше.\n\n"
             f"{few_shot_block}\n"
             f"Текст поста:\n{text[:1500]}\n\n"
             "Ответь СТРОГО в формате JSON без разметки и кавычек markdown:\n"
@@ -520,7 +533,7 @@ class AIService:
             '  "is_real_client_order": true,\n'
             '  "confidence": 95,\n'
             '  "category": "client_order",\n'
-            '  "market_niche": "Разработка ботов",\n'
+            '  "market_niche": "Выбранная рубрика из списка",\n'
             '  "reason": "Краткое объяснение на русском"\n'
             "}"
         )
@@ -570,7 +583,7 @@ class AIService:
                                     heuristic_res["score_reason"] = f"[ИИ Спам-Фильтр]: {reason}"
                                 else:
                                     heuristic_res["score_reason"] = f"[ИИ Подтверждено]: {reason}"
-                                    if niche and heuristic_res.get("market_niche") == "Не определена":
+                                    if niche and niche in CANONICAL_TARGET_NICHES:
                                         heuristic_res["market_niche"] = niche
 
                                 return heuristic_res
@@ -628,7 +641,7 @@ class AIService:
                                 heuristic_res["score_reason"] = f"[ИИ Спам-Фильтр]: {reason}"
                             else:
                                 heuristic_res["score_reason"] = f"[ИИ Подтверждено]: {reason}"
-                                if niche and heuristic_res.get("market_niche") == "Не определена":
+                                if niche and niche in CANONICAL_TARGET_NICHES:
                                     heuristic_res["market_niche"] = niche
 
                             return heuristic_res
