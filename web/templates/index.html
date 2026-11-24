@@ -349,58 +349,55 @@
     <!-- Основной контент -->
     <main class="flex-1 vc-container-wide w-full mx-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
 
-        <!-- Сводная аналитика (Метрики воронки и SLA) -->
-        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <!-- Карточка 1: На утверждении фаундера -->
-            <div class="vc-panel p-3.5 sm:p-4 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-zinc-400 mb-2">
-                    <span class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">На утверждении</span>
-                    <i data-lucide="clock" class="w-4 h-4 text-amber-400"></i>
+        <!-- Сводные метрики воронки и SLA (Компактный KPI Bar) -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <div class="vc-panel p-3 sm:p-3.5 flex items-center justify-between">
+                <div>
+                    <div class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">На утверждении</div>
+                    <div class="flex items-baseline gap-1.5 mt-0.5">
+                        <span id="statPending" class="text-xl sm:text-2xl font-bold text-amber-400 font-mono">0</span>
+                        <span class="text-[10px] sm:text-[11px] text-amber-400/80">лидов</span>
+                    </div>
                 </div>
-                <div class="flex items-baseline gap-1.5 sm:gap-2">
-                    <span id="statPending" class="text-2xl sm:text-3xl font-bold text-amber-400 font-mono">0</span>
-                    <span class="text-[11px] sm:text-xs text-amber-400/80">требуют решения</span>
+                <div class="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                    <i data-lucide="clock" class="w-4 h-4"></i>
                 </div>
-                <div class="text-[10px] sm:text-[11px] text-zinc-500 mt-2 truncate">Окно отклика: строго ≤ 5 мин</div>
             </div>
-
-            <!-- Карточка 2: SLA Compliance -->
-            <div class="vc-panel p-3.5 sm:p-4 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-zinc-400 mb-2">
-                    <span class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">SLA Соблюдение</span>
-                    <i data-lucide="timer" class="w-4 h-4 text-emerald-400"></i>
+            <div class="vc-panel p-3 sm:p-3.5 flex items-center justify-between">
+                <div>
+                    <div class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">SLA Отклика</div>
+                    <div class="flex items-baseline gap-1.5 mt-0.5">
+                        <span id="statSlaRate" class="text-xl sm:text-2xl font-bold text-emerald-400 font-mono">100%</span>
+                        <span class="text-[10px] sm:text-[11px] text-zinc-400 font-mono" id="statAvgTime">0с</span>
+                    </div>
                 </div>
-                <div class="flex items-baseline gap-1.5 sm:gap-2">
-                    <span id="statSlaRate" class="text-2xl sm:text-3xl font-bold text-emerald-400 font-mono">100%</span>
-                    <span class="text-[11px] sm:text-xs text-emerald-400/80">&lt; 300 сек</span>
+                <div class="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+                    <i data-lucide="timer" class="w-4 h-4"></i>
                 </div>
-                <div class="text-[10px] sm:text-[11px] text-zinc-500 mt-2 truncate">Ср. время: <span id="statAvgTime" class="text-zinc-200 font-mono">0с</span></div>
             </div>
-
-            <!-- Карточка 3: Отправлено питчей -->
-            <div class="vc-panel p-3.5 sm:p-4 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-zinc-400 mb-2">
-                    <span class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Отправлено в ЛС</span>
-                    <i data-lucide="send" class="w-4 h-4 text-indigo-400"></i>
+            <div class="vc-panel p-3 sm:p-3.5 flex items-center justify-between">
+                <div>
+                    <div class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Отправлено в ЛС</div>
+                    <div class="flex items-baseline gap-1.5 mt-0.5">
+                        <span id="statSent" class="text-xl sm:text-2xl font-bold text-indigo-400 font-mono">0</span>
+                        <span class="text-[10px] sm:text-[11px] text-indigo-400/80">откликов</span>
+                    </div>
                 </div>
-                <div class="flex items-baseline gap-1.5 sm:gap-2">
-                    <span id="statSent" class="text-2xl sm:text-3xl font-bold text-indigo-400 font-mono">0</span>
-                    <span class="text-[11px] sm:text-xs text-indigo-400/80">первые касания</span>
+                <div class="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 shrink-0">
+                    <i data-lucide="send" class="w-4 h-4"></i>
                 </div>
-                <div class="text-[10px] sm:text-[11px] text-zinc-500 mt-2 truncate">Лимит: до 10 неконтактов/акк</div>
             </div>
-
-            <!-- Карточка 4: Спам и биржи отсечены -->
-            <div class="vc-panel p-3.5 sm:p-4 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-zinc-400 mb-2">
-                    <span class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Отсечено скама</span>
-                    <i data-lucide="shield-check" class="w-4 h-4 text-rose-400"></i>
+            <div class="vc-panel p-3 sm:p-3.5 flex items-center justify-between">
+                <div>
+                    <div class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Отсечено скама</div>
+                    <div class="flex items-baseline gap-1.5 mt-0.5">
+                        <span id="statScam" class="text-xl sm:text-2xl font-bold text-rose-400 font-mono">0</span>
+                        <span class="text-[10px] sm:text-[11px] text-zinc-500">биржи & боты</span>
+                    </div>
                 </div>
-                <div class="flex items-baseline gap-1.5 sm:gap-2">
-                    <span id="statScam" class="text-2xl sm:text-3xl font-bold text-rose-400 font-mono">0</span>
-                    <span class="text-[11px] sm:text-xs text-zinc-500">0-token фильтр</span>
+                <div class="w-8 h-8 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
                 </div>
-                <div class="text-[10px] sm:text-[11px] text-zinc-500 mt-2 truncate">Биржи и рефералки</div>
             </div>
         </section>
 
@@ -429,10 +426,7 @@
                     <span class="sm:hidden">Отчетность</span>
                     <span class="hidden sm:inline">Сквозная Отчетность</span>
                 </button>
-                <button onclick="switchTab('allOrders')" id="tabBtnAllOrders" class="vc-tab-btn">
-                    <i data-lucide="list" class="w-4 h-4 text-zinc-400 shrink-0"></i>
-                    <span>Все заказы</span>
-                </button>
+                <button onclick="switchTab(\'allOrders\')" id="tabBtnAllOrders" class="vc-tab-btn hidden" style="display:none !important;"><i data-lucide="list" class="w-4 h-4"></i><span>Все заказы</span></button>
                 <button onclick="switchTab('accounts')" id="tabBtnAccounts" class="vc-tab-btn">
                     <i data-lucide="users" class="w-4 h-4 text-emerald-400 shrink-0"></i>
                     <span class="sm:hidden">Аккаунты</span>
@@ -446,25 +440,57 @@
             </div>
         </nav>
 
-        <!-- ВКЛАДКА 1: Воронка заказов по 6 этапам (Новые, Отобраны, Проверить, Откликнулись, Ответ, Спам) -->
-        <div id="tabApproval" class="space-y-4">
-            <!-- Шапка воронки: Заголовок, поиск и фильтр по нишам -->
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div>
-                    <h2 class="text-base sm:text-lg font-bold text-white flex flex-wrap items-center gap-2">
-                        <span>Воронка и очередь заказов</span>
-                        <span class="text-xs font-normal text-zinc-400 hidden sm:inline">— 6 этапов от сбора до диалога</span>
-                    </h2>
-                    <p class="text-xs text-zinc-400">Управление статусами, скорингом, прямыми контактами заказчиков и откликами в ЛС.</p>
+        <!-- ВКЛАДКА 1: Воронка заказов по 6 этапам (Отобраны, Откликнулись, Диалоги, Проверить, Новые, Спам) -->
+        <div id="tabApproval" class="space-y-3.5">
+            <!-- 1. Сегментированная панель 6 этапов воронки (Главный рабочий фокус на Отобраны) -->
+            <div class="w-full overflow-x-auto pb-1 -mx-1 px-1">
+                <div class="vc-tabs-bar min-w-max">
+                    <button id="stageBtn_qualified" onclick="switchPipelineStage('qualified')" class="vc-tab-btn active min-h-[42px] px-3.5">
+                        <i data-lucide="star" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                        <span class="font-semibold">Отобраны</span>
+                        <span id="badgeStage_qualified" class="vc-badge vc-badge-emerald">0</span>
+                    </button>
+                    <button id="stageBtn_sent" onclick="switchPipelineStage('sent')" class="vc-tab-btn min-h-[42px] px-3.5">
+                        <i data-lucide="send" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+                        <span>Откликнулись</span>
+                        <span id="badgeStage_sent" class="vc-badge vc-badge-indigo">0</span>
+                    </button>
+                    <button id="stageBtn_replied" onclick="switchPipelineStage('replied')" class="vc-tab-btn min-h-[42px] px-3.5">
+                        <i data-lucide="message-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                        <span>Диалоги</span>
+                        <span id="badgeStage_replied" class="vc-badge vc-badge-emerald">0</span>
+                    </button>
+                    <button id="stageBtn_review" onclick="switchPipelineStage('review')" class="vc-tab-btn min-h-[42px] px-3.5">
+                        <i data-lucide="alert-circle" class="w-4 h-4 text-amber-400 shrink-0"></i>
+                        <span>На проверке</span>
+                        <span id="badgeStage_review" class="vc-badge vc-badge-amber">0</span>
+                    </button>
+                    <button id="stageBtn_new" onclick="switchPipelineStage('new')" class="vc-tab-btn min-h-[42px] px-3.5">
+                        <i data-lucide="inbox" class="w-4 h-4 text-zinc-400 shrink-0"></i>
+                        <span>Все новые</span>
+                        <span id="badgeStage_new" class="vc-badge vc-badge-zinc">0</span>
+                    </button>
+                    <button id="stageBtn_spam" onclick="switchPipelineStage('spam')" class="vc-tab-btn min-h-[42px] px-3.5">
+                        <i data-lucide="shield-alert" class="w-4 h-4 text-rose-400 shrink-0"></i>
+                        <span>Спам</span>
+                        <span id="badgeStage_spam" class="vc-badge vc-badge-rose">0</span>
+                    </button>
                 </div>
-                
-                <!-- Поиск и фильтрация по нишам рынка -->
-                <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-                    <div class="relative flex-1 sm:w-64">
+            </div>
+
+            <!-- 2. Компактный командный тулбар: поиск, фильтры и быстрые действия -->
+            <div class="vc-panel p-2.5 sm:p-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                <!-- Левая группа: быстрый поиск и фильтр по нише -->
+                <div class="flex flex-wrap items-center gap-2 flex-1">
+                    <div class="relative flex-1 min-w-[200px] sm:max-w-xs">
                         <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"></i>
-                        <input id="orderSearchInput" oninput="onOrderSearchChange()" type="text" placeholder="Поиск по тексту, @username..." class="vc-input text-xs pl-8 w-full">
+                        <input id="orderSearchInput" oninput="onOrderSearchChange()" type="text" placeholder="Поиск по тексту, @username, #id..." class="vc-input text-xs pl-8 pr-7 w-full h-[38px]">
+                        <button type="button" onclick="clearOrderSearch()" id="btnClearSearch" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
+                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
                     </div>
-                    <select id="orderNicheFilter" onchange="onNicheFilterChange(this.value)" class="vc-input text-xs">
+
+                    <select id="orderNicheFilter" onchange="onNicheFilterChange(this.value)" class="vc-input text-xs h-[38px] min-w-[150px]">
                         <option value="all">Все ниши рынка</option>
                         <option value="Разработка ботов">Разработка ботов</option>
                         <option value="Программирование & Кодинг">Программирование &amp; Кодинг</option>
@@ -488,132 +514,73 @@
                         <option value="Ассистенты & Операторы чата">Ассистенты &amp; Операторы чата</option>
                         <option value="Не определена">Не определена</option>
                     </select>
-                    <button onclick="loadPipelineOrders()" class="vc-btn vc-btn-secondary text-xs shrink-0" title="Обновить список">
+
+                    <!-- Кнопка выпадающего меню целевых ниш (по умолчанию свернуто) -->
+                    <button type="button" onclick="toggleTargetNichesDrawer()" id="btnToggleNiches" class="vc-btn vc-btn-secondary text-xs h-[38px] px-3 flex items-center gap-1.5" title="Настроить целевые ниши для автоматического отбора">
+                        <i data-lucide="tag" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        <span>Целевые ниши</span>
+                        <span id="badgeActiveNichesCount" class="vc-badge vc-badge-emerald py-0 px-1.5 text-[10px]">13</span>
+                        <i data-lucide="chevron-down" id="iconNichesChevron" class="w-3.5 h-3.5 transition-transform text-zinc-400"></i>
+                    </button>
+                </div>
+
+                <!-- Правая группа: режим рассылки и массовые действия -->
+                <div class="flex items-center gap-2 shrink-0">
+                    <!-- Переключатель режима аутрича -->
+                    <div class="inline-flex rounded-lg p-0.5 bg-black/40 border border-white/10 h-[38px] items-center">
+                        <button type="button" id="btnModeDraft" onclick="setOutreachMode('draft')" class="px-2.5 py-1 rounded-md text-xs font-medium transition-all text-white bg-emerald-600 shadow-sm flex items-center gap-1.5 h-[32px]" title="Генерация черновиков с проверкой перед отправкой">
+                            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Черновики</span>
+                        </button>
+                        <button type="button" id="btnModeAuto" onclick="setOutreachMode('full_auto')" class="px-2.5 py-1 rounded-md text-xs font-medium transition-all text-zinc-400 hover:text-white flex items-center gap-1.5 h-[32px]" title="Авто-отправка отклика сразу при обнаружении лида с высоким скорингом">
+                            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Автомат</span>
+                        </button>
+                    </div>
+
+                    <!-- Кнопка массовой отправки (видна только в Отобраны) -->
+                    <button type="button" onclick="batchSendOutreach()" id="btnBatchSendQualified" class="vc-btn vc-btn-primary text-xs h-[38px] px-3 font-semibold flex items-center gap-1.5" title="Отправить подготовленные отклики по всем отобранным заказам">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                        <span>Отправить все</span>
+                    </button>
+
+                    <!-- Кнопка обновления списка -->
+                    <button type="button" onclick="loadPipelineOrders()" class="vc-btn vc-btn-secondary text-xs h-[38px] px-3" title="Обновить список заказов">
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                        <span class="hidden sm:inline">Обновить</span>
-                    </button>
-                    <button onclick="resetAndHarvestOrders()" id="btnResetHarvest" class="vc-btn vc-btn-secondary text-xs shrink-0 text-amber-300 hover:text-amber-200 border border-amber-500/30" title="Очистить старые заказы и собрать свежие последние 5 постов за сегодня">
-                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
-                        <span>Собрать за 24ч</span>
-                    </button>
-                    <button onclick="openResetModal()" id="btnResetAndCollect" class="vc-btn vc-btn-danger text-xs shrink-0" title="Очистить устаревшие очереди и запустить чистый сбор с начала сегодняшнего дня">
-                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                        <span>Сброс и сбор с сегодня</span>
                     </button>
                 </div>
             </div>
 
-            <!-- ПАНЕЛЬ РЕЖИМА АУТРИЧА (DRAFT vs FULL AUTO), ОТПРАВКИ И БОТ-СПАМА -->
-            <div class="vc-panel p-3.5 space-y-3 border-emerald-500/20 bg-gradient-to-r from-emerald-950/20 via-zinc-900/60 to-zinc-900/60">
-                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <span class="text-xs font-semibold text-zinc-300">Режим рассылки:</span>
-                        <div class="inline-flex rounded-lg p-0.5 bg-black/40 border border-white/10">
-                            <button type="button" id="btnModeDraft" onclick="setOutreachMode('draft')" class="px-2.5 py-1 rounded-md text-xs font-medium transition-all text-white bg-emerald-600 shadow-sm flex items-center gap-1.5">
-                                <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
-                                <span>Черновики (Draft)</span>
-                            </button>
-                            <button type="button" id="btnModeAuto" onclick="setOutreachMode('full_auto')" class="px-2.5 py-1 rounded-md text-xs font-medium transition-all text-zinc-400 hover:text-white flex items-center gap-1.5">
-                                <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-                                <span>Полный автомат (Full Auto)</span>
-                            </button>
-                        </div>
-                        <span id="outreachModeBadge" class="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">Проверка перед отправкой</span>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" id="btnBatchSend" onclick="batchSendOutreach()" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5" title="Массово отправить готовые черновики">
-                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                            <span>Отправить все черновики</span>
-                        </button>
-                        <button type="button" onclick="openPitchTemplateModal()" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5" title="Настроить текст и шаблон первого сообщения">
-                            <i data-lucide="file-edit" class="w-3.5 h-3.5 text-cyan-400"></i>
-                            <span>Шаблон отклика</span>
-                        </button>
-                        <button type="button" id="btnSpamReviews" onclick="openSpamReviewsModal()" class="vc-btn vc-btn-secondary text-xs flex items-center gap-1.5 text-zinc-300 border-zinc-700 hover:border-rose-500/50" title="Подозрительные боты и воронки-прокладки">
-                            <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-rose-400"></i>
-                            <span>Бот-прокладки</span>
-                            <span id="spamReviewsBadge" class="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500/20 text-rose-300 font-mono hidden">0</span>
-                        </button>
-                    </div>
-                </div>
-                <div id="outreachModeExplainer" class="text-[11px] text-zinc-400 flex items-center gap-1.5">
-                    <i data-lucide="info" class="w-3.5 h-3.5 text-cyan-400 shrink-0"></i>
-                    <span><b>Режим черновиков:</b> новые заказы генерируют персонализированный отклик с цитатой объявления и каналом. Вы можете проверить текст или отправить все в 1 клик.</span>
-                </div>
-            </div>
-
-            <!-- Селектор целевых ниш фаундера для этапа «Отобраны» (мультивыбор с аккордеоном) -->
-            <div class="vc-panel p-3 sm:p-4 space-y-2 border border-emerald-500/20 bg-gradient-to-r from-zinc-900/90 via-zinc-900/60 to-zinc-950">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <button type="button" onclick="toggleNichesAccordion()" class="flex items-center gap-2 text-left group cursor-pointer focus:outline-none">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
-                        <span class="font-bold text-white group-hover:text-emerald-300 transition">Целевые ниши для категории «Отобраны» (мультивыбор):</span>
-                        <i id="nichesAccordionIcon" data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 transition-transform duration-200"></i>
-                    </button>
-                    <div class="flex items-center gap-2 text-[11px] self-end sm:self-auto shrink-0">
-                        <span id="targetNichesCountBadge" class="text-emerald-400 font-mono font-semibold">загрузка...</span>
+            <!-- 3. Выпадающая шторка настройки целевых ниш (аккордеон, скрыт по умолчанию) -->
+            <div id="targetNichesDrawer" class="hidden vc-panel p-3.5 space-y-2 border-emerald-500/20 bg-zinc-950/70 transition-all">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-semibold text-white flex items-center gap-1.5">
+                        <i data-lucide="filter" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        <span>В «Отобраны» попадают только отмеченные ниши:</span>
+                    </span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="selectAllNiches(true)" class="text-[11px] text-cyan-400 hover:underline">Выбрать все</button>
                         <span class="text-zinc-600">•</span>
-                        <button onclick="selectAllTargetNiches()" class="text-zinc-400 hover:text-white underline">Все</button>
-                        <span class="text-zinc-600">|</span>
-                        <button onclick="clearTargetNiches()" class="text-zinc-400 hover:text-white underline">Сбросить</button>
+                        <button type="button" onclick="selectAllNiches(false)" class="text-[11px] text-zinc-400 hover:underline">Снять все</button>
                     </div>
                 </div>
-                <div class="text-[11px] text-zinc-400">В «Отобраны» попадают только выбранные целевые ниши. Заявки отключенных рубрик можно смотреть через фильтр «Все ниши рынка» выше.</div>
-                <div id="targetNichesContainer" class="flex flex-wrap gap-1.5 pt-0.5 transition-all">
-                    <!-- Генерируются динамически: интерактивные пиллы ниш с чекбоксами -->
+                <div id="targetNichesContainer" class="flex flex-wrap gap-1.5 pt-1">
+                    <!-- Динамически заполняется пиллами ниш -->
                 </div>
             </div>
 
-            <!-- Сегментированная панель 6 этапов воронки (VibeCode Tabs Bar) -->
-            <div class="w-full overflow-x-auto pb-1 -mx-1 px-1">
-                <div class="vc-tabs-bar min-w-max">
-                    <button id="stageBtn_new" onclick="switchPipelineStage('new')" class="vc-tab-btn active">
-                        <i data-lucide="inbox" class="w-4 h-4 text-cyan-400 shrink-0"></i>
-                        <span>Новые</span>
-                        <span id="badgeStage_new" class="vc-badge vc-badge-cyan">0</span>
-                    </button>
-                    <button id="stageBtn_qualified" onclick="switchPipelineStage('qualified')" class="vc-tab-btn">
-                        <i data-lucide="star" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-                        <span>Отобраны</span>
-                        <span id="badgeStage_qualified" class="vc-badge vc-badge-emerald">0</span>
-                    </button>
-                    <button id="stageBtn_review" onclick="switchPipelineStage('review')" class="vc-tab-btn">
-                        <i data-lucide="alert-circle" class="w-4 h-4 text-amber-400 shrink-0"></i>
-                        <span>На модерации</span>
-                        <span id="badgeStage_review" class="vc-badge vc-badge-amber">0</span>
-                    </button>
-                    <button id="stageBtn_sent" onclick="switchPipelineStage('sent')" class="vc-tab-btn">
-                        <i data-lucide="send" class="w-4 h-4 text-indigo-400 shrink-0"></i>
-                        <span>Откликнулись</span>
-                        <span id="badgeStage_sent" class="vc-badge vc-badge-indigo">0</span>
-                    </button>
-                    <button id="stageBtn_replied" onclick="switchPipelineStage('replied')" class="vc-tab-btn">
-                        <i data-lucide="message-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-                        <span>Ответ</span>
-                        <span id="badgeStage_replied" class="vc-badge vc-badge-emerald">0</span>
-                    </button>
-                    <button id="stageBtn_spam" onclick="switchPipelineStage('spam')" class="vc-tab-btn">
-                        <i data-lucide="shield-alert" class="w-4 h-4 text-rose-400 shrink-0"></i>
-                        <span>Спам</span>
-                        <span id="badgeStage_spam" class="vc-badge vc-badge-rose">0</span>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Информационный баннер текущего этапа воронки -->
-            <div id="stageBanner" class="vc-panel p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+            <!-- 4. Информационный баннер текущего этапа воронки -->
+            <div id="stageBanner" class="vc-panel p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs">
                 <div class="flex items-center gap-2.5">
-                    <span id="stageBannerIcon" class="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0"></span>
-                    <span id="stageBannerTitle" class="font-bold text-white">Новые:</span>
-                    <span id="stageBannerDesc" class="text-zinc-400">Все входящие заказы и вакансии из каналов мониторинга.</span>
+                    <span id="stageBannerIcon" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+                    <span id="stageBannerTitle" class="font-bold text-white">Отобраны:</span>
+                    <span id="stageBannerDesc" class="text-zinc-400">Готовые лиды с высоким скорингом и контактом заказчика.</span>
                 </div>
                 <div id="stageBannerActions" class="flex items-center gap-2 self-end sm:self-auto shrink-0">
                     <!-- Динамические быстрые действия для этапа -->
                 </div>
             </div>
 
-            <!-- Список карточек заказов -->
             <div id="pendingList" class="space-y-3">
                 <div class="vc-panel p-8 text-center text-zinc-500">
                     <div class="w-12 h-12 rounded-full bg-zinc-800/60 border border-white/5 flex items-center justify-center mx-auto mb-3 text-zinc-400">
@@ -4548,46 +4515,46 @@
         // ==========================================
         // ВОРОНКА И ОЧЕРЕДЬ ЗАКАЗОВ (6 ЭТАПОВ)
         // ==========================================
-        let currentPipelineStage = 'new';
+        let currentPipelineStage = 'qualified';
         let currentNicheFilter = 'all';
         let currentSearchQuery = '';
         let currentDialogOrderId = null;
         let searchDebounceTimeout = null;
 
         const STAGE_CONFIG = {
-            new: {
-                title: 'Новые заказы (весь входящий поток)',
-                desc: 'Все обнаруженные заказы и вакансии из мониторинга каналов и доноров.',
-                color: 'bg-cyan-400',
-                badgeClass: 'vc-badge-cyan'
-            },
             qualified: {
-                title: 'Отобранные целевые заказы',
-                desc: 'Прошли скоринг (score ≥ 70), определена ниша рынка и найден прямой контакт заказчика.',
+                title: 'Отобранные заказы',
+                desc: 'Высокий скоринг, выбранная ниша и прямой контакт. Готовы к отправке отклика.',
                 color: 'bg-emerald-400',
                 badgeClass: 'vc-badge-emerald'
             },
-            review: {
-                title: 'На модерации (сомнения системы, требуют ручной проверки)',
-                desc: 'Низкий скоринг, не определена ниша рынка или подозрительно низкий чек. Требуют твоего ручного решения.',
-                color: 'bg-amber-400',
-                badgeClass: 'vc-badge-amber'
-            },
             sent: {
-                title: 'Откликнулись (питч отправлен)',
-                desc: 'Заказы, по которым отправлен персональный отклик в ЛС через аккаунты аутрич-пула.',
+                title: 'Откликнулись',
+                desc: 'Заказы, по которым отправлен отклик в Telegram. Ожидаем ответ заказчика.',
                 color: 'bg-indigo-400',
                 badgeClass: 'vc-badge-indigo'
             },
             replied: {
-                title: 'Ответ заказчика (лиды в диалоге)',
-                desc: 'Заказчики, которые ответили на питч. Кликните «Посмотреть диалог» для перехода в чат.',
+                title: 'Диалоги',
+                desc: 'Заказчик вышел на связь! Откройте чат для обсуждения деталей.',
                 color: 'bg-emerald-400 animate-pulse',
                 badgeClass: 'vc-badge-emerald'
             },
+            review: {
+                title: 'На проверке',
+                desc: 'Требуется ручное подтверждение рубрики или контакта перед отправкой.',
+                color: 'bg-amber-400',
+                badgeClass: 'vc-badge-amber'
+            },
+            new: {
+                title: 'Все новые',
+                desc: 'Полный входящий поток вакансий и заказов со всех каналов.',
+                color: 'bg-zinc-400',
+                badgeClass: 'vc-badge-zinc'
+            },
             spam: {
-                title: 'Спам и биржи-прокладки',
-                desc: 'Отсеяно 0-token фильтром: реферальные боты, биржи-прокладки, курсовые и нецелевой спам.',
+                title: 'Спам и биржи',
+                desc: 'Отфильтрованные каналы-прокладки, рефералки и боты.',
                 color: 'bg-rose-400',
                 badgeClass: 'vc-badge-rose'
             }
@@ -4913,6 +4880,102 @@
             }
         }
 
+        
+        // --- UX Хелперы и Undo-система ---
+        let pitchSaveDebounceTimers = {};
+
+        function onPitchInput(id, value) {
+            const statusEl = document.getElementById(`pitchStatus_${id}`);
+            if (statusEl) {
+                statusEl.innerHTML = `<span class="text-zinc-500">Сохранение...</span>`;
+            }
+            clearTimeout(pitchSaveDebounceTimers[id]);
+            pitchSaveDebounceTimers[id] = setTimeout(async () => {
+                try {
+                    await fetch(`/api/orders/${id}/save-pitch`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ pitch: value })
+                    });
+                    if (statusEl) {
+                        statusEl.innerHTML = `<span class="text-emerald-400 font-semibold flex items-center gap-1"><i data-lucide="check" class="w-3 h-3"></i>Сохранено</span>`;
+                        lucide.createIcons();
+                    }
+                } catch (e) {
+                    if (statusEl) statusEl.innerHTML = `<span class="text-rose-400">Ошибка</span>`;
+                }
+            }, 500);
+        }
+
+        function showUndoToast(message, undoCallback, duration = 6000) {
+            let container = document.getElementById('globalToastContainer');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'globalToastContainer';
+                container.className = 'fixed bottom-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4';
+                document.body.appendChild(container);
+            }
+            const toast = document.createElement('div');
+            toast.className = 'p-3 rounded-xl border border-white/10 bg-zinc-900/95 backdrop-blur-md shadow-2xl text-xs flex items-center justify-between gap-3 pointer-events-auto transition-all duration-300 transform translate-y-2 opacity-0 text-zinc-200';
+            toast.innerHTML = `
+                <span class="truncate">${escapeHtml(message)}</span>
+                <button type="button" class="vc-btn vc-btn-secondary text-[11px] py-1 px-2.5 text-amber-300 border-amber-500/30 hover:border-amber-500/60 font-semibold shrink-0">
+                    Отменить
+                </button>
+            `;
+            const btn = toast.querySelector('button');
+            let undone = false;
+            btn.onclick = async () => {
+                if (undone) return;
+                undone = true;
+                toast.remove();
+                if (undoCallback) await undoCallback();
+            };
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                if (!undone && toast.parentNode) {
+                    toast.classList.add('opacity-0', 'translate-y-2');
+                    setTimeout(() => toast.remove(), 300);
+                }
+            }, duration);
+        }
+
+        function toggleTargetNichesDrawer() {
+            const drawer = document.getElementById('targetNichesDrawer');
+            const icon = document.getElementById('iconNichesChevron');
+            if (!drawer) return;
+            const isHidden = drawer.classList.contains('hidden');
+            if (isHidden) {
+                drawer.classList.remove('hidden');
+                if (icon) icon.classList.add('rotate-180');
+            } else {
+                drawer.classList.add('hidden');
+                if (icon) icon.classList.remove('rotate-180');
+            }
+        }
+
+        function selectAllNiches(selectState) {
+            const container = document.getElementById('targetNichesContainer');
+            if (!container) return;
+            const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+            checkboxes.forEach(cb => {
+                cb.checked = selectState;
+            });
+            saveTargetNichesFromUI();
+        }
+
+        function clearOrderSearch() {
+            const input = document.getElementById('orderSearchInput');
+            const btnClear = document.getElementById('btnClearSearch');
+            if (input) {
+                input.value = '';
+                currentSearchQuery = '';
+            }
+            if (btnClear) btnClear.classList.add('hidden');
+            loadPipelineOrders();
+        }
+
         function switchPipelineStage(stage) {
             currentPipelineStage = stage;
 
@@ -5064,98 +5127,159 @@
                 } catch (e) {}
             }
 
-            // Формирование кнопок в зависимости от этапа воронки
+            // Формирование действий и контента в зависимости от этапа воронки
             let actionButtonsHtml = '';
             let extraContentHtml = '';
 
-            if (stage === 'new') {
-                actionButtonsHtml = `
-                    <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-secondary text-xs text-emerald-400 border-emerald-500/30 hover:border-emerald-500/60" title="Одобрить и переместить в отобранные">
-                        <i data-lucide="star" class="w-3.5 h-3.5"></i>
-                        <span>В отобранные</span>
-                    </button>
-                    <button onclick="moveOrderStage(${o.id}, 'review')" class="vc-btn vc-btn-secondary text-xs text-amber-400 border-amber-500/30 hover:border-amber-500/60" title="Отправить на ручную проверку">
-                        <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
-                        <span>На проверку</span>
-                    </button>
-                    ${tgUsername ? `
-                    <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-ghost text-xs text-zinc-300 hover:text-white" title="Открыть диалог в Telegram">
-                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                        <span>В Telegram</span>
-                    </a>
-                    ` : (numericUserId ? `
-                    <a href="tg://user?id=${numericUserId}" class="vc-btn vc-btn-ghost text-xs text-cyan-300 hover:text-white border border-cyan-500/20" title="Открыть диалог в приложении Telegram по ID">
-                        <i data-lucide="user" class="w-3.5 h-3.5"></i>
-                        <span>В Telegram (ID)</span>
-                    </a>
-                    ` : '')}
-                    <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-danger text-xs" title="Переместить в спам">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                        <span>В спам</span>
-                    </button>
-                `;
-            } else if (stage === 'qualified') {
+            if (stage === 'qualified') {
                 const draftPitch = (o.proposed_pitch && o.proposed_pitch.trim()) 
                     ? o.proposed_pitch 
                     : buildClientPitchFallback(o.raw_text, o.source_channel);
 
                 extraContentHtml = `
-                    <div class="p-3.5 rounded-xl bg-zinc-900/80 border border-white/10 space-y-2">
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-zinc-900/90 border border-white/10 space-y-2">
                         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span class="flex items-center gap-1.5 text-emerald-400 font-semibold">
                                 <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
                                 <span>Черновик отклика в ЛС:</span>
                             </span>
                             <div class="flex items-center gap-2">
-                                <button type="button" onclick="regenerateOrderPitch(${o.id})" class="vc-btn vc-btn-ghost text-[11px] text-cyan-300 hover:text-cyan-200 py-0.5 px-2 h-auto" title="Перегенерировать питч по актуальному шаблону">
+                                <button type="button" onclick="regenerateOrderPitch(${o.id})" class="vc-btn vc-btn-ghost text-[11px] text-cyan-300 hover:text-cyan-200 py-1 px-2 min-h-[32px]" title="Сгенерировать новый вариант отклика с цитатой">
                                     <i data-lucide="refresh-cw" class="w-3 h-3"></i>
                                     <span>Перегенерировать</span>
                                 </button>
-                                <button type="button" onclick="copyPitchText(${o.id})" class="vc-btn vc-btn-ghost text-[11px] text-zinc-300 hover:text-white py-0.5 px-2 h-auto" title="Скопировать текст отклика">
+                                <button type="button" onclick="copyPitchText(${o.id}, this)" class="vc-btn vc-btn-ghost text-[11px] text-zinc-300 hover:text-white py-1 px-2.5 min-h-[32px]" title="Скопировать текст отклика">
                                     <i data-lucide="copy" class="w-3 h-3"></i>
                                     <span>Копировать</span>
                                 </button>
-                                <span class="text-[10px] text-zinc-500">Автосохранение</span>
+                                <span id="pitchStatus_${o.id}" class="text-[11px] text-zinc-500 font-mono">Автосохранение</span>
                             </div>
                         </div>
-                        <textarea id="pitch_${o.id}" rows="5" class="vc-input w-full text-xs sm:text-sm font-sans leading-relaxed resize-y min-h-[110px]" onchange="saveOrderPitch(${o.id}, this.value)" placeholder="Введите текст отклика...">${escapeHtml(draftPitch)}</textarea>
+                        <textarea id="pitch_${o.id}" rows="4" class="vc-input w-full text-xs sm:text-sm font-sans leading-relaxed resize-y min-h-[96px]" oninput="onPitchInput(${o.id}, this.value)" placeholder="Введите текст отклика...">${escapeHtml(draftPitch)}</textarea>
                     </div>
                 `;
+
                 actionButtonsHtml = `
-                    <button onclick="approveOrder(${o.id})" class="vc-btn vc-btn-primary text-xs font-semibold" title="Отправить подготовленный отклик заказчику через систему аутрича">
-                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                        <span>🚀 Отправить отклик</span>
-                    </button>
-                    <button onclick="openChangeNicheModal(${o.id}, '${escapeHtml(o.market_niche || '')}')" class="vc-btn vc-btn-secondary text-xs text-cyan-300 border-cyan-500/30 hover:border-cyan-500/60" title="Сменить рубрику и обучить AI">
-                        <i data-lucide="tag" class="w-3.5 h-3.5"></i>
-                        <span>Сменить рубрику</span>
-                    </button>
-                    <button onclick="moveOrderStage(${o.id}, 'review')" class="vc-btn vc-btn-secondary text-xs text-amber-400 border-amber-500/30 hover:border-amber-500/60" title="Вернуть на ручную проверку">
-                        <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
-                        <span>На проверку</span>
-                    </button>
-                    <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-danger text-xs" title="В спам">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                        <span>В спам</span>
-                    </button>
-                    ${tgUsername ? `
-                    <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-ghost text-xs text-zinc-300 hover:text-white" title="Открыть диалог в Telegram">
-                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                        <span>В Telegram (${cleanContact})</span>
-                    </a>
-                    ` : (numericUserId ? `
-                    <a href="tg://user?id=${numericUserId}" class="vc-btn vc-btn-ghost text-xs text-cyan-300 hover:text-white" title="Открыть диалог в Telegram по ID">
-                        <i data-lucide="user" class="w-3.5 h-3.5"></i>
-                        <span>В TG (ID: ${numericUserId})</span>
-                    </a>
-                    ` : '')}
+                    <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                        <button onclick="approveOrder(${o.id}, this)" class="vc-btn vc-btn-primary min-h-[42px] px-4 font-semibold text-xs sm:text-sm flex-1 sm:flex-initial" title="Отправить персонализированный отклик через Telegram-пул аутрича">
+                            <i data-lucide="send" class="w-4 h-4"></i>
+                            <span>🚀 Отправить отклик</span>
+                        </button>
+                        <button onclick="markOrderSent(${o.id}, this)" class="vc-btn vc-btn-secondary min-h-[42px] px-3.5 text-xs text-indigo-300 border-indigo-500/30 hover:border-indigo-500/60" title="Если написали заказчику вручную в Telegram — отметить отправленным">
+                            <i data-lucide="check" class="w-4 h-4 text-indigo-400"></i>
+                            <span>Уже написал</span>
+                        </button>
+                        ${tgUsername ? `
+                        <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-secondary min-h-[42px] px-3.5 text-xs text-cyan-300 border-cyan-500/30 hover:border-cyan-500/60" title="Открыть диалог с автором в приложении Telegram">
+                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                            <span>В Telegram</span>
+                        </a>
+                        ` : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5 ml-auto">
+                        <button onclick="openChangeNicheModal(${o.id}, '${escapeHtml(o.market_niche || '')}')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-zinc-200" title="Сменить рубрику и обучить AI">
+                            <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Рубрика</span>
+                        </button>
+                        <button onclick="moveOrderStage(${o.id}, 'review')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-amber-400/80 hover:text-amber-300" title="Переместить на ручную проверку">
+                            <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">На проверку</span>
+                        </button>
+                        <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400/80 hover:text-rose-300 hover:bg-rose-500/10" title="В спам">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                `;
+            } else if (stage === 'sent') {
+                const replyText = o.sent_pitch || o.proposed_pitch;
+                const senderBadge = o.assigned_account_name ? `
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 text-xs font-mono">
+                        <i data-lucide="send" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        <span>Отправлено с аккаунта: <b class="text-white">${escapeHtml(o.assigned_account_name)}</b></span>
+                    </div>
+                ` : '';
+
+                extraContentHtml = `
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-indigo-950/20 border border-indigo-500/20 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="flex items-center gap-1.5 text-indigo-300 font-semibold">
+                                <i data-lucide="check-check" class="w-3.5 h-3.5 text-indigo-400"></i>
+                                <span>Отправленный отклик в ЛС:</span>
+                            </span>
+                            ${senderBadge}
+                        </div>
+                        <p class="text-zinc-200 font-sans text-xs sm:text-sm leading-relaxed whitespace-pre-wrap select-text bg-black/30 p-2.5 rounded-lg border border-white/5">${escapeHtml(replyText || 'Здравствуйте! Увидел ваше объявление, готов взяться за проект.')}</p>
+                    </div>
+                `;
+
+                actionButtonsHtml = `
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="simulateOrderReply(${o.id})" class="vc-btn vc-btn-secondary min-h-[42px] px-3.5 text-xs text-cyan-400 border-cyan-500/30 hover:border-cyan-500/60" title="Симулировать получение входящего ответа заказчика в Telegram">
+                            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                            <span>Тест: Имитировать ответ</span>
+                        </button>
+                        <button onclick="openDialogModal(${o.id})" class="vc-btn vc-btn-secondary min-h-[42px] px-3.5 text-xs" title="Открыть диалог">
+                            <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+                            <span>История переписки</span>
+                        </button>
+                        ${tgUsername ? `
+                        <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-ghost min-h-[42px] px-3 text-xs text-zinc-300 hover:text-white" title="Открыть в Telegram">
+                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                            <span>В Telegram</span>
+                        </a>
+                        ` : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5 ml-auto">
+                        <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-emerald-300" title="Вернуть в отобранные">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">В отобранные</span>
+                        </button>
+                        <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400/80 hover:text-rose-300" title="В спам">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                `;
+            } else if (stage === 'replied') {
+                const replyText = o.replied_message_text || o.clean_text;
+                extraContentHtml = `
+                    <div class="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 space-y-2">
+                        <div class="flex items-center justify-between text-xs text-emerald-400 font-semibold">
+                            <span class="flex items-center gap-1.5">
+                                <i data-lucide="message-circle" class="w-4 h-4"></i>
+                                <span>Входящий ответ от заказчика:</span>
+                            </span>
+                            <span class="vc-badge vc-badge-emerald py-0 px-2 text-[10px]">Лид в диалоге</span>
+                        </div>
+                        <p class="text-white font-medium font-sans text-xs sm:text-sm leading-relaxed whitespace-pre-wrap bg-black/40 p-2.5 rounded-lg border border-white/10 select-text">${escapeHtml(replyText || 'Здравствуйте! Готов обсудить сотрудничество.')}</p>
+                    </div>
+                `;
+
+                actionButtonsHtml = `
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="openDialogModal(${o.id})" class="vc-btn vc-btn-primary min-h-[42px] px-4 text-xs sm:text-sm font-semibold">
+                            <i data-lucide="message-square" class="w-4 h-4"></i>
+                            <span>💬 Открыть диалог</span>
+                        </button>
+                        ${tgUsername ? `
+                        <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-secondary min-h-[42px] px-3.5 text-xs text-cyan-300 border-cyan-500/30 hover:border-cyan-500/60" title="Открыть диалог в Telegram">
+                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                            <span>Открыть в TG (@${escapeHtml(tgUsername)})</span>
+                        </a>
+                        ` : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5 ml-auto">
+                        <button onclick="markOrderSpamBot(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400 hover:bg-rose-500/10" title="Если ответ от рекламного бота-прокладки">
+                            <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Спам-бот</span>
+                        </button>
+                    </div>
                 `;
             } else if (stage === 'review') {
                 extraContentHtml = `
-                    <div class="flex flex-wrap items-center justify-between gap-2.5 p-2.5 rounded-xl bg-zinc-900/50 border border-white/5 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-zinc-900/60 border border-white/10 text-xs">
                         <div class="flex items-center gap-2">
-                            <span class="text-zinc-400">Ниша рынка:</span>
-                            <select id="nicheSelect_${o.id}" onchange="updateCardNiche(${o.id}, this.value)" class="vc-input text-xs py-1">
+                            <span class="text-zinc-400">Назначить рубрику:</span>
+                            <select onchange="changeOrderNicheFast(${o.id}, this.value)" class="vc-input text-xs py-1 h-[34px]">
                                 <option value="Разработка ботов" ${o.market_niche === 'Разработка ботов' ? 'selected' : ''}>Разработка ботов</option>
                                 <option value="Программирование & Кодинг" ${o.market_niche === 'Программирование & Кодинг' ? 'selected' : ''}>Программирование & Кодинг</option>
                                 <option value="Разработка сайтов & Web-дизайн" ${o.market_niche === 'Разработка сайтов & Web-дизайн' ? 'selected' : ''}>Разработка сайтов & Web-дизайн</option>
@@ -5184,156 +5308,86 @@
                         </div>
                     </div>
                 `;
-                actionButtonsHtml = `
-                    <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-secondary text-xs text-emerald-400 border-emerald-500/30 hover:border-emerald-500/60">
-                        <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                        <span>Одобрить (В отобранные)</span>
-                    </button>
-                    <button onclick="approveOrder(${o.id})" class="vc-btn vc-btn-primary text-xs">
-                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                        <span>Отправить питч</span>
-                    </button>
-                    <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-danger text-xs">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                        <span>В спам</span>
-                    </button>
-                `;
-            } else if (stage === 'sent') {
-                const senderBadge = o.assigned_account_name ? `
-                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 text-xs font-mono">
-                        <i data-lucide="send" class="w-3.5 h-3.5 text-indigo-400"></i>
-                        <span>Отправлено с аккаунта: <b class="text-white">${escapeHtml(o.assigned_account_name)}</b></span>
-                    </div>
-                ` : '';
 
-                extraContentHtml = `
-                    <div class="p-3 rounded-xl bg-zinc-900/60 border border-indigo-500/20 space-y-2 text-xs">
-                        <div class="text-[10px] uppercase font-mono text-indigo-400 flex items-center justify-between flex-wrap gap-1">
-                            <span class="flex items-center gap-1.5">
-                                <i data-lucide="send" class="w-3 h-3"></i>
-                                <span>Отправленный отклик в ЛС:</span>
-                            </span>
-                            <span>${o.sent_at ? new Date(o.sent_at).toLocaleTimeString() : 'Отправлено'}</span>
-                        </div>
-                        <p class="text-zinc-300 italic font-sans whitespace-pre-wrap">${escapeHtml(o.sent_pitch || o.proposed_pitch || 'Питч отправлен заказчику в ЛС')}</p>
-                        ${senderBadge}
+                actionButtonsHtml = `
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-primary min-h-[42px] px-4 text-xs font-semibold">
+                            <i data-lucide="check" class="w-4 h-4"></i>
+                            <span>Одобрить (В отобранные)</span>
+                        </button>
+                        <button onclick="approveOrder(${o.id}, this)" class="vc-btn vc-btn-secondary min-h-[42px] px-3.5 text-xs text-emerald-400 border-emerald-500/30 hover:border-emerald-500/60">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                            <span>Отправить отклик</span>
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1.5 ml-auto">
+                        <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400 hover:bg-rose-500/10" title="В спам">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">В спам</span>
+                        </button>
                     </div>
                 `;
+            } else if (stage === 'new') {
                 actionButtonsHtml = `
-                    <button onclick="simulateOrderReply(${o.id})" class="vc-btn vc-btn-secondary text-xs text-cyan-400 border-cyan-500/30 hover:border-cyan-500/60" title="Симулировать ответ заказчика для теста">
-                        <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
-                        <span>💬 Заказчик ответил</span>
-                    </button>
-                    <button onclick="openDialogModal(${o.id})" class="vc-btn vc-btn-secondary text-xs">
-                        <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
-                        <span>Открыть диалог</span>
-                    </button>
-                    <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-ghost text-xs text-rose-400">
-                        <span>В спам</span>
-                    </button>
-                `;
-            } else if (stage === 'replied') {
-                const replyText = o.replied_message_text || '';
-                const isBotSpam = (o.status === 'SCAM_PROCLADKA') ||
-                                  (o.score_reason && o.score_reason.toLowerCase().includes('спам-бот')) ||
-                                  /(@[a-zA-Z0-9_]*bot|t\.me\/[a-zA-Z0-9_]*bot|вакансия здесь размещена|переходи в бота|подписаться на бота|key:)/i.test(replyText);
-
-                if (isBotSpam) {
-                    extraContentHtml = `
-                        <div class="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-2 text-xs">
-                            <div class="flex items-center justify-between text-[11px] text-rose-400 font-mono">
-                                <span class="flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-rose-400 animate-ping"></span>
-                                    <b>⚠️ Подозрение на спам-бота / прокладку:</b>
-                                </span>
-                                <span>${o.replied_at ? new Date(o.replied_at).toLocaleTimeString() : 'Только что'}</span>
-                            </div>
-                            <p class="text-rose-100 font-medium font-sans leading-relaxed whitespace-pre-wrap">${escapeHtml(replyText || 'Заказчик прислал ссылку на Telegram-бота')}</p>
-                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-rose-500/20 text-[11px]">
-                                <span class="text-rose-300 font-mono text-[10.5px]">🛑 ${escapeHtml(o.score_reason || 'В ответе обнаружен Telegram-бот')}</span>
-                                <button onclick="markOrderSpamBot(${o.id})" class="vc-btn vc-btn-danger text-xs py-1 px-2.5 flex items-center gap-1.5">
-                                    <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
-                                    <span>В спам (Заблокировать)</span>
-                                </button>
-                            </div>
-                        </div>
-                    `;
-                } else {
-                    extraContentHtml = `
-                        <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1.5 text-xs">
-                            <div class="flex items-center justify-between text-[11px] text-emerald-400 font-mono">
-                                <span class="flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                                    <b>Ответ заказчика:</b>
-                                </span>
-                                <span>${o.replied_at ? new Date(o.replied_at).toLocaleTimeString() : 'Только что'}</span>
-                            </div>
-                            <p class="text-white font-medium font-sans leading-relaxed whitespace-pre-wrap">${escapeHtml(replyText || 'Здравствуйте! Увидел ваш отклик, интересное предложение. Какая стоимость и сроки?')}</p>
-                        </div>
-                    `;
-                }
-
-                actionButtonsHtml = `
-                    <button onclick="openDialogModal(${o.id})" class="vc-btn vc-btn-primary text-xs">
-                        <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
-                        <span>💬 Посмотреть диалог</span>
-                    </button>
-                    ${tgUsername ? `
-                        <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-secondary text-xs text-emerald-400 border-emerald-500/30 hover:border-emerald-500/60">
-                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                            <span>Открыть в Telegram</span>
-                            <i data-lucide="external-link" class="w-3 h-3 opacity-70"></i>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-primary min-h-[42px] px-3.5 text-xs font-semibold" title="Одобрить и переместить в отобранные">
+                            <i data-lucide="star" class="w-4 h-4"></i>
+                            <span>В отобранные</span>
+                        </button>
+                        <button onclick="moveOrderStage(${o.id}, 'review')" class="vc-btn vc-btn-secondary min-h-[42px] px-3.5 text-xs text-amber-400 border-amber-500/30 hover:border-amber-500/60" title="Отправить на проверку">
+                            <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+                            <span>На проверку</span>
+                        </button>
+                        ${tgUsername ? `
+                        <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-ghost min-h-[42px] px-3 text-xs text-zinc-300 hover:text-white" title="Открыть диалог в Telegram">
+                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                            <span>В Telegram</span>
                         </a>
-                    ` : (numericUserId ? `
-                        <a href="tg://user?id=${numericUserId}" class="vc-btn vc-btn-secondary text-xs text-cyan-400 border-cyan-500/30 hover:border-cyan-500/60">
-                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                            <span>Открыть в Telegram (ID: ${numericUserId})</span>
-                            <i data-lucide="external-link" class="w-3 h-3 opacity-70"></i>
-                        </a>
-                    ` : '')}
-                    <button onclick="markOrderSpamBot(${o.id})" class="vc-btn vc-btn-danger text-xs ml-auto" title="Пометить как спам-бота и заблокировать заказчика">
-                        <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
-                        <span>В спам</span>
-                    </button>
+                        ` : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5 ml-auto">
+                        <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400 hover:bg-rose-500/10" title="Переместить в спам">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
                 `;
             } else if (stage === 'spam') {
                 extraContentHtml = `
-                    <div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300 font-mono">
-                        🛑 Причина отсева: ${escapeHtml(o.score_reason || 'Биржа-прокладка или нецелевой спам')}
+                    <div class="p-2.5 rounded-lg bg-rose-950/20 border border-rose-500/20 text-xs text-rose-300 font-mono flex items-center justify-between">
+                        <span>Причина: ${escapeHtml(o.score_reason || 'Отклонено как спам/прокладка')}</span>
                     </div>
                 `;
+
                 actionButtonsHtml = `
-                    <button onclick="moveOrderStage(${o.id}, 'new')" class="vc-btn vc-btn-secondary text-xs">
-                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                        <span>↩️ Восстановить (В новые)</span>
-                    </button>
-                    <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-secondary text-xs text-emerald-400 border-emerald-500/30">
-                        <i data-lucide="star" class="w-3.5 h-3.5"></i>
-                        <span>В отобранные</span>
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-secondary min-h-[42px] px-3.5 text-xs text-emerald-400 border-emerald-500/30 hover:border-emerald-500/60" title="Восстановить в отобранные">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                            <span>Восстановить</span>
+                        </button>
+                        <button onclick="moveOrderStage(${o.id}, 'new')" class="vc-btn vc-btn-ghost min-h-[42px] px-3 text-xs text-zinc-400 hover:text-white">
+                            <span>В новые</span>
+                        </button>
+                    </div>
                 `;
             }
 
             return `
-                <div class="vc-panel p-4 sm:p-5 space-y-3.5 transition hover:border-white/15">
+                <div id="order_card_${o.id}" class="vc-panel p-3.5 sm:p-4 space-y-3 transition-all duration-200 hover:border-white/20">
                     <!-- Шапка карточки -->
-                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                        <div class="space-y-1.5 min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="vc-badge font-mono font-bold text-xs bg-cyan-950/80 text-cyan-300 border border-cyan-500/30 select-all cursor-pointer hover:bg-cyan-900/60 hover:border-cyan-400 transition" title="Номер заказа (кликните, чтобы скопировать)" onclick="navigator.clipboard.writeText('#${o.id}'); showToast('Номер #${o.id} скопирован'); event.stopPropagation();">#${o.id}</span>
-                                <span class="vc-badge vc-badge-cyan font-mono">${escapeHtml(o.source_channel)}</span>
-                                ${o.donor_channel_title ? `<span class="vc-badge vc-badge-zinc text-[10px]" title="Первоисточник пересылки">Донор: ${escapeHtml(o.donor_channel_title)}</span>` : ''}
-                                ${o.post_url ? `
-                                    <a href="${escapeHtml(o.post_url)}" target="_blank" rel="noopener noreferrer" class="vc-badge vc-badge-cyan hover:brightness-125 transition inline-flex items-center gap-1 cursor-pointer" title="Открыть оригинальный пост в Telegram для проверки">
-                                        <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
-                                        <span>🔗 Пост в TG</span>
-                                    </a>
-                                ` : ''}
-                                <button type="button" onclick="openChangeNicheModal(${o.id}, '${escapeHtml(o.market_niche || '')}')" class="vc-badge ${nicheBadgeClass} font-mono cursor-pointer hover:brightness-125 transition inline-flex items-center gap-1" title="Нажмите, чтобы сменить рубрику и обучить AI">
-                                    <span>🏷️ ${escapeHtml(o.market_niche || 'Разработка')}</span>
-                                    <i data-lucide="edit-2" class="w-2.5 h-2.5 opacity-60"></i>
-                                </button>
-                                <span class="vc-badge vc-badge-neutral font-mono font-medium">${budgetDisplay}</span>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/5 pb-3">
+                        <div class="space-y-1.5 flex-1 min-w-0">
+                            <!-- Теги и метаданные -->
+                            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span class="font-mono text-zinc-400 font-semibold">#${o.id}</span>
+                                <span class="vc-badge ${nicheBadgeClass} text-[11px] font-medium truncate max-w-[200px]">
+                                    ${escapeHtml(o.market_niche || 'Не определена')}
+                                </span>
+                                <span class="vc-badge vc-badge-zinc text-[11px] truncate max-w-[150px]" title="Канал-источник">
+                                    <i data-lucide="radio" class="w-3 h-3 inline mr-1 text-emerald-400"></i>${escapeHtml(o.source_channel)}
+                                </span>
+                                <span class="vc-badge vc-badge-amber text-[11px] font-mono">
+                                    💰 ${escapeHtml(budgetDisplay)}
+                                </span>
                                 ${o.assigned_account_name ? `<span class="vc-badge vc-badge-indigo font-mono text-[11px]" title="Telegram аккаунт отправителя"><i data-lucide="user-check" class="w-3 h-3 inline mr-1"></i>${escapeHtml(o.assigned_account_name)}</span>` : ''}
                             </div>
 
@@ -5341,43 +5395,29 @@
                             <div class="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
                                 <span class="text-zinc-400">Заказчик:</span>
                                 ${tgUsername ? `
-                                    <div class="inline-flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-lg text-emerald-400 font-mono font-semibold">
-                                        <i data-lucide="user" class="w-3 h-3"></i>
+                                    <div class="inline-flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-lg text-emerald-400 font-mono font-semibold">
+                                        <i data-lucide="user" class="w-3.5 h-3.5"></i>
                                         <a href="https://t.me/${tgUsername}" target="_blank" rel="noopener noreferrer" class="hover:underline flex items-center gap-1">
                                             <span>@${escapeHtml(tgUsername)}</span>
                                             <i data-lucide="external-link" class="w-2.5 h-2.5 opacity-60"></i>
                                         </a>
                                     </div>
-                                    <button onclick="copyContact('@${escapeHtml(tgUsername)}')" class="text-zinc-500 hover:text-zinc-300 transition p-0.5" title="Скопировать контакт">
-                                        <i data-lucide="copy" class="w-3 h-3"></i>
+                                    <button onclick="copyContact('@${escapeHtml(tgUsername)}', this)" class="vc-btn vc-btn-ghost text-xs p-1 h-auto text-zinc-400 hover:text-white" title="Скопировать контакт">
+                                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                                     </button>
                                 ` : (numericUserId ? `
-                                    <div class="inline-flex items-center gap-1.5 bg-cyan-500/10 border border-cyan-500/25 px-2 py-0.5 rounded-lg text-cyan-300 font-mono font-medium" title="Telegram User ID (у пользователя не задан @username в настройках)">
-                                        <i data-lucide="user" class="w-3 h-3 text-cyan-400"></i>
+                                    <div class="inline-flex items-center gap-1.5 bg-cyan-500/10 border border-cyan-500/25 px-2.5 py-1 rounded-lg text-cyan-300 font-mono font-medium" title="Telegram User ID">
+                                        <i data-lucide="user" class="w-3.5 h-3.5 text-cyan-400"></i>
                                         <a href="tg://user?id=${numericUserId}" class="hover:underline flex items-center gap-1" title="Открыть диалог в приложении Telegram по ID">
                                             <span>ID: ${numericUserId}</span>
                                             <i data-lucide="external-link" class="w-2.5 h-2.5 opacity-60"></i>
                                         </a>
-                                        <span class="text-[10px] text-zinc-400 font-sans font-normal">(нет @username)</span>
                                     </div>
-                                    <button onclick="copyContact('${numericUserId}')" class="text-zinc-500 hover:text-zinc-300 transition p-0.5" title="Скопировать Telegram ID">
-                                        <i data-lucide="copy" class="w-3 h-3"></i>
+                                    <button onclick="copyContact('${numericUserId}', this)" class="vc-btn vc-btn-ghost text-xs p-1 h-auto text-zinc-400 hover:text-white" title="Скопировать Telegram ID">
+                                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                                     </button>
-                                    ${postUrl ? `
-                                        <a href="${escapeHtml(postUrl)}" target="_blank" rel="noopener noreferrer" class="text-cyan-400 hover:underline inline-flex items-center gap-1 text-[11px] ml-1" title="Перейти к сообщению в чате, кликнуть на аватарку автора и написать в ЛС">
-                                            <i data-lucide="message-square" class="w-3 h-3"></i>
-                                            <span>Написать через пост в чате</span>
-                                            <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
-                                        </a>
-                                    ` : ''}
                                 ` : `
                                     <span class="text-zinc-500 italic">Контакт не указан в посте</span>
-                                    ${postUrl ? `
-                                        <a href="${escapeHtml(postUrl)}" target="_blank" rel="noopener noreferrer" class="text-cyan-400 hover:underline inline-flex items-center gap-0.5 text-[11px] ml-1">
-                                            <span>(проверить пост)</span>
-                                            <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
-                                        </a>
-                                    ` : ''}
                                 `)}
                             </div>
                         </div>
@@ -5405,20 +5445,20 @@
                         ` : ''}
                     </div>
 
-                    <!-- Дополнительный контент этапа (питч, селектор ниши, ответ) -->
+                    <!-- Дополнительный контент этапа -->
                     ${extraContentHtml}
 
                     <!-- Действия карточки -->
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5">
                         <div>
                             ${o.post_url ? `
-                                <a href="${escapeHtml(o.post_url)}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-ghost text-xs text-cyan-300 hover:text-cyan-200 border border-cyan-500/20 hover:border-cyan-500/40 inline-flex items-center gap-1.5" title="Открыть оригинальный пост в Telegram для проверки">
+                                <a href="${escapeHtml(o.post_url)}" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-ghost text-xs text-cyan-300 hover:text-cyan-200 border border-cyan-500/20 hover:border-cyan-500/40 inline-flex items-center gap-1.5 min-h-[40px] px-3" title="Открыть оригинальный пост в Telegram для проверки">
                                     <i data-lucide="external-link" class="w-3.5 h-3.5 text-cyan-400"></i>
                                     <span>Пост в Telegram</span>
                                 </a>
                             ` : ''}
                         </div>
-                        <div class="flex flex-wrap items-center justify-end gap-2">
+                        <div class="flex flex-wrap items-center justify-end gap-2 flex-1">
                             ${actionButtonsHtml}
                         </div>
                     </div>
@@ -5426,36 +5466,61 @@
             `;
         }
 
-        async function moveOrderStage(orderId, targetStage, optNiche) {
-            try {
-                const payload = { target_stage: targetStage };
-                if (optNiche) payload.market_niche = optNiche;
+async function moveOrderStage(orderId, targetStage, optNiche) {
+            const prevStage = currentPipelineStage;
+            const cardEl = document.getElementById(`order_card_${orderId}`);
+            if (cardEl) {
+                cardEl.style.transition = 'all 0.25s ease-out';
+                cardEl.style.opacity = '0';
+                cardEl.style.transform = 'scale(0.96)';
+                setTimeout(() => cardEl.remove(), 250);
+            }
 
+            try {
                 const res = await fetch(`/api/orders/${orderId}/stage`, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify({ target_stage: targetStage, market_niche: optNiche })
                 });
-                if (!res.ok) throw new Error('Ошибка обновления этапа заказа');
-                loadPipelineOrders();
+                const data = await res.json();
+                loadPipelineStats();
+
+                const stageNames = {
+                    qualified: 'Отобраны',
+                    sent: 'Откликнулись',
+                    replied: 'Диалоги',
+                    review: 'На проверке',
+                    new: 'Все новые',
+                    spam: 'Спам'
+                };
+                const stageLabel = stageNames[targetStage] || targetStage;
+
+                showUndoToast(`Заказ #${orderId} перемещен в «${stageLabel}»`, async () => {
+                    await fetch(`/api/orders/${orderId}/stage`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ target_stage: prevStage })
+                    });
+                    showToast(`Действие отменено: заказ #${orderId} возвращен`, 'info');
+                    loadPipelineOrders();
+                    loadPipelineStats();
+                });
             } catch (err) {
-                alert('Не удалось изменить этап заказа: ' + err.message);
+                showToast('Не удалось изменить этап заказа: ' + err.message, 'error');
+                loadPipelineOrders();
             }
         }
 
-        async function updateCardNiche(orderId, newNiche) {
-            try {
-                await fetch(`/api/orders/${orderId}/stage`, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ target_stage: 'review', market_niche: newNiche })
-                });
-                loadPipelineStats();
-            } catch (e) {}
-        }
-
-        async function approveOrder(id) {
+        async function approveOrder(id, btn) {
             const customPitch = document.getElementById('pitch_' + id)?.value;
+            let origHtml = '';
+            if (btn) {
+                origHtml = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Отправка...</span>`;
+                lucide.createIcons();
+            }
+
             try {
                 const res = await fetch(`/api/orders/${id}/approve`, {
                     method: 'POST',
@@ -5464,13 +5529,112 @@
                 });
                 const data = await res.json();
                 if (data.success) {
-                    loadPipelineOrders();
+                    const cardEl = document.getElementById(`order_card_${id}`);
+                    if (cardEl) {
+                        cardEl.style.transition = 'all 0.25s ease-out';
+                        cardEl.style.opacity = '0';
+                        cardEl.style.transform = 'scale(0.96)';
+                        setTimeout(() => cardEl.remove(), 250);
+                    }
+                    showToast(`🚀 Отклик отправлен! Заказ #${id} перемещен в «Откликнулись»`, 'success');
+                    loadPipelineStats();
                 } else {
-                    alert('Ошибка отправки: ' + (data.error || 'Не удалось отправить'));
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = origHtml;
+                        lucide.createIcons();
+                    }
+                    showToast('Ошибка отправки: ' + (data.error || 'Не удалось отправить'), 'error');
                 }
             } catch (err) {
-                alert('Сетевая ошибка при отправке питча: ' + err.message);
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    lucide.createIcons();
+                }
+                showToast('Сетевая ошибка при отправке питча: ' + err.message, 'error');
             }
+        }
+
+        async function markOrderSent(id, btn) {
+            const customPitch = document.getElementById('pitch_' + id)?.value;
+            let origHtml = '';
+            if (btn) {
+                origHtml = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Сохранение...</span>`;
+                lucide.createIcons();
+            }
+
+            try {
+                const res = await fetch(`/api/orders/${id}/stage`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ target_stage: 'sent', pitch: customPitch })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    const cardEl = document.getElementById(`order_card_${id}`);
+                    if (cardEl) {
+                        cardEl.style.transition = 'all 0.25s ease-out';
+                        cardEl.style.opacity = '0';
+                        setTimeout(() => cardEl.remove(), 250);
+                    }
+                    showToast(`Заказ #${id} перемещен во вкладку «Откликнулись»`, 'success');
+                    loadPipelineStats();
+                } else {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = origHtml;
+                        lucide.createIcons();
+                    }
+                    showToast(data.detail || data.error || 'Ошибка перемещения', 'error');
+                }
+            } catch (err) {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    lucide.createIcons();
+                }
+                showToast('Ошибка сети: ' + err.message, 'error');
+            }
+        }
+
+        function copyPitchText(id, btn) {
+            const textarea = document.getElementById('pitch_' + id);
+            if (!textarea) return;
+            const text = textarea.value;
+            navigator.clipboard.writeText(text).then(() => {
+                if (btn) {
+                    const oldHtml = btn.innerHTML;
+                    btn.innerHTML = `<i data-lucide="check" class="w-3 h-3 text-emerald-400"></i><span class="text-emerald-400 font-semibold">Скопировано!</span>`;
+                    lucide.createIcons();
+                    setTimeout(() => {
+                        btn.innerHTML = oldHtml;
+                        lucide.createIcons();
+                    }, 1800);
+                }
+                showToast('Текст отклика скопирован в буфер', 'success');
+            }).catch(() => {
+                showToast('Не удалось скопировать текст в буфер', 'error');
+            });
+        }
+
+        function copyContact(text, btn) {
+            navigator.clipboard.writeText(text).then(() => {
+                if (btn) {
+                    const oldHtml = btn.innerHTML;
+                    btn.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i>`;
+                    lucide.createIcons();
+                    setTimeout(() => {
+                        btn.innerHTML = oldHtml;
+                        lucide.createIcons();
+                    }, 1800);
+                }
+                showToast(`Контакт ${text} скопирован в буфер!`, 'success');
+            }).catch(() => {
+                showToast(`Не удалось скопировать контакт`, 'error');
+            });
         }
 
         async function markOrderSpamBot(orderId) {
@@ -7184,7 +7348,7 @@
         loadTargetNiches();
         loadOutreachSettings();
         loadSpamReviewsBadge();
-        switchPipelineStage('new');
+        switchPipelineStage('qualified');
     </script>
 </body>
 </html>

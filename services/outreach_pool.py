@@ -313,12 +313,42 @@ class OutreachPoolManager:
                             total_checked_dialogs += 1
                             # Проверяем последнее сообщение
                             last_msg = d.message
-                            if not last_msg or last_msg.out:
-                                continue  # Сообщение исходящее или пустое
+                            if not last_msg:
+                                continue
 
                             partner_uname = (getattr(d.entity, "username", None) or "").strip().lstrip("@")
                             partner_id = getattr(d.entity, "id", None)
                             msg_text = last_msg.message or ""
+
+                            # Если последнее сообщение исходящее — значит мы уже написали этому заказчику!
+                            # Автоматически переносим все посты этого автора из Отобраны в Откликнулись (SENT)
+                            if last_msg.out:
+                                async with get_db_session() as session:
+                                    out_conds = []
+                                    if partner_uname:
+                                        out_conds.append(Order.author_username.ilike(f"%{partner_uname}%"))
+                                        out_conds.append(Order.lead_contact.ilike(f"%{partner_uname}%"))
+                                    if partner_id:
+                                        out_conds.append(Order.author_id == partner_id)
+
+                                    if out_conds:
+                                        stmt_out = select(Order).where(
+                                            or_(*out_conds),
+                                            ~Order.status.in_(["SENT", "REPLIED", "SCAM_PROCLADKA", "REJECTED"])
+                                        )
+                                        unmarked = (await session.execute(stmt_out)).scalars().all()
+                                        for un_o in unmarked:
+                                            un_o.status = "SENT"
+                                            un_o.lead_status = "CONTACTED"
+                                            un_o.sent_at = getattr(last_msg, "date", datetime.now(timezone.utc))
+                                            un_o.assigned_account_id = acc_id
+                                            un_o.assigned_account_name = f"{phone or ''} (@{uname or ''})".strip()
+                                            if not un_o.sent_pitch and msg_text:
+                                                un_o.sent_pitch = msg_text
+                                        if unmarked:
+                                            await session.commit()
+                                            logger.info(f"📬 Переведено {len(unmarked)} постов автора {partner_uname or partner_id} в «Откликнулись» по исходящему диалогу")
+                                continue
 
                             # Ищем заказ в БД по автору или назначенному аккаунту
                             async with get_db_session() as session:

@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any, Set
 import httpx
-from sqlalchemy import select, update
+from sqlalchemy import select, update, or_
 from config import settings
 from database.connection import get_db_session
 from database.models import Order
@@ -133,16 +133,44 @@ class ApprovalNotifier:
 
             if success:
                 order.status = "SENT"
+                order.lead_status = "CONTACTED"
                 order.sent_at = now
                 order.assigned_account_id = acc_id
                 order.assigned_account_name = acc_name
                 detected_tz = order.detected_at.replace(tzinfo=timezone.utc) if order.detected_at else now
                 order.response_time_seconds = round((now - detected_tz).total_seconds(), 1)
+
+                # Синхронизируем остальные посты того же автора, перемещая их в Откликнулись
+                partner_conds = []
+                if order.author_username:
+                    partner_conds.append(Order.author_username == order.author_username)
+                if order.lead_contact:
+                    partner_conds.append(Order.lead_contact == order.lead_contact)
+                if order.author_id and order.author_id > 0:
+                    partner_conds.append(Order.author_id == order.author_id)
+                if partner_conds:
+                    stmt_other = select(Order).where(
+                        or_(*partner_conds),
+                        Order.id != order.id,
+                        ~Order.status.in_(["SENT", "REPLIED", "SCAM_PROCLADKA", "REJECTED"])
+                    )
+                    other_orders = (await session.execute(stmt_other)).scalars().all()
+                    for o_other in other_orders:
+                        o_other.status = "SENT"
+                        o_other.lead_status = "CONTACTED"
+                        o_other.sent_at = now
+                        o_other.assigned_account_id = acc_id
+                        o_other.assigned_account_name = acc_name
+                        if not o_other.sent_pitch:
+                            o_other.sent_pitch = pitch_to_send
+
                 await session.commit()
                 order_data = order.to_dict()
                 await self.broadcast_ws("ORDER_APPROVED", order_data)
                 return {"success": True, "order": order_data, "outreach_message": message}
             else:
+                if order.status == "APPROVED":
+                    order.status = "PENDING_APPROVAL"
                 await session.commit()
                 return {"success": False, "error": message, "order": order.to_dict()}
 

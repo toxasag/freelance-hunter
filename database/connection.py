@@ -78,6 +78,35 @@ async def init_db():
                     CREATE INDEX IF NOT EXISTS ix_orders_source_channel_msg 
                     ON orders (source_channel, source_message_id)
                 """))
+
+                # 4. Перенос заказов, кому уже написали (есть sent_pitch / sent_at / lead_status=CONTACTED), в Откликнулись (SENT)
+                sync_conn.execute(text("""
+                    UPDATE orders
+                    SET status = 'SENT',
+                        lead_status = 'CONTACTED',
+                        sent_at = COALESCE(sent_at, decision_at, detected_at, CURRENT_TIMESTAMP)
+                    WHERE (
+                        (sent_pitch IS NOT NULL AND TRIM(sent_pitch) != '')
+                        OR sent_at IS NOT NULL
+                        OR lead_status = 'CONTACTED'
+                    )
+                    AND status IN ('APPROVED', 'QUALIFIED', 'PENDING_APPROVAL', 'NEW')
+                    AND (client_replied IS NULL OR client_replied = 0)
+                """))
+
+                # 5. Синхронизация всех других постов тех заказчиков, кому уже написали (status='SENT')
+                sync_conn.execute(text("""
+                    UPDATE orders
+                    SET status = 'SENT',
+                        lead_status = 'CONTACTED',
+                        sent_at = COALESCE(sent_at, decision_at, CURRENT_TIMESTAMP)
+                    WHERE author_username IN (
+                        SELECT DISTINCT author_username FROM orders 
+                        WHERE status = 'SENT' AND author_username IS NOT NULL AND author_username != ''
+                    )
+                    AND status IN ('APPROVED', 'QUALIFIED', 'PENDING_APPROVAL')
+                    AND (client_replied IS NULL OR client_replied = 0)
+                """))
         await conn.run_sync(migrate_columns)
 
 
