@@ -401,8 +401,8 @@ class ChannelManager:
                         pass
 
                     for idx, d in enumerate(dialogs, 1):
-                        # Пропускаем фиктивные peer_id без юзернейма
-                        if not d.username and (not d.peer_id or d.peer_id == 1009999 or abs(d.peer_id) < 10000):
+                        # Пропускаем фиктивные и неподтвержденные диалоги без реального peer_id
+                        if not d.peer_id or d.peer_id == 1009999 or abs(d.peer_id) < 10000:
                             continue
 
                         peer = f"@{d.username.lstrip('@')}" if d.username else d.peer_id
@@ -482,9 +482,12 @@ class ChannelManager:
 
                         except FloodWaitError as fe:
                             logger.warning(f"FloodWait для аккаунта {account_id} на диалоге {d.title}: {fe.seconds}с")
+                            d.last_harvested_at = datetime.now(timezone.utc)
                             await session.commit()
+                            if fe.seconds > 60:
+                                continue
                             await asyncio.sleep(min(fe.seconds, 15))
-                            break
+                            continue
                         except RpcCallFailError as re:
                             logger.warning(f"Telegram RPC ошибка на диалоге {d.title}: {re}")
                             await asyncio.sleep(2)
@@ -733,7 +736,7 @@ class ChannelManager:
                     title=discovered.channel_title or (f"@{clean_name}" if clean_name else "Канал из пересылки"),
                     username=clean_name,
                     dialog_type="CHANNEL",
-                    is_monitored=True,
+                    is_monitored=True if discovered.channel_peer_id else False,
                     description=f"Автоматически подключен из пересылок (найден в аккаунте #{discovered.found_in_account_id})"
                 )
                 session.add(new_dialog)
@@ -1231,8 +1234,8 @@ class ChannelManager:
                             pass
 
                         for idx, d in enumerate(dialogs, 1):
-                            # Пропускаем фиктивные peer_id без юзернейма
-                            if not d.username and (not d.peer_id or d.peer_id == 1009999 or abs(d.peer_id) < 10000):
+                            # Пропускаем фиктивные и неподтвержденные диалоги без реального peer_id
+                            if not d.peer_id or d.peer_id == 1009999 or abs(d.peer_id) < 10000:
                                 continue
 
                             peer = f"@{d.username.lstrip('@')}" if d.username else d.peer_id
@@ -1287,9 +1290,12 @@ class ChannelManager:
 
                             except FloodWaitError as fe:
                                 logger.warning(f"FloodWait для аккаунта {acc.id} на {d.title}: {fe.seconds}с")
+                                d.last_harvested_at = datetime.now(timezone.utc)
                                 await session.commit()
+                                if fe.seconds > 60:
+                                    continue
                                 await asyncio.sleep(min(fe.seconds, 15))
-                                break
+                                continue
                             except RpcCallFailError as re:
                                 logger.warning(f"Telegram RPC ошибка на диалоге {d.title}: {re}")
                                 await asyncio.sleep(2)

@@ -361,7 +361,7 @@ class SubscriptionScheduler:
                             title=title,
                             username=clean_name,
                             dialog_type="CHANNEL",
-                            is_monitored=True,
+                            is_monitored=True if channel.channel_peer_id else False,
                             description=f"Автоматически подключен планировщиком (найден в {channel.found_in_dialog_title})"
                         )
                         session.add(new_dialog)
