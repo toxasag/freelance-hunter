@@ -79,6 +79,14 @@ async def get_orders_pipeline_stats():
         subq_dedup = get_deduplicated_orders_subquery()
         base_cond = Order.id.in_(subq_dedup)
 
+        # Условие: заказчику уже отправлен отклик (мы ему уже написали)
+        is_sent_cond = or_(
+            Order.status == "SENT",
+            Order.lead_status == "CONTACTED",
+            and_(Order.sent_pitch.isnot(None), Order.sent_pitch != ""),
+            Order.sent_at.isnot(None)
+        )
+
         # Всего (Новые - весь уникальный поток)
         total_res = await session.execute(select(func.count(Order.id)).where(base_cond))
         total_count = total_res.scalar() or 0
@@ -101,9 +109,10 @@ async def get_orders_pipeline_stats():
         res_sent = await session.execute(
             select(func.count(Order.id)).where(
                 base_cond,
-                Order.status == "SENT",
+                is_sent_cond,
+                ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"]),
                 Order.client_replied != True,
-                ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
+                ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM"])
             )
         )
         count_sent = res_sent.scalar() or 0
@@ -117,7 +126,7 @@ async def get_orders_pipeline_stats():
         )
         count_spam = res_spam.scalar() or 0
 
-        # 4. Отобраны (СТРОГО выбранные целевые ниши фаундера)
+        # 4. Отобраны (СТРОГО выбранные целевые ниши фаундера, без тех кому уже написали)
         res_qualified = await session.execute(
             select(func.count(Order.id)).where(
                 base_cond,
@@ -130,7 +139,9 @@ async def get_orders_pipeline_stats():
                     )
                 ),
                 ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
-                Order.client_replied != True
+                ~is_sent_cond,
+                Order.client_replied != True,
+                ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM", "CONTACTED"])
             )
         )
         count_qualified = res_qualified.scalar() or 0
@@ -150,7 +161,9 @@ async def get_orders_pipeline_stats():
                     Order.lead_contact.is_(None)
                 ),
                 ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
-                Order.client_replied != True
+                ~is_sent_cond,
+                Order.client_replied != True,
+                ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM", "CONTACTED"])
             )
         )
         count_review = res_review.scalar() or 0
@@ -191,6 +204,14 @@ async def get_orders(
 
         target_niches = await get_active_target_niches(session)
 
+        # Условие: заказчику уже отправлен отклик (мы ему уже написали)
+        is_sent_cond = or_(
+            Order.status == "SENT",
+            Order.lead_status == "CONTACTED",
+            and_(Order.sent_pitch.isnot(None), Order.sent_pitch != ""),
+            Order.sent_at.isnot(None)
+        )
+
         # Фильтр по этапу воронки
         if stage == "replied":
             stmt = stmt.where(
@@ -203,9 +224,10 @@ async def get_orders(
             )
         elif stage == "sent":
             stmt = stmt.where(
-                Order.status == "SENT",
+                is_sent_cond,
+                ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"]),
                 Order.client_replied != True,
-                ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
+                ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM"])
             )
         elif stage == "spam":
             stmt = stmt.where(
@@ -223,7 +245,9 @@ async def get_orders(
                     ),
                     Order.market_niche == niche,
                     ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
-                    Order.client_replied != True
+                    ~is_sent_cond,
+                    Order.client_replied != True,
+                    ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM", "CONTACTED"])
                 )
             else:
                 stmt = stmt.where(
@@ -236,7 +260,9 @@ async def get_orders(
                         )
                     ),
                     ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
-                    Order.client_replied != True
+                    ~is_sent_cond,
+                    Order.client_replied != True,
+                    ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM", "CONTACTED"])
                 )
         elif stage == "review":
             review_conds = or_(
@@ -249,7 +275,9 @@ async def get_orders(
                     review_conds,
                     Order.market_niche == niche,
                     ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
-                    Order.client_replied != True
+                    ~is_sent_cond,
+                    Order.client_replied != True,
+                    ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM", "CONTACTED"])
                 )
             else:
                 stmt = stmt.where(
@@ -260,7 +288,9 @@ async def get_orders(
                     ),
                     review_conds,
                     ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "APPROVED", "QUALIFIED"]),
-                    Order.client_replied != True
+                    ~is_sent_cond,
+                    Order.client_replied != True,
+                    ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM", "CONTACTED"])
                 )
         elif stage == "new":
             # Весь поток входящих
@@ -347,7 +377,34 @@ async def update_order_stage(
             order.client_replied = False
         elif target_stage == "sent":
             order.status = "SENT"
+            order.lead_status = "CONTACTED"
             order.sent_at = now
+            if payload.get("pitch"):
+                order.sent_pitch = payload.get("pitch")
+            elif not order.sent_pitch and order.proposed_pitch:
+                order.sent_pitch = order.proposed_pitch
+
+            # Синхронизируем все дубликаты и другие посты того же автора
+            partner_conds = []
+            if order.author_username:
+                partner_conds.append(Order.author_username == order.author_username)
+            if order.lead_contact:
+                partner_conds.append(Order.lead_contact == order.lead_contact)
+            if order.author_id and order.author_id > 0:
+                partner_conds.append(Order.author_id == order.author_id)
+            if partner_conds:
+                stmt_other = select(Order).where(
+                    or_(*partner_conds),
+                    Order.id != order.id,
+                    ~Order.status.in_(["SENT", "REPLIED", "SCAM_PROCLADKA", "REJECTED"])
+                )
+                other_orders = (await session.execute(stmt_other)).scalars().all()
+                for o_other in other_orders:
+                    o_other.status = "SENT"
+                    o_other.lead_status = "CONTACTED"
+                    o_other.sent_at = now
+                    if not o_other.sent_pitch:
+                        o_other.sent_pitch = order.sent_pitch or o_other.proposed_pitch
         elif target_stage == "replied":
             order.client_replied = True
             order.lead_status = "ANSWERED"
