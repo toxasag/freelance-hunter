@@ -20,13 +20,17 @@ BOT_LINK_PATTERNS = [
 # Ключевые фразы, сигнализирующие о спам-воронке и боте-прокладке
 BOT_SPAM_PHRASES = [
     "переходи в бота", "переходите в бота", "заходи в бота", "заходите в бота",
+    "перейти в бота", "перейдите в бота",
     "все заявки в боте", "все заказы в боте", "заявки публикуем в боте",
     "заказы в нашем боте", "наш бот", "нашего бота", "подписывайся на бота",
-    "подпишись на бота", "биржа в боте", "вся работа в боте", "бот с заказами",
+    "подпишись на бота", "подписаться на бота", "подпишитесь на бота",
+    "биржа в боте", "вся работа в боте", "бот с заказами",
     "пройдите в бота", "откликайтесь в боте", "жми старт", "команда /start",
     "бот для фрилансеров", "бот распределяет", "бот выдает заказы",
     "заявки тут:", "все проекты тут:", "канал с заказами t.me/",
-    "вход через бота", "ссылка на бота", "бот по ссылке"
+    "вход через бота", "ссылка на бота", "бот по ссылке",
+    "вакансия здесь размещена", "вакансия размещена:", "вакансия размещена в",
+    "ссылка на вакансию в боте", "key:", "ключ доступа:", "код приглашения"
 ]
 
 
@@ -272,12 +276,14 @@ async def confirm_spam_review(order_id: int, comment: Optional[str] = None) -> D
     """
     Фаундер подтверждает, что ответ является спамом / ботом-прокладкой:
     - Автор вносится в Spammer Blacklist (навсегда игнорируется).
-    - Заказ помечается статусом SCAM_PROCLADKA.
+    - Заказ помечается статусом SCAM_PROCLADKA, lead_status = SPAM, client_replied = False.
     - Статус ревью меняется на confirmed_spam.
     """
     target_review = None
     author_uname = None
     author_id = None
+    reply_text = ""
+    detected_bot = None
     reason = "Подтвержден спам-бот / прокладка фаундером"
 
     async with get_db_session() as session:
@@ -287,9 +293,13 @@ async def confirm_spam_review(order_id: int, comment: Optional[str] = None) -> D
         order = res_o.scalars().first()
         if order:
             order.status = "SCAM_PROCLADKA"
+            order.lead_status = "SPAM"
+            order.client_replied = False
+            order.decision_at = datetime.now(timezone.utc)
             order.score_reason = f"Спам-бот / прокладка (Подтверждено): {comment or ''}".strip()
-            author_uname = order.author_username
+            author_uname = order.author_username or order.lead_contact
             author_id = order.author_id
+            reply_text = order.replied_message_text or ""
 
         # 2. Обновляем запись в spam_reviews
         stmt_s = select(SystemSetting).where(SystemSetting.key == "spam_reviews")
@@ -310,6 +320,8 @@ async def confirm_spam_review(order_id: int, comment: Optional[str] = None) -> D
                             author_id = r.get("author_id")
                         if r.get("reason"):
                             reason = r.get("reason")
+                        if r.get("detected_bot"):
+                            detected_bot = r.get("detected_bot")
                 setting.value = json.dumps(reviews, ensure_ascii=False)
                 setting.updated_at = datetime.now(timezone.utc)
             except Exception as e:
@@ -327,10 +339,24 @@ async def confirm_spam_review(order_id: int, comment: Optional[str] = None) -> D
             order_id=order_id
         )
 
+    # 4. Если в ответе или ревью был бот, заносим и бота в черный список
+    if not detected_bot and reply_text:
+        _, _, detected_bot = check_for_bot_spam(reply_text)
+
+    if detected_bot and detected_bot != author_uname:
+        await add_author_to_blacklist(
+            username=detected_bot,
+            author_id=None,
+            reason=f"Telegram-бот прокладка из заказа #{order_id}",
+            comment=f"Бот из ответа автора @{author_uname or 'unknown'}",
+            order_id=order_id
+        )
+
     return {
         "success": True,
         "order_id": order_id,
         "author_username": author_uname,
+        "detected_bot": detected_bot,
         "status": "confirmed_spam",
         "comment": comment
     }

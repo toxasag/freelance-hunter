@@ -90,7 +90,9 @@ async def get_orders_pipeline_stats():
                 or_(
                     Order.client_replied == True,
                     Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
-                )
+                ),
+                Order.lead_status != "SPAM",
+                Order.status != "REJECTED"
             )
         )
         count_replied = res_replied.scalar() or 0
@@ -195,7 +197,9 @@ async def get_orders(
                 or_(
                     Order.client_replied == True,
                     Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
-                )
+                ),
+                Order.lead_status != "SPAM",
+                Order.status != "REJECTED"
             )
         elif stage == "sent":
             stmt = stmt.where(
@@ -321,8 +325,23 @@ async def update_order_stage(
             order.decision_at = now
         elif target_stage == "spam":
             order.status = "REJECTED"
+            order.lead_status = "SPAM"
+            order.client_replied = False
             order.decision_at = now
             order.score_reason = payload.get("reason") or "Отклонено пользователем вручную"
+            if order.author_username or order.lead_contact or order.author_id:
+                try:
+                    from services.spam_detector import add_author_to_blacklist, confirm_spam_review
+                    uname = order.author_username or order.lead_contact
+                    await add_author_to_blacklist(
+                        username=uname,
+                        author_id=order.author_id,
+                        reason=order.score_reason,
+                        order_id=order.id
+                    )
+                    await confirm_spam_review(order.id, comment=order.score_reason)
+                except Exception as e:
+                    logger.warning(f"Ошибка автодобавления в blacklist: {e}")
         elif target_stage == "new":
             order.status = "NEW"
             order.client_replied = False
@@ -440,7 +459,7 @@ async def update_lead_status(
     payload: Dict[str, Any] = Body(default={})
 ):
     """
-    Обновляет статус лида в воронке (ANSWERED, MEETING_BOOKED, WON, LOST).
+    Обновляет статус лида в воронке (ANSWERED, MEETING_BOOKED, WON, LOST, SPAM).
     """
     new_status = payload.get("lead_status", "ANSWERED")
     async with get_db_session() as session:
@@ -451,11 +470,73 @@ async def update_lead_status(
             raise HTTPException(status_code=404, detail="Заказ не найден")
 
         order.lead_status = new_status
+        if new_status == "SPAM":
+            order.status = "SCAM_PROCLADKA"
+            order.client_replied = False
+            order.decision_at = datetime.now(timezone.utc)
+            order.score_reason = "Спам-бот в ответе (отклонено фаундером)"
+            
         await session.commit()
         order_dict = order.to_dict()
 
+    if new_status == "SPAM":
+        try:
+            from services.spam_detector import confirm_spam_review
+            await confirm_spam_review(order_id, comment="Помечен как спам из карточки лида")
+        except Exception as e:
+            logger.warning(f"Ошибка подтверждения спам-ревью: {e}")
+
     await notifier.broadcast_ws("LEAD_STATUS_UPDATED", order_dict)
+    await notifier.broadcast_ws("ORDER_STAGE_CHANGED", order_dict)
     return {"success": True, "lead_status": new_status, "order": order_dict}
+
+
+@api_router.post("/orders/{order_id}/mark-spam-bot")
+async def mark_order_spam_bot_endpoint(
+    order_id: int,
+    payload: Dict[str, Any] = Body(default={})
+):
+    """
+    Помечает заказ/ответ как спам-бота / прокладку:
+    - Статус заказа становится SCAM_PROCLADKA, lead_status = 'SPAM', client_replied = False.
+    - Автор и найденный Telegram-бот заносятся в Spammer Blacklist.
+    - Заказ исключается из вкладки «Ответ» и перемещается в «Спам».
+    - Оповещение по WebSocket.
+    """
+    from services.spam_detector import confirm_spam_review
+    comment = payload.get("reason") or payload.get("comment") or "Спам-бот в ответе (предлагает подписаться на бота)"
+
+    async with get_db_session() as session:
+        stmt = select(Order).where(Order.id == order_id)
+        res = await session.execute(stmt)
+        order = res.scalars().first()
+        if not order:
+            raise HTTPException(status_code=404, detail="Заказ не найден")
+
+        order.status = "SCAM_PROCLADKA"
+        order.lead_status = "SPAM"
+        order.client_replied = False
+        order.decision_at = datetime.now(timezone.utc)
+        order.score_reason = f"Спам-бот в ответе: {comment}"
+        await session.commit()
+        order_dict = order.to_dict()
+
+    try:
+        review_result = await confirm_spam_review(order_id, comment=comment)
+    except Exception as e:
+        logger.error(f"Ошибка вызова confirm_spam_review: {e}")
+        review_result = {"success": True, "error": str(e)}
+
+    await notifier.broadcast_ws("ORDER_STAGE_CHANGED", order_dict)
+    await notifier.broadcast_ws("SPAM_BOT_CONFIRMED", {"order_id": order_id, "result": review_result})
+
+    return {
+        "success": True,
+        "order_id": order_id,
+        "message": f"Заказ #{order_id} перемещен в спам, автор заблокирован",
+        "result": review_result,
+        "order": order_dict
+    }
 
 
 @api_router.post("/orders/{order_id}/approve")
