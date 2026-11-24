@@ -87,13 +87,61 @@ async def process_incoming_message(
     - Сохранение в БД с гарантией уникальности
     - Мгновенное оповещение фаундера (SLA 5 минут)
     """
-    # 0. Строгий фильтр: проверка черного списка спамеров (Spammer Blacklist)
-    if await is_author_blacklisted(author_username, author_id):
-        return {"status": "ignored", "reason": "AUTHOR_BLACKLISTED"}
-
     now = datetime.now(timezone.utc)
     extracted_contact = extract_order_contact(author_username, raw_text, source_channel=source_channel, author_id=author_id)
     content_hash = compute_content_hash(raw_text, contact=extracted_contact)
+
+    # 0. Строгий фильтр: проверка черного списка спамеров (Spammer Blacklist)
+    is_blacklisted = await is_author_blacklisted(author_username, author_id)
+    if not is_blacklisted and extracted_contact:
+        is_blacklisted = await is_author_blacklisted(extracted_contact, None)
+
+    if is_blacklisted:
+        spammer_name = author_username or extracted_contact or "спамер"
+        clean_uname = spammer_name.strip().lstrip("@")
+        logger.info(f"🚫 Пост от заблокированного автора @{clean_uname} отсеян напрямую в спам")
+        async with get_db_session() as session:
+            existing = None
+            if content_hash:
+                dup_stmt = select(Order).where(Order.content_hash == content_hash)
+                existing = (await session.execute(dup_stmt)).scalars().first()
+            if not existing and source_channel and source_message_id:
+                msg_stmt = select(Order).where(
+                    Order.source_channel == source_channel,
+                    Order.source_message_id == source_message_id
+                )
+                existing = (await session.execute(msg_stmt)).scalars().first()
+            if existing:
+                return existing.to_dict()
+
+            order = Order(
+                source_channel=source_channel,
+                source_message_id=source_message_id,
+                author_username=author_username,
+                author_id=author_id,
+                raw_text=raw_text,
+                clean_text=clean_text(raw_text),
+                budget_raw="0",
+                budget_rub=0.0,
+                score=0,
+                score_reason=f"Автор @{clean_uname} находится в черном списке спамеров",
+                status="SCAM_PROCLADKA",
+                lead_status="SPAM",
+                market_niche="Не определена",
+                lead_contact=extracted_contact,
+                post_url=format_post_url(source_channel, source_message_id),
+                content_hash=content_hash,
+                detected_at=now,
+                decision_at=now,
+                client_replied=False
+            )
+            session.add(order)
+            try:
+                await session.commit()
+                return order.to_dict()
+            except Exception:
+                await session.rollback()
+                return {"status": "SCAM_PROCLADKA", "reason": "AUTHOR_BLACKLISTED"}
 
     # 1. Быстрая проверка в БД перед блокировкой
     async with get_db_session() as session:

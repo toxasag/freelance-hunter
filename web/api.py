@@ -554,14 +554,21 @@ async def mark_order_spam_bot_endpoint(
     payload: Dict[str, Any] = Body(default={})
 ):
     """
-    Помечает заказ/ответ как спам-бота / прокладку:
+    Помечает заказ/диалог как спам / бота-прокладку:
     - Статус заказа становится SCAM_PROCLADKA, lead_status = 'SPAM', client_replied = False.
     - Автор и найденный Telegram-бот заносятся в Spammer Blacklist.
-    - Заказ исключается из вкладки «Ответ» и перемещается в «Спам».
+    - ВСЕ остальные посты/заказы этого автора в БД сразу перемещаются в спам.
+    - Заказ исключается из вкладки «Диалоги» («Ответ») и перемещается в «Спам».
     - Оповещение по WebSocket.
     """
-    from services.spam_detector import confirm_spam_review
-    comment = payload.get("reason") or payload.get("comment") or "Спам-бот в ответе (предлагает подписаться на бота)"
+    from services.spam_detector import confirm_spam_review, add_author_to_blacklist, check_for_bot_spam
+    comment = payload.get("reason") or payload.get("comment") or "Спам-бот в ответе"
+
+    author_username = None
+    lead_contact = None
+    author_id = None
+    reply_text = ""
+    clean_text_val = ""
 
     async with get_db_session() as session:
         stmt = select(Order).where(Order.id == order_id)
@@ -570,14 +577,104 @@ async def mark_order_spam_bot_endpoint(
         if not order:
             raise HTTPException(status_code=404, detail="Заказ не найден")
 
+        now = datetime.now(timezone.utc)
         order.status = "SCAM_PROCLADKA"
         order.lead_status = "SPAM"
         order.client_replied = False
-        order.decision_at = datetime.now(timezone.utc)
+        order.decision_at = now
         order.score_reason = f"Спам-бот в ответе: {comment}"
+
+        author_username = order.author_username
+        lead_contact = order.lead_contact
+        author_id = order.author_id
+        reply_text = order.replied_message_text or ""
+        clean_text_val = order.clean_text or ""
+
         await session.commit()
         order_dict = order.to_dict()
 
+    # 1. Вносим автора в Spammer Blacklist
+    blocked_entities = []
+    if author_username:
+        clean_u = author_username.strip().lstrip("@")
+        await add_author_to_blacklist(
+            username=clean_u,
+            author_id=author_id,
+            reason=f"Спам-диалог #{order_id}: {comment}",
+            comment=reply_text[:150] or "Спам-бот в ответе",
+            order_id=order_id
+        )
+        blocked_entities.append(f"@{clean_u}")
+
+    if lead_contact:
+        clean_c = lead_contact.strip().lstrip("@")
+        if not author_username or clean_c.lower() != author_username.strip().lstrip("@").lower():
+            await add_author_to_blacklist(
+                username=clean_c,
+                author_id=author_id,
+                reason=f"Спам-диалог #{order_id}: {comment}",
+                comment=reply_text[:150] or "Спам-бот в ответе",
+                order_id=order_id
+            )
+            blocked_entities.append(f"@{clean_c}")
+
+    # 2. Проверяем текст на наличие Telegram-ботов (@..._bot) и вносим их в blacklist
+    _, _, detected_bot = check_for_bot_spam(f"{reply_text}\n{clean_text_val}")
+    if detected_bot:
+        clean_bot = detected_bot.strip().lstrip("@")
+        if clean_bot.lower() not in [e.lstrip("@").lower() for e in blocked_entities]:
+            await add_author_to_blacklist(
+                username=clean_bot,
+                author_id=None,
+                reason=f"Telegram-бот прокладка из диалога #{order_id}",
+                comment=f"Бот из ответа автора @{author_username or lead_contact or 'unknown'}",
+                order_id=order_id
+            )
+            blocked_entities.append(f"@{clean_bot}")
+
+    # 3. Массово переводим ВСЕ остальные посты/заказы этого автора в SCAM_PROCLADKA
+    other_conditions = []
+    if author_username:
+        cu = author_username.strip().lstrip("@")
+        other_conditions.extend([
+            Order.author_username.ilike(cu),
+            Order.author_username.ilike(f"@{cu}"),
+            Order.lead_contact.ilike(cu),
+            Order.lead_contact.ilike(f"@{cu}")
+        ])
+    if lead_contact:
+        cc = lead_contact.strip().lstrip("@")
+        other_conditions.extend([
+            Order.author_username.ilike(cc),
+            Order.author_username.ilike(f"@{cc}"),
+            Order.lead_contact.ilike(cc),
+            Order.lead_contact.ilike(f"@{cc}")
+        ])
+    if author_id:
+        other_conditions.append(Order.author_id == author_id)
+
+    updated_other_count = 0
+    if other_conditions:
+        async with get_db_session() as session:
+            stmt_other = select(Order).where(
+                or_(*other_conditions),
+                Order.id != order_id
+            )
+            res_other = await session.execute(stmt_other)
+            other_orders = res_other.scalars().all()
+            now_dt = datetime.now(timezone.utc)
+            for other_o in other_orders:
+                other_o.status = "SCAM_PROCLADKA"
+                other_o.lead_status = "SPAM"
+                other_o.client_replied = False
+                other_o.decision_at = now_dt
+                other_o.score_reason = f"Автор @{author_username or lead_contact or 'спамер'} внесен в черный список спамеров"
+            if other_orders:
+                updated_other_count = len(other_orders)
+                await session.commit()
+                logger.info(f"🚫 Автоматически перемещено в спам {updated_other_count} других постов автора @{author_username or lead_contact}")
+
+    # 4. Подтверждаем ревью, если было
     try:
         review_result = await confirm_spam_review(order_id, comment=comment)
     except Exception as e:
@@ -585,12 +682,20 @@ async def mark_order_spam_bot_endpoint(
         review_result = {"success": True, "error": str(e)}
 
     await notifier.broadcast_ws("ORDER_STAGE_CHANGED", order_dict)
-    await notifier.broadcast_ws("SPAM_BOT_CONFIRMED", {"order_id": order_id, "result": review_result})
+    await notifier.broadcast_ws("SPAM_BOT_CONFIRMED", {
+        "order_id": order_id,
+        "author": author_username or lead_contact,
+        "blocked_entities": blocked_entities,
+        "updated_other_orders": updated_other_count
+    })
 
     return {
         "success": True,
         "order_id": order_id,
-        "message": f"Заказ #{order_id} перемещен в спам, автор заблокирован",
+        "author": author_username or lead_contact,
+        "blocked_entities": blocked_entities,
+        "updated_other_orders": updated_other_count,
+        "message": f"Диалог #{order_id} отправлен в спам, автор {', '.join(blocked_entities)} заблокирован навсегда (обновлено {updated_other_count} связанных заказов)",
         "result": review_result,
         "order": order_dict
     }

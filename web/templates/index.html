@@ -1895,7 +1895,7 @@
                         <button onclick="setLeadStatus('MEETING_BOOKED')" id="leadBtn_MEETING_BOOKED" class="vc-btn vc-btn-secondary text-[11px] py-1.5 justify-center">📅 Встреча</button>
                         <button onclick="setLeadStatus('WON')" id="leadBtn_WON" class="vc-btn vc-btn-primary text-[11px] py-1.5 justify-center">🤝 Сделка</button>
                         <button onclick="setLeadStatus('LOST')" id="leadBtn_LOST" class="vc-btn vc-btn-ghost text-[11px] py-1.5 justify-center text-zinc-400 hover:text-rose-400">❌ Отказ</button>
-                        <button onclick="markCurrentDialogSpamBot()" id="leadBtn_SPAM" class="vc-btn vc-btn-ghost text-[11px] py-1.5 justify-center text-rose-400 border border-rose-500/25 hover:bg-rose-500/10">🛑 Спам-бот</button>
+                        <button onclick="markCurrentDialogSpamBot()" id="leadBtn_SPAM" class="vc-btn vc-btn-ghost text-[11px] py-1.5 justify-center text-rose-400 border border-rose-500/25 hover:bg-rose-500/10">🛑 Спам</button>
                     </div>
                 </div>
             </div>
@@ -1906,9 +1906,9 @@
                     <span>Закрыть</span>
                 </button>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button onclick="markCurrentDialogSpamBot()" class="vc-btn vc-btn-danger text-xs flex items-center gap-1.5" title="Пометить заказ как спам-бота и заблокировать заказчика">
+                    <button onclick="markCurrentDialogSpamBot()" class="vc-btn vc-btn-danger text-xs min-h-[38px] px-3 flex items-center gap-1.5 shadow-sm" title="Пометить как спам и навсегда заблокировать автора">
                         <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
-                        <span>В спам</span>
+                        <span>Спам</span>
                     </button>
                     <a id="dialogModalTgLink" href="#" target="_blank" rel="noopener noreferrer" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5">
                         <i data-lucide="send" class="w-3.5 h-3.5"></i>
@@ -5241,14 +5241,19 @@
                 `;
             } else if (stage === 'replied') {
                 const replyText = o.replied_message_text || o.clean_text;
+                const authorDisplay = o.lead_contact || (o.author_username ? `@${o.author_username}` : 'заказчик');
+                const isBotSpam = (o.status === 'SCAM_PROCLADKA') ||
+                                  (o.score_reason && o.score_reason.toLowerCase().includes('спам')) ||
+                                  /(@[a-zA-Z0-9_]*bot|t\.me\/[a-zA-Z0-9_]*bot|вакансия здесь размещена|переходи в бота|подписаться на бота|key:)/i.test(replyText);
+
                 extraContentHtml = `
-                    <div class="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 space-y-2">
-                        <div class="flex items-center justify-between text-xs text-emerald-400 font-semibold">
+                    <div class="p-3.5 rounded-xl ${isBotSpam ? 'bg-rose-950/30 border-rose-500/40' : 'bg-emerald-950/30 border-emerald-500/30'} border space-y-2">
+                        <div class="flex items-center justify-between text-xs ${isBotSpam ? 'text-rose-400' : 'text-emerald-400'} font-semibold">
                             <span class="flex items-center gap-1.5">
-                                <i data-lucide="message-circle" class="w-4 h-4"></i>
-                                <span>Входящий ответ от заказчика:</span>
+                                <i data-lucide="${isBotSpam ? 'shield-alert' : 'message-circle'}" class="w-4 h-4"></i>
+                                <span>${isBotSpam ? '⚠️ Входящий ответ (подозрение на спам-бота):' : 'Входящий ответ от заказчика:'}</span>
                             </span>
-                            <span class="vc-badge vc-badge-emerald py-0 px-2 text-[10px]">Лид в диалоге</span>
+                            <span class="vc-badge ${isBotSpam ? 'vc-badge-rose' : 'vc-badge-emerald'} py-0 px-2 text-[10px]">${isBotSpam ? 'Спам-бот' : 'Лид в диалоге'}</span>
                         </div>
                         <p class="text-white font-medium font-sans text-xs sm:text-sm leading-relaxed whitespace-pre-wrap bg-black/40 p-2.5 rounded-lg border border-white/10 select-text">${escapeHtml(replyText || 'Здравствуйте! Готов обсудить сотрудничество.')}</p>
                     </div>
@@ -5268,9 +5273,9 @@
                         ` : ''}
                     </div>
                     <div class="flex items-center gap-1.5 ml-auto">
-                        <button onclick="markOrderSpamBot(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400 hover:bg-rose-500/10" title="Если ответ от рекламного бота-прокладки">
-                            <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
-                            <span class="hidden sm:inline">Спам-бот</span>
+                        <button onclick="markOrderSpamBot(${o.id})" class="vc-btn vc-btn-danger min-h-[42px] px-4 text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm hover:shadow-[0_0_14px_rgba(244,63,94,0.35)] transition-all" title="Отправить диалог в спам и навсегда заблокировать автора ${escapeHtml(authorDisplay)}">
+                            <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                            <span>Спам</span>
                         </button>
                     </div>
                 `;
@@ -5638,7 +5643,7 @@ async function moveOrderStage(orderId, targetStage, optNiche) {
         }
 
         async function markOrderSpamBot(orderId) {
-            if (!confirm(`Пометить заказ #${orderId} как спам-бота и заблокировать автора навсегда?`)) return;
+            if (!confirm(`Пометить диалог #${orderId} как спам и заблокировать автора навсегда? Все его посты будут отсеяны в спам.`)) return;
             try {
                 const res = await fetch(`/api/orders/${orderId}/mark-spam-bot`, {
                     method: 'POST',
@@ -5647,7 +5652,7 @@ async function moveOrderStage(orderId, targetStage, optNiche) {
                 });
                 const data = await res.json();
                 if (data.success) {
-                    showToast(`Заказ #${orderId} отправлен в спам, автор заблокирован`, 'success');
+                    showToast(data.message || `Диалог #${orderId} отправлен в спам, автор заблокирован`, 'success');
                     if (currentDialogOrderId === orderId) {
                         closeDialogModal();
                     }
