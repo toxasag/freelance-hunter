@@ -112,6 +112,7 @@ async def get_orders_pipeline_stats():
         res_sent = await session.execute(
             select(func.count(Order.id)).where(
                 base_cond,
+                Order.market_niche.in_(target_niches),
                 is_sent_cond,
                 ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"]),
                 Order.client_replied != True,
@@ -226,12 +227,17 @@ async def get_orders(
                 Order.status != "REJECTED"
             )
         elif stage == "sent":
-            stmt = stmt.where(
+            sent_filter = [
                 is_sent_cond,
                 ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"]),
                 Order.client_replied != True,
                 ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM"])
-            )
+            ]
+            if niche and niche != "all":
+                sent_filter.append(Order.market_niche == niche)
+            else:
+                sent_filter.append(Order.market_niche.in_(target_niches))
+            stmt = stmt.where(*sent_filter)
         elif stage == "spam":
             stmt = stmt.where(
                 Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
@@ -301,8 +307,8 @@ async def get_orders(
         elif status:
             stmt = stmt.where(Order.status == status)
 
-        # Фильтр по нише для остальных стадий (new, spam, sent, replied)
-        if niche and niche != "all" and stage not in ["qualified", "review"]:
+        # Фильтр по нише для остальных стадий (new, spam, replied)
+        if niche and niche != "all" and stage not in ["qualified", "review", "sent"]:
             stmt = stmt.where(Order.market_niche == niche)
 
         # Поиск по тексту, контакту или номеру ID
@@ -2190,6 +2196,10 @@ async def change_order_niche_endpoint(order_id: int, payload: Dict[str, Any] = B
 
         old_niche = order.market_niche
         order.market_niche = new_niche
+        target_niches = await get_active_target_niches(session)
+        if new_niche not in target_niches:
+            if order.status in ["APPROVED", "PENDING_APPROVAL", "QUALIFIED"]:
+                order.status = "NEW"
         if comment:
             base_reason = order.score_reason or ""
             order.score_reason = f"{base_reason} [Рубрика изменена: {new_niche} ({comment})]".strip()
@@ -2290,9 +2300,11 @@ async def backfill_order_pitches_endpoint():
     outreach_cfg = await outreach_manager.get_outreach_settings()
 
     async with get_db_session() as session:
+        target_niches = await get_active_target_niches(session)
         stmt = select(Order).where(
             (Order.proposed_pitch == None) | (Order.proposed_pitch == ""),
-            Order.status.in_(["APPROVED", "QUALIFIED", "PENDING_APPROVAL"])
+            Order.status.in_(["APPROVED", "QUALIFIED", "PENDING_APPROVAL"]),
+            Order.market_niche.in_(target_niches)
         )
         orders = (await session.execute(stmt)).scalars().all()
         count = 0

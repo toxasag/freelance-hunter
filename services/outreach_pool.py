@@ -443,13 +443,28 @@ class OutreachPoolManager:
         - Соблюдает безопасную паузу 2-3 секунды между отправками
         """
         from services.approval_notifier import notifier
+        from database.models import SystemSetting
 
         async with get_db_session() as session:
-            stmt = select(Order).where(
+            # Получаем целевые ниши фаундера
+            stmt_n = select(SystemSetting).where(SystemSetting.key == "target_niches")
+            setting_n = (await session.execute(stmt_n)).scalars().first()
+            active_niches = []
+            if setting_n and setting_n.value:
+                try:
+                    active_niches = json.loads(setting_n.value)
+                except Exception:
+                    pass
+
+            filters = [
                 Order.status.in_(["PENDING_APPROVAL", "APPROVED"]),
                 Order.proposed_pitch.isnot(None),
                 Order.proposed_pitch != ""
-            )
+            ]
+            if isinstance(active_niches, list) and active_niches:
+                filters.append(Order.market_niche.in_(active_niches))
+
+            stmt = select(Order).where(*filters)
             if order_ids:
                 stmt = stmt.where(Order.id.in_(order_ids))
             

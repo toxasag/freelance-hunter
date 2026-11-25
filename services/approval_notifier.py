@@ -103,17 +103,20 @@ class ApprovalNotifier:
             stmt_n = select(SystemSetting).where(SystemSetting.key == "target_niches")
             res_n = await session.execute(stmt_n)
             setting_n = res_n.scalars().first()
+            active_niches = []
             if setting_n and setting_n.value:
                 try:
                     active_niches = json.loads(setting_n.value)
-                    if isinstance(active_niches, list) and order.market_niche and order.market_niche not in active_niches:
-                        return {
-                            "success": False,
-                            "error": f"Отправка заблокирована: рубрика «{order.market_niche}» отключена в настройках целевых ниш фаундера.",
-                            "order": order.to_dict()
-                        }
                 except Exception:
                     pass
+
+            if isinstance(active_niches, list) and active_niches:
+                if not order.market_niche or order.market_niche not in active_niches:
+                    return {
+                        "success": False,
+                        "error": f"Отправка заблокирована: рубрика «{order.market_niche or 'Не определена'}» отключена в настройках целевых ниш фаундера.",
+                        "order": order.to_dict()
+                    }
 
             now = datetime.now(timezone.utc)
             order.decision_at = now
@@ -140,7 +143,7 @@ class ApprovalNotifier:
                 detected_tz = order.detected_at.replace(tzinfo=timezone.utc) if order.detected_at else now
                 order.response_time_seconds = round((now - detected_tz).total_seconds(), 1)
 
-                # Синхронизируем остальные посты того же автора, перемещая их в Откликнулись
+                # Синхронизируем остальные посты того же автора СТРОГО только по целевым нишам
                 partner_conds = []
                 if order.author_username:
                     partner_conds.append(Order.author_username == order.author_username)
@@ -149,11 +152,15 @@ class ApprovalNotifier:
                 if order.author_id and order.author_id > 0:
                     partner_conds.append(Order.author_id == order.author_id)
                 if partner_conds:
-                    stmt_other = select(Order).where(
+                    sync_filter = [
                         or_(*partner_conds),
                         Order.id != order.id,
                         ~Order.status.in_(["SENT", "REPLIED", "SCAM_PROCLADKA", "REJECTED"])
-                    )
+                    ]
+                    if isinstance(active_niches, list) and active_niches:
+                        sync_filter.append(Order.market_niche.in_(active_niches))
+
+                    stmt_other = select(Order).where(*sync_filter)
                     other_orders = (await session.execute(stmt_other)).scalars().all()
                     for o_other in other_orders:
                         o_other.status = "SENT"

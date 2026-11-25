@@ -203,6 +203,25 @@ async def process_incoming_message(
         if eval_result.get("status") == "CHAT_CHATTER":
             return {"status": "ignored", "reason": "CHAT_CHATTER"}
 
+        # Проверяем, входит ли рубрика в выбранные целевые ниши фаундера
+        niche = eval_result.get("market_niche")
+        is_niche_active = True
+        async with get_db_session() as session:
+            stmt_n = select(SystemSetting).where(SystemSetting.key == "target_niches")
+            setting_n = (await session.execute(stmt_n)).scalars().first()
+            if setting_n and setting_n.value:
+                try:
+                    active_niches = json.loads(setting_n.value)
+                    if isinstance(active_niches, list) and active_niches:
+                        is_niche_active = bool(niche and niche in active_niches)
+                except Exception:
+                    pass
+
+        # Если рубрика не входит в целевые ниши фаундера — заказ не одобряется и не идет в отобраны
+        if not is_niche_active and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED"]:
+            eval_result["status"] = "NEW"
+            eval_result["requires_approval"] = False
+
         # Гарантируем формирование персонализированного отклика строго по шаблону аутрича
         outreach_cfg = await outreach_manager.get_outreach_settings()
         if not eval_result.get("proposed_pitch") or eval_result.get("proposed_pitch") == "Привет! Готов быстро и надежно реализовать твой проект на Python.":
@@ -330,30 +349,15 @@ async def process_incoming_message(
         except Exception as e:
             print(f"Ошибка авто-отписки от спам-канала {source_channel}: {e}")
 
-    # Уведомляем фаундера о новом или повторно активированном заказе
-    if eval_result.get("requires_approval") or eval_result.get("status") == "APPROVED" or is_reactivation:
+    # Уведомляем фаундера о новом или повторно активированном заказе (только по целевым нишам)
+    if (eval_result.get("requires_approval") or eval_result.get("status") == "APPROVED" or is_reactivation) and is_niche_active:
         await notifier.notify_founder(order_dict["id"])
         await notifier.broadcast_ws("NEW_PENDING_ORDER" if not is_reactivation else "ORDER_STAGE_CHANGED", order_dict)
 
-    # 5. Авто-отправка отклика при включенном режиме «Полный автомат» (Full Auto)
-    if outreach_cfg.get("mode") == "full_auto" and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED", "CHAT_CHATTER"]:
+    # 5. Авто-отправка отклика при включенном режиме «Полный автомат» (Full Auto) — СТРОГО только целевые ниши
+    if is_niche_active and outreach_cfg.get("mode") == "full_auto" and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED", "CHAT_CHATTER"]:
         min_score = outreach_cfg.get("min_auto_score", 75)
-        niche = eval_result.get("market_niche")
-        
-        # Проверяем, активна ли рубрика заказа в настройках целевых ниш фаундера
-        is_niche_active = True
-        async with get_db_session() as session:
-            stmt_n = select(SystemSetting).where(SystemSetting.key == "target_niches")
-            setting_n = (await session.execute(stmt_n)).scalars().first()
-            if setting_n and setting_n.value:
-                try:
-                    active_niches = json.loads(setting_n.value)
-                    if isinstance(active_niches, list) and niche and niche not in active_niches:
-                        is_niche_active = False
-                except Exception:
-                    pass
-
-        if is_niche_active and eval_result.get("score", 0) >= min_score and extracted_contact:
+        if eval_result.get("score", 0) >= min_score and extracted_contact:
             # Запускаем авто-отправку отклика через пул аутрич-аккаунтов
             asyncio.create_task(notifier.approve_order(order_dict["id"], custom_pitch=eval_result.get("proposed_pitch")))
 
