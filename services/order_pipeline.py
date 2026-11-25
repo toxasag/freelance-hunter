@@ -54,7 +54,7 @@ def _reactivate_existing_order(
     # Если заказ еще не дошел до стадии отправленного питча или ответа
     if existing.status in ["APPROVED", "PENDING_APPROVAL", "EXPIRED", "NEEDS_REVIEW", "NEW", "BORDERLINE"]:
         if eval_result:
-            existing.status = eval_result.get("status", "APPROVED")
+            existing.status = eval_result.get("status", "NEW")
             existing.score = eval_result.get("score", existing.score)
             base_reason = eval_result.get("score_reason") or existing.score_reason or ""
             existing.score_reason = f"{base_reason} [Повторный поиск спустя {days_ago} дн.]".strip()

@@ -72,6 +72,7 @@ class Order(Base):
     # Ротация и воронка лидов (10-20 аккаунтов, 10 сообщений/день)
     assigned_account_id = Column(Integer, nullable=True, index=True)
     assigned_account_name = Column(String(100), nullable=True)
+    outreach_error = Column(String(500), nullable=True)
     lead_status = Column(String(50), default="NEW", index=True)  # NEW, CONTACTED, ANSWERED, MEETING_BOOKED
     lead_contact = Column(String(255), nullable=True)
     market_niche = Column(String(100), nullable=True, index=True)
@@ -202,6 +203,7 @@ class Order(Base):
             "detected_at": self.detected_at.isoformat() if self.detected_at else None,
             "decision_at": self.decision_at.isoformat() if self.decision_at else None,
             "sent_at": self.sent_at.isoformat() if self.sent_at else None,
+            "outreach_error": self.outreach_error,
             "response_time_seconds": self.response_time_seconds,
             "seconds_left_sla": self.seconds_left_sla,
             "client_replied": self.client_replied,
@@ -438,4 +440,40 @@ class SystemSetting(Base):
             "value": self.value,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None
         }
+
+
+class OutreachLog(Base):
+    """
+    Журнал попыток отправки откликов (Outreach Audit & History):
+    - Полная фиксация отправленного питча, аккаунта и контакта заказчика.
+    - Статусы: SUCCESS, PRIVACY_RESTRICTED, PEER_FLOOD, FLOOD_WAIT, ERROR.
+    - Фиксация точного текста ошибки от Telegram MTProto.
+    """
+    __tablename__ = "outreach_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    order_id = Column(Integer, nullable=False, index=True)
+    account_id = Column(Integer, nullable=True, index=True)
+    account_name = Column(String(100), nullable=True)
+    target_contact = Column(String(255), nullable=True)
+    market_niche = Column(String(100), nullable=True, index=True)
+    pitch_text = Column(Text, nullable=True)
+    status = Column(String(50), nullable=False, index=True)  # SUCCESS, PRIVACY_RESTRICTED, PEER_FLOOD, FLOOD_WAIT, ERROR
+    error_message = Column(Text, nullable=True)
+    sent_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "order_id": self.order_id,
+            "account_id": self.account_id,
+            "account_name": self.account_name,
+            "target_contact": self.target_contact,
+            "market_niche": self.market_niche,
+            "pitch_text": self.pitch_text,
+            "status": self.status,
+            "error_message": self.error_message,
+            "sent_at": self.sent_at.isoformat() if self.sent_at else None
+        }
+
 

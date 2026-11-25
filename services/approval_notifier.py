@@ -6,7 +6,7 @@ import httpx
 from sqlalchemy import select, update, or_
 from config import settings
 from database.connection import get_db_session
-from database.models import Order
+from database.models import Order, OutreachLog
 from services.outreach_pool import outreach_manager
 
 
@@ -123,9 +123,9 @@ class ApprovalNotifier:
             order.status = "APPROVED"
             
             pitch_to_send = custom_pitch or order.proposed_pitch or "Привет! Готов обсудить твой проект."
-            order.sent_pitch = pitch_to_send
 
             # Отправка через аутрич-пул
+            target_contact = order.author_username or order.lead_contact or (str(order.author_id) if order.author_id else "")
             target_uid = order.author_id if (order.author_id and order.author_id > 0) else None
             success, message, acc_id, acc_name = await outreach_manager.send_pitch(
                 order_id=order.id,
@@ -138,10 +138,26 @@ class ApprovalNotifier:
                 order.status = "SENT"
                 order.lead_status = "CONTACTED"
                 order.sent_at = now
+                order.sent_pitch = pitch_to_send
+                order.outreach_error = None
                 order.assigned_account_id = acc_id
                 order.assigned_account_name = acc_name
                 detected_tz = order.detected_at.replace(tzinfo=timezone.utc) if order.detected_at else now
                 order.response_time_seconds = round((now - detected_tz).total_seconds(), 1)
+
+                # Запись успешной отправки в лог
+                outreach_log = OutreachLog(
+                    order_id=order.id,
+                    account_id=acc_id,
+                    account_name=acc_name,
+                    target_contact=target_contact,
+                    market_niche=order.market_niche,
+                    pitch_text=pitch_to_send,
+                    status="SUCCESS",
+                    error_message=None,
+                    sent_at=now
+                )
+                session.add(outreach_log)
 
                 # Синхронизируем остальные посты того же автора СТРОГО только по целевым нишам
                 partner_conds = []
@@ -168,6 +184,7 @@ class ApprovalNotifier:
                         o_other.sent_at = now
                         o_other.assigned_account_id = acc_id
                         o_other.assigned_account_name = acc_name
+                        o_other.outreach_error = None
                         if not o_other.sent_pitch:
                             o_other.sent_pitch = pitch_to_send
 
@@ -178,6 +195,32 @@ class ApprovalNotifier:
             else:
                 if order.status == "APPROVED":
                     order.status = "PENDING_APPROVAL"
+                order.sent_pitch = None
+                order.outreach_error = message
+
+                # Категоризируем статус ошибки для аудита
+                err_status = "ERROR"
+                msg_lower = (message or "").lower()
+                if "ограничил входящие сообщения" in msg_lower or "privacy" in msg_lower:
+                    err_status = "PRIVACY_RESTRICTED"
+                elif "peerflood" in msg_lower:
+                    err_status = "PEER_FLOOD"
+                elif "floodwait" in msg_lower:
+                    err_status = "FLOOD_WAIT"
+
+                outreach_log = OutreachLog(
+                    order_id=order.id,
+                    account_id=acc_id,
+                    account_name=acc_name,
+                    target_contact=target_contact,
+                    market_niche=order.market_niche,
+                    pitch_text=pitch_to_send,
+                    status=err_status,
+                    error_message=message,
+                    sent_at=now
+                )
+                session.add(outreach_log)
+
                 await session.commit()
                 return {"success": False, "error": message, "order": order.to_dict()}
 
