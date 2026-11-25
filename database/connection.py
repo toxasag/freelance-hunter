@@ -46,6 +46,10 @@ async def init_db():
                     sync_conn.execute(text("ALTER TABLE account_dialogs ADD COLUMN photo_path VARCHAR(500)"))
 
             if 'orders' in inspector.get_table_names():
+                o_columns = [col['name'] for col in inspector.get_columns('orders')]
+                if 'outreach_error' not in o_columns:
+                    sync_conn.execute(text("ALTER TABLE orders ADD COLUMN outreach_error VARCHAR(500)"))
+
                 # 1. Очистка накопившихся дубликатов с сохранением приоритетных записей (SENT / REPLIED или max id)
                 sync_conn.execute(text("""
                     DELETE FROM orders
@@ -79,33 +83,13 @@ async def init_db():
                     ON orders (source_channel, source_message_id)
                 """))
 
-                # 4. Перенос заказов, кому уже написали (есть sent_pitch / sent_at / lead_status=CONTACTED), в Откликнулись (SENT)
+                # 4. Очищаем ложный sent_pitch у заказов, где отправка не состоялась (sent_at IS NULL)
                 sync_conn.execute(text("""
                     UPDATE orders
-                    SET status = 'SENT',
-                        lead_status = 'CONTACTED',
-                        sent_at = COALESCE(sent_at, decision_at, detected_at, CURRENT_TIMESTAMP)
-                    WHERE (
-                        (sent_pitch IS NOT NULL AND TRIM(sent_pitch) != '')
-                        OR sent_at IS NOT NULL
-                        OR lead_status = 'CONTACTED'
-                    )
-                    AND status IN ('APPROVED', 'QUALIFIED', 'PENDING_APPROVAL', 'NEW')
-                    AND (client_replied IS NULL OR client_replied = 0)
-                """))
-
-                # 5. Синхронизация всех других постов тех заказчиков, кому уже написали (status='SENT')
-                sync_conn.execute(text("""
-                    UPDATE orders
-                    SET status = 'SENT',
-                        lead_status = 'CONTACTED',
-                        sent_at = COALESCE(sent_at, decision_at, CURRENT_TIMESTAMP)
-                    WHERE author_username IN (
-                        SELECT DISTINCT author_username FROM orders 
-                        WHERE status = 'SENT' AND author_username IS NOT NULL AND author_username != ''
-                    )
-                    AND status IN ('APPROVED', 'QUALIFIED', 'PENDING_APPROVAL')
-                    AND (client_replied IS NULL OR client_replied = 0)
+                    SET sent_pitch = NULL
+                    WHERE sent_at IS NULL
+                      AND status != 'SENT'
+                      AND sent_pitch IS NOT NULL
                 """))
         await conn.run_sync(migrate_columns)
 

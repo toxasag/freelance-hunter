@@ -85,9 +85,8 @@ async def get_orders_pipeline_stats():
         # Условие: заказчику уже отправлен отклик (мы ему уже написали)
         is_sent_cond = or_(
             Order.status == "SENT",
-            Order.lead_status == "CONTACTED",
-            and_(Order.sent_pitch.isnot(None), Order.sent_pitch != ""),
-            Order.sent_at.isnot(None)
+            Order.sent_at.isnot(None),
+            Order.lead_status == "CONTACTED"
         )
 
         # Всего (Новые - весь уникальный поток)
@@ -98,6 +97,7 @@ async def get_orders_pipeline_stats():
         res_replied = await session.execute(
             select(func.count(Order.id)).where(
                 base_cond,
+                Order.market_niche.in_(target_niches),
                 or_(
                     Order.client_replied == True,
                     Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
@@ -211,21 +211,25 @@ async def get_orders(
         # Условие: заказчику уже отправлен отклик (мы ему уже написали)
         is_sent_cond = or_(
             Order.status == "SENT",
-            Order.lead_status == "CONTACTED",
-            and_(Order.sent_pitch.isnot(None), Order.sent_pitch != ""),
-            Order.sent_at.isnot(None)
+            Order.sent_at.isnot(None),
+            Order.lead_status == "CONTACTED"
         )
 
         # Фильтр по этапу воронки
         if stage == "replied":
-            stmt = stmt.where(
+            replied_filter = [
                 or_(
                     Order.client_replied == True,
                     Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
                 ),
                 Order.lead_status != "SPAM",
                 Order.status != "REJECTED"
-            )
+            ]
+            if niche and niche != "all":
+                replied_filter.append(Order.market_niche == niche)
+            else:
+                replied_filter.append(Order.market_niche.in_(target_niches))
+            stmt = stmt.where(*replied_filter)
         elif stage == "sent":
             sent_filter = [
                 is_sent_cond,
@@ -307,8 +311,8 @@ async def get_orders(
         elif status:
             stmt = stmt.where(Order.status == status)
 
-        # Фильтр по нише для остальных стадий (new, spam, replied)
-        if niche and niche != "all" and stage not in ["qualified", "review", "sent"]:
+        # Фильтр по нише для остальных стадий (new, spam)
+        if niche and niche != "all" and stage not in ["qualified", "review", "sent", "replied"]:
             stmt = stmt.where(Order.market_niche == niche)
 
         # Поиск по тексту, контакту или номеру ID
@@ -804,6 +808,240 @@ async def get_channels_report():
         res = await session.execute(stmt)
         channels = res.scalars().all()
         return [c.to_dict() for c in channels]
+
+
+@api_router.get("/reports/outreach")
+async def get_outreach_report(period: Optional[str] = "today"):
+    """
+    Детальная продуктовая аналитика аутрича и рассылок:
+    - Сводка (KPI): всего отправлено, сегодня по МСК, ответов получено, конверсия % в диалог.
+    - Почасовая динамика за сегодня (24 часа, UTC+3 МСК).
+    - Разбивка по аккаунтам рассылки: отправлено сегодня, всего за период, ответов, конверсия.
+    - Лента последних 30 откликов со статусом доставки и ответов.
+    """
+    from datetime import timedelta
+    from config import settings
+
+    async with get_db_session() as session:
+        target_niches = await get_active_target_niches(session)
+        now_utc = datetime.now(timezone.utc)
+        now_msk = now_utc + timedelta(hours=3)
+        today_start_msk = now_msk.replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start_utc = today_start_msk - timedelta(hours=3)
+
+        is_sent_cond = or_(
+            Order.status == "SENT",
+            Order.sent_at.isnot(None),
+            Order.lead_status == "CONTACTED"
+        )
+        base_niche_cond = Order.market_niche.in_(target_niches) if target_niches else True
+
+        # 1. Сводные метрики
+        res_total_sent = await session.execute(
+            select(func.count(Order.id)).where(
+                base_niche_cond,
+                is_sent_cond,
+                ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
+            )
+        )
+        total_sent = res_total_sent.scalar() or 0
+
+        res_today_sent = await session.execute(
+            select(func.count(Order.id)).where(
+                base_niche_cond,
+                is_sent_cond,
+                Order.sent_at >= today_start_utc.replace(tzinfo=None),
+                ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
+            )
+        )
+        sent_today = res_today_sent.scalar() or 0
+
+        res_total_replied = await session.execute(
+            select(func.count(Order.id)).where(
+                base_niche_cond,
+                or_(
+                    Order.client_replied == True,
+                    Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
+                ),
+                Order.lead_status != "SPAM",
+                Order.status != "REJECTED"
+            )
+        )
+        total_replied = res_total_replied.scalar() or 0
+
+        res_today_replied = await session.execute(
+            select(func.count(Order.id)).where(
+                base_niche_cond,
+                or_(
+                    Order.client_replied == True,
+                    Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])
+                ),
+                Order.replied_at >= today_start_utc.replace(tzinfo=None),
+                Order.lead_status != "SPAM",
+                Order.status != "REJECTED"
+            )
+        )
+        replied_today = res_today_replied.scalar() or 0
+
+        conversion_rate = round((total_replied / max(1, total_sent)) * 100, 1) if total_sent > 0 else 0.0
+
+        # Аккаунты аутрича
+        res_accs = await session.execute(select(TelegramAccount).order_by(TelegramAccount.id.asc()))
+        all_accounts = res_accs.scalars().all()
+        outreach_accs = [a for a in all_accounts if a.role == "OUTREACH"]
+        active_outreach_count = sum(1 for a in outreach_accs if a.status == "ACTIVE")
+        daily_limit_sum = sum(settings.outreach_daily_limit for _ in outreach_accs)
+        sent_today_sum = sum((a.messages_sent_today or 0) for a in outreach_accs)
+
+        # 2. Почасовая динамика за сегодня (по МСК = UTC+3)
+        res_sent_orders_today = await session.execute(
+            select(Order.sent_at).where(
+                base_niche_cond,
+                is_sent_cond,
+                Order.sent_at >= today_start_utc.replace(tzinfo=None),
+                ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
+            )
+        )
+        sent_dts = res_sent_orders_today.scalars().all()
+
+        res_replied_orders_today = await session.execute(
+            select(Order.replied_at).where(
+                base_niche_cond,
+                Order.client_replied == True,
+                Order.replied_at >= today_start_utc.replace(tzinfo=None),
+                Order.lead_status != "SPAM",
+                Order.status != "REJECTED"
+            )
+        )
+        replied_dts = res_replied_orders_today.scalars().all()
+
+        hourly_sent = {h: 0 for h in range(24)}
+        for dt in sent_dts:
+            if dt:
+                dt_msk = dt + timedelta(hours=3)
+                hourly_sent[dt_msk.hour] = hourly_sent.get(dt_msk.hour, 0) + 1
+
+        hourly_replied = {h: 0 for h in range(24)}
+        for dt in replied_dts:
+            if dt:
+                dt_msk = dt + timedelta(hours=3)
+                hourly_replied[dt_msk.hour] = hourly_replied.get(dt_msk.hour, 0) + 1
+
+        hourly_data = [
+            {
+                "hour": f"{h:02d}:00",
+                "sent": hourly_sent[h],
+                "replied": hourly_replied[h]
+            }
+            for h in range(24)
+        ]
+
+        # 3. Разбивка по аккаунтам
+        by_account = []
+        for acc in outreach_accs:
+            res_acc_sent = await session.execute(
+                select(func.count(Order.id)).where(
+                    base_niche_cond,
+                    Order.assigned_account_id == acc.id,
+                    is_sent_cond,
+                    ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
+                )
+            )
+            acc_sent_total = res_acc_sent.scalar() or 0
+
+            res_acc_replied = await session.execute(
+                select(func.count(Order.id)).where(
+                    base_niche_cond,
+                    Order.assigned_account_id == acc.id,
+                    or_(Order.client_replied == True, Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG"])),
+                    Order.lead_status != "SPAM",
+                    Order.status != "REJECTED"
+                )
+            )
+            acc_replied_total = res_acc_replied.scalar() or 0
+            acc_conv = round((acc_replied_total / max(1, acc_sent_total)) * 100, 1) if acc_sent_total > 0 else 0.0
+
+            by_account.append({
+                "account_id": acc.id,
+                "phone": acc.phone,
+                "username": acc.username,
+                "role": acc.role,
+                "status": acc.status,
+                "sent_today": acc.messages_sent_today or 0,
+                "daily_limit": settings.outreach_daily_limit,
+                "total_sent": acc_sent_total,
+                "replies_count": acc_replied_total,
+                "conversion_rate": acc_conv
+            })
+
+        # Исторические заказы до коммита d8ced8b (assigned_account_id IS NULL)
+        res_unassigned = await session.execute(
+            select(func.count(Order.id)).where(
+                base_niche_cond,
+                Order.assigned_account_id.is_(None),
+                is_sent_cond,
+                ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
+            )
+        )
+        unassigned_count = res_unassigned.scalar() or 0
+        if unassigned_count > 0:
+            by_account.append({
+                "account_id": 0,
+                "phone": "Пул OUTREACH (архив)",
+                "username": "archive_pool",
+                "role": "OUTREACH",
+                "status": "ACTIVE",
+                "sent_today": 0,
+                "daily_limit": 0,
+                "total_sent": unassigned_count,
+                "replies_count": 0,
+                "conversion_rate": 0.0
+            })
+
+        # 4. Лента последних 30 откликов
+        res_feed = await session.execute(
+            select(Order).where(
+                base_niche_cond,
+                is_sent_cond,
+                ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"])
+            ).order_by(Order.sent_at.desc().nullslast(), Order.id.desc()).limit(30)
+        )
+        feed_orders = res_feed.scalars().all()
+        recent_feed = []
+        for o in feed_orders:
+            sent_msk_str = None
+            if o.sent_at:
+                dt_msk = o.sent_at + timedelta(hours=3)
+                sent_msk_str = dt_msk.strftime("%d.%m %H:%M")
+            recent_feed.append({
+                "id": o.id,
+                "market_niche": o.market_niche or "Не определена",
+                "author_username": o.author_username,
+                "lead_contact": o.lead_contact,
+                "assigned_account_id": o.assigned_account_id,
+                "assigned_account_name": o.assigned_account_name or "Пул OUTREACH",
+                "sent_at_msk": sent_msk_str,
+                "sent_pitch": o.sent_pitch,
+                "client_replied": bool(o.client_replied),
+                "lead_status": o.lead_status or "CONTACTED",
+                "outreach_error": o.outreach_error
+            })
+
+        return {
+            "summary": {
+                "total_sent": total_sent,
+                "sent_today": sent_today,
+                "total_replied": total_replied,
+                "replied_today": replied_today,
+                "conversion_rate": conversion_rate,
+                "active_outreach_accounts": active_outreach_count,
+                "daily_limit_sum": daily_limit_sum,
+                "sent_today_sum": sent_today_sum
+            },
+            "hourly_today": hourly_data,
+            "by_account": by_account,
+            "recent_feed": recent_feed
+        }
 
 
 @api_router.get("/accounts")

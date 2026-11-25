@@ -3,7 +3,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from typing import Tuple, Optional, List, Dict, Any
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from database.connection import get_db_session
 from database.models import SystemSetting, Order
 
@@ -150,6 +150,35 @@ async def add_author_to_blacklist(
                 value=json.dumps(current_list, ensure_ascii=False)
             )
             session.add(setting)
+
+        # Автоматически переводим ВСЕ посты этого автора в SCAM_PROCLADKA / SPAM
+        conds = []
+        if clean_uname:
+            conds.extend([
+                Order.author_username.ilike(clean_uname),
+                Order.author_username.ilike(f"@{clean_uname}"),
+                Order.lead_contact.ilike(clean_uname),
+                Order.lead_contact.ilike(f"@{clean_uname}")
+            ])
+        if author_id:
+            conds.append(Order.author_id == author_id)
+
+        if conds:
+            stmt_orders = select(Order).where(
+                or_(*conds),
+                Order.status != "SCAM_PROCLADKA"
+            )
+            res_orders = await session.execute(stmt_orders)
+            orders_to_spam = res_orders.scalars().all()
+            now_dt = datetime.now(timezone.utc)
+            for o in orders_to_spam:
+                o.status = "SCAM_PROCLADKA"
+                o.lead_status = "SPAM"
+                o.client_replied = False
+                o.decision_at = now_dt
+                o.score_reason = f"Автор внесен в черный список спамеров: {reason}"
+            if orders_to_spam:
+                logger.info(f"🚫 Автоматически перемещено {len(orders_to_spam)} заказов автора @{clean_uname or author_id} в спам")
 
         await session.commit()
         logger.info(f"🚫 Автор @{clean_uname or author_id} внесен в черный список спамеров: {reason}")

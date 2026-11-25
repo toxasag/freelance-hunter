@@ -375,7 +375,7 @@
                     <i data-lucide="timer" class="w-4 h-4"></i>
                 </div>
             </div>
-            <div class="vc-panel p-3 sm:p-3.5 flex items-center justify-between">
+            <div class="vc-panel p-3 sm:p-3.5 flex items-center justify-between cursor-pointer hover:border-indigo-500/40 transition-colors" onclick="switchTab('reports')" title="Нажмите для перехода в аналитику аутрича">
                 <div>
                     <div class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Отправлено в ЛС</div>
                     <div class="flex items-baseline gap-1.5 mt-0.5">
@@ -1198,6 +1198,145 @@
                             </thead>
                             <tbody id="channelsTableBody" class="divide-y divide-white/5 text-zinc-300 font-mono">
                                 <tr><td colspan="5" class="py-4 text-center text-zinc-500">Загрузка данных...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- СЕКЦИЯ: Аналитика аутрича и рассылок -->
+            <div class="space-y-4 pt-4 border-t border-white/5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <i data-lucide="send" class="w-5 h-5 text-emerald-400"></i>
+                            <span>Аналитика аутрича и рассылок</span>
+                        </h2>
+                        <p class="text-xs text-zinc-400">Почасовая скорость, утилизация пула аккаунтов и конверсия в диалоги (МСК / UTC+3).</p>
+                    </div>
+                    <button onclick="loadOutreachAnalytics()" class="vc-btn vc-btn-secondary text-xs self-start sm:self-auto py-1 px-2.5 flex items-center gap-1.5">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-zinc-400"></i>
+                        <span>Обновить метрики</span>
+                    </button>
+                </div>
+
+                <!-- 4 KPI карточки аутрича -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                    <div class="vc-panel p-3.5 flex items-center justify-between">
+                        <div>
+                            <div class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Всего откликов</div>
+                            <div class="flex items-baseline gap-1.5 mt-0.5">
+                                <span id="outreachStatTotal" class="text-xl sm:text-2xl font-bold text-white font-mono">0</span>
+                                <span class="text-[10px] sm:text-[11px] text-zinc-500 font-mono">за всё время</span>
+                            </div>
+                        </div>
+                        <div class="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+                            <i data-lucide="send" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+                    <div class="vc-panel p-3.5 flex items-center justify-between">
+                        <div>
+                            <div class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Отправлено сегодня</div>
+                            <div class="flex items-baseline gap-1.5 mt-0.5">
+                                <span id="outreachStatToday" class="text-xl sm:text-2xl font-bold text-emerald-400 font-mono">0</span>
+                                <span id="outreachStatLimitUtil" class="text-[10px] sm:text-[11px] text-zinc-400 font-mono">лимит 0/0</span>
+                            </div>
+                        </div>
+                        <div class="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 shrink-0">
+                            <i data-lucide="activity" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+                    <div class="vc-panel p-3.5 flex items-center justify-between">
+                        <div>
+                            <div class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Ответов заказчиков</div>
+                            <div class="flex items-baseline gap-1.5 mt-0.5">
+                                <span id="outreachStatReplied" class="text-xl sm:text-2xl font-bold text-cyan-400 font-mono">0</span>
+                                <span class="text-[10px] sm:text-[11px] text-cyan-400/80 font-mono">лидов</span>
+                            </div>
+                        </div>
+                        <div class="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 shrink-0">
+                            <i data-lucide="message-circle" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+                    <div class="vc-panel p-3.5 flex items-center justify-between">
+                        <div>
+                            <div class="text-[10px] sm:text-[11px] uppercase font-mono tracking-wider text-zinc-400">Конверсия в диалог</div>
+                            <div class="flex items-baseline gap-1.5 mt-0.5">
+                                <span id="outreachStatConv" class="text-xl sm:text-2xl font-bold text-amber-400 font-mono">0%</span>
+                                <span class="text-[10px] sm:text-[11px] text-zinc-500 font-mono">ответ / отклик</span>
+                            </div>
+                        </div>
+                        <div class="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                            <i data-lucide="percent" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- График динамики и таблица эффективности аккаунтов -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- График почасовой динамики -->
+                    <div class="vc-panel p-5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                                <i data-lucide="clock" class="w-4 h-4 text-emerald-400"></i>
+                                <span>Почасовая динамика за сегодня (МСК)</span>
+                            </h3>
+                            <span class="text-[11px] font-mono text-zinc-400">UTC+3</span>
+                        </div>
+                        <div class="h-64 sm:h-72">
+                            <canvas id="outreachHourlyChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Таблица по аккаунтам -->
+                    <div class="vc-panel p-5 space-y-3">
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i data-lucide="users" class="w-4 h-4 text-cyan-400"></i>
+                            <span>Эффективность аккаунтов аутрича</span>
+                        </h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs">
+                                <thead class="text-zinc-400 border-b border-white/5">
+                                    <tr>
+                                        <th class="pb-2">Аккаунт</th>
+                                        <th class="pb-2">Сегодня / Лимит</th>
+                                        <th class="pb-2">Всего откликов</th>
+                                        <th class="pb-2">Ответов</th>
+                                        <th class="pb-2">Конверсия</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="outreachAccountsTableBody" class="divide-y divide-white/5 text-zinc-300 font-mono">
+                                    <tr><td colspan="5" class="py-4 text-center text-zinc-500">Загрузка данных по аккаунтам...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Лента последних 30 откликов -->
+                <div class="vc-panel p-5 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i data-lucide="list-ordered" class="w-4 h-4 text-indigo-400"></i>
+                            <span>Лента последних откликов</span>
+                        </h3>
+                        <span class="text-xs text-zinc-400">Последние 30 отправок</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="text-zinc-400 border-b border-white/5">
+                                <tr>
+                                    <th class="pb-2">Время (МСК)</th>
+                                    <th class="pb-2">ID</th>
+                                    <th class="pb-2">Заказчик</th>
+                                    <th class="pb-2">Рубрика</th>
+                                    <th class="pb-2">Аккаунт-отправитель</th>
+                                    <th class="pb-2">Статус</th>
+                                    <th class="pb-2">Питч</th>
+                                </tr>
+                            </thead>
+                            <tbody id="outreachFeedTableBody" class="divide-y divide-white/5 text-zinc-300 font-mono text-[11px]">
+                                <tr><td colspan="7" class="py-4 text-center text-zinc-500">Загрузка ленты...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -2424,7 +2563,10 @@
             if (activeEl) activeEl.classList.remove('hidden');
             if (activeBtn) activeBtn.classList.add('active');
 
-            if (tab === 'reports') renderFunnelChart();
+            if (tab === 'reports') {
+                renderFunnelChart();
+                loadOutreachAnalytics();
+            }
             if (tab === 'allOrders') loadAllOrders();
             if (tab === 'accounts') loadAccounts();
             if (tab === 'channels') loadAccountDialogs();
@@ -6202,8 +6344,160 @@ async function moveOrderStage(orderId, targetStage, optNiche) {
             `).join('');
         }
 
+        let outreachChartInstance = null;
+        async function loadOutreachAnalytics() {
+            try {
+                const res = await fetch('/api/reports/outreach');
+                if (!res.ok) return;
+                const data = await res.json();
+                const s = data.summary || {};
+
+                // 1. KPI Cards
+                const elTotal = document.getElementById('outreachStatTotal');
+                const elToday = document.getElementById('outreachStatToday');
+                const elLimit = document.getElementById('outreachStatLimitUtil');
+                const elReplied = document.getElementById('outreachStatReplied');
+                const elConv = document.getElementById('outreachStatConv');
+
+                if (elTotal) elTotal.innerText = s.total_sent || 0;
+                if (elToday) elToday.innerText = s.sent_today || 0;
+                if (elLimit) elLimit.innerText = `лимит ${s.sent_today_sum || 0}/${s.daily_limit_sum || 0}`;
+                if (elReplied) elReplied.innerText = s.total_replied || 0;
+                if (elConv) elConv.innerText = (s.conversion_rate || 0) + '%';
+
+                // 2. Chart.js Hourly Velocity
+                const canvas = document.getElementById('outreachHourlyChart');
+                if (canvas && data.hourly_today) {
+                    const ctx = canvas.getContext('2d');
+                    if (outreachChartInstance) outreachChartInstance.destroy();
+
+                    const labels = data.hourly_today.map(h => h.hour);
+                    const sentPoints = data.hourly_today.map(h => h.sent);
+                    const repliedPoints = data.hourly_today.map(h => h.replied);
+
+                    outreachChartInstance = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: labels,
+                            datasets: [
+                                {
+                                    label: 'Отклики',
+                                    data: sentPoints,
+                                    backgroundColor: 'rgba(16, 185, 129, 0.75)',
+                                    borderColor: '#10b981',
+                                    borderWidth: 1,
+                                    borderRadius: 4
+                                },
+                                {
+                                    label: 'Ответы',
+                                    data: repliedPoints,
+                                    backgroundColor: 'rgba(6, 182, 212, 0.85)',
+                                    borderColor: '#06b6d4',
+                                    borderWidth: 1,
+                                    borderRadius: 4
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: {
+                                    display: true,
+                                    position: 'top',
+                                    labels: { color: '#94a3b8', font: { size: 11 } }
+                                }
+                            },
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    grid: { color: 'rgba(255,255,255,0.05)' },
+                                    ticks: { color: '#94a3b8', stepSize: 1, precision: 0 }
+                                },
+                                x: {
+                                    grid: { display: false },
+                                    ticks: { color: '#94a3b8', maxRotation: 45, minRotation: 0 }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                // 3. Accounts Table
+                const accTbody = document.getElementById('outreachAccountsTableBody');
+                if (accTbody && data.by_account) {
+                    if (data.by_account.length === 0) {
+                        accTbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-zinc-500">Нет данных по аккаунтам</td></tr>`;
+                    } else {
+                        accTbody.innerHTML = data.by_account.map(a => {
+                            const isArchive = a.account_id === 0;
+                            return `
+                                <tr>
+                                    <td class="py-2.5">
+                                        <div class="font-bold text-white">${escapeHtml(a.phone)}</div>
+                                        <div class="text-[10px] text-zinc-400">@${escapeHtml(a.username || '—')}</div>
+                                    </td>
+                                    <td class="py-2.5">
+                                        ${isArchive ? '<span class="text-zinc-500">—</span>' : `<span class="text-white font-bold">${a.sent_today}</span> / <span class="text-zinc-400">${a.daily_limit}</span>`}
+                                    </td>
+                                    <td class="py-2.5 font-bold text-emerald-400">${a.total_sent}</td>
+                                    <td class="py-2.5 text-cyan-400">${a.replies_count}</td>
+                                    <td class="py-2.5">
+                                        <span class="text-amber-400 font-bold">${a.conversion_rate}%</span>
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('');
+                    }
+                }
+
+                // 4. Feed Table
+                const feedTbody = document.getElementById('outreachFeedTableBody');
+                if (feedTbody && data.recent_feed) {
+                    if (data.recent_feed.length === 0) {
+                        feedTbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-zinc-500">Пока нет отправленных откликов</td></tr>`;
+                    } else {
+                        feedTbody.innerHTML = data.recent_feed.map(f => {
+                            let statusBadge = '<span class="vc-badge vc-badge-indigo">Отправлен</span>';
+                            if (f.client_replied) {
+                                statusBadge = '<span class="vc-badge vc-badge-emerald">Ответил</span>';
+                            } else if (f.outreach_error) {
+                                statusBadge = `<span class="vc-badge vc-badge-rose" title="${escapeHtml(f.outreach_error)}">Ошибка</span>`;
+                            }
+
+                            const pitchPreview = f.sent_pitch ? escapeHtml(f.sent_pitch.slice(0, 50)) + (f.sent_pitch.length > 50 ? '...' : '') : '—';
+                            const fullPitch = f.sent_pitch ? escapeHtml(f.sent_pitch) : '';
+
+                            return `
+                                <tr class="hover:bg-white/[0.02]">
+                                    <td class="py-2 text-zinc-400 whitespace-nowrap">${f.sent_at_msk || '—'}</td>
+                                    <td class="py-2 text-zinc-500">#${f.id}</td>
+                                    <td class="py-2 text-white font-medium whitespace-nowrap">
+                                        ${f.author_username ? `@${escapeHtml(f.author_username)}` : (f.lead_contact ? escapeHtml(f.lead_contact) : '—')}
+                                    </td>
+                                    <td class="py-2 whitespace-nowrap">
+                                        <span class="vc-badge vc-badge-zinc text-[10px]">${escapeHtml(f.market_niche)}</span>
+                                    </td>
+                                    <td class="py-2 text-zinc-300 text-[10px] whitespace-nowrap">${escapeHtml(f.assigned_account_name || '—')}</td>
+                                    <td class="py-2 whitespace-nowrap">${statusBadge}</td>
+                                    <td class="py-2 max-w-[200px] truncate cursor-pointer text-zinc-400 hover:text-white" title="${fullPitch}">
+                                        ${pitchPreview}
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('');
+                    }
+                }
+
+                if (window.lucide) lucide.createIcons();
+            } catch (err) {
+                console.error('Ошибка загрузки аналитики аутрича:', err);
+            }
+        }
+
         async function refreshAllData() {
             loadPendingOrders();
+            loadOutreachAnalytics();
             try {
                 const res = await fetch('/api/reports/funnel');
                 const data = await res.json();
