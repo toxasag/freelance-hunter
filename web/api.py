@@ -1309,6 +1309,71 @@ async def toggle_dialog_monitoring(dialog_id: int, payload: Dict[str, Any] = Bod
     return dialog
 
 
+@api_router.post("/accounts/{account_id}/dialogs/toggle-all")
+async def toggle_all_account_dialogs(account_id: int, payload: Dict[str, Any] = Body(default={})):
+    """Включает или выключает сбор для всех каналов и групп указанного аккаунта."""
+    is_monitored = payload.get("is_monitored", True)
+    updated_count = await channel_manager.toggle_all_dialogs(account_id=account_id, is_monitored=is_monitored)
+    return {
+        "success": True,
+        "account_id": account_id,
+        "is_monitored": is_monitored,
+        "updated_count": updated_count,
+        "message": f"{'Включен' if is_monitored else 'Выключен'} сбор для {updated_count} каналов."
+    }
+
+
+@api_router.post("/channels/toggle-all")
+async def toggle_all_channels(payload: Dict[str, Any] = Body(default={})):
+    """Включает или выключает сбор для всех каналов и групп по всем сборщикам."""
+    is_monitored = payload.get("is_monitored", True)
+    updated_count = await channel_manager.toggle_all_dialogs(account_id=None, is_monitored=is_monitored)
+    return {
+        "success": True,
+        "is_monitored": is_monitored,
+        "updated_count": updated_count,
+        "message": f"{'Включен' if is_monitored else 'Выключен'} сбор для всех {updated_count} каналов."
+    }
+
+
+@api_router.get("/reports/channels/low-yield")
+async def get_low_yield_channels_report(days_threshold: float = 3.0, min_posts: int = 15):
+    """Список неэффективных каналов: 0 заявок за 3+ суток при наличии постов или спама."""
+    candidates = await channel_manager.get_low_yield_channels(days_threshold=days_threshold, min_posts=min_posts)
+    total_wasted = sum(c.get("total_posts", 0) for c in candidates)
+    return {
+        "channels": candidates,
+        "total_count": len(candidates),
+        "total_wasted_posts": total_wasted,
+        "slots_to_free": len(candidates),
+        "days_threshold": days_threshold
+    }
+
+
+@api_router.post("/channels/{dialog_id}/unsubscribe")
+async def unsubscribe_channel_endpoint(dialog_id: int, payload: Dict[str, Any] = Body(default={})):
+    """Отписка от конкретного неэффективного канала."""
+    reason = payload.get("reason", "Низкая эффективность: 0 лидов за 3+ суток")
+    res = await channel_manager.unsubscribe_dialog(dialog_id=dialog_id, reason=reason)
+    if not res.get("success"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Ошибка отписки"))
+    return res
+
+
+@api_router.post("/channels/prune-low-yield")
+async def prune_low_yield_channels_endpoint(payload: Dict[str, Any] = Body(default={})):
+    """Массовая отписка от неэффективных каналов (0 лидов за 3+ суток)."""
+    dialog_ids = payload.get("dialog_ids")
+    max_channels = payload.get("max_channels", 20)
+    days_threshold = payload.get("days_threshold", 3.0)
+    res = await channel_manager.prune_low_yield_batch(
+        dialog_ids=dialog_ids,
+        max_channels=int(max_channels),
+        days_threshold=float(days_threshold)
+    )
+    return res
+
+
 # ==========================================
 # ЭНДПОИНТЫ ФОРВАРДОВ И АВТО-ПОДПИСОК
 # ==========================================

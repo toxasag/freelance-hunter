@@ -52,6 +52,14 @@ async def continuous_harvest_loop():
                 await outreach_manager.check_outreach_replies()
             except Exception as e_rep:
                 logger.warning(f"Ошибка проверки ответов аутрича: {e_rep}")
+
+            # Автоматическая плавная отписка от неэффективных каналов (0 лидов за 3+ суток)
+            try:
+                pruned_count = await channel_manager.auto_prune_low_yield_step(days_threshold=3.0, max_per_step=2)
+                if pruned_count > 0:
+                    logger.info(f"🗑 Авто-отписка: освобождено {pruned_count} слотов от неэффективных каналов")
+            except Exception as e_prune:
+                logger.debug(f"Фоновая авто-отписка: {e_prune}")
         except asyncio.CancelledError:
             logger.info("🌾 continuous_harvest_loop остановлен")
             break
