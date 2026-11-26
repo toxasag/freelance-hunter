@@ -607,7 +607,15 @@
                     <select id="accountSelect" onchange="loadAccountDialogs()" class="vc-input text-xs max-w-xs">
                         <!-- Динамический список аккаунтов -->
                     </select>
-                    <button id="btnHarvestAccount" onclick="triggerAccountHarvest()" class="vc-btn vc-btn-primary text-xs">
+                    <button id="btnEnableAllChannels" onclick="toggleAllHarvestDialogs(true)" class="vc-btn vc-btn-secondary text-xs text-emerald-400 flex items-center gap-1.5" title="Включить сбор со всех каналов и групп">
+                        <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+                        <span>Включить все</span>
+                    </button>
+                    <button id="btnDisableAllChannels" onclick="toggleAllHarvestDialogs(false)" class="vc-btn vc-btn-secondary text-xs text-zinc-400 flex items-center gap-1.5" title="Выключить сбор со всех диалогов">
+                        <i data-lucide="square" class="w-3.5 h-3.5"></i>
+                        <span>Выключить</span>
+                    </button>
+                    <button id="btnHarvestAccount" onclick="triggerAccountHarvest()" class="vc-btn vc-btn-primary text-xs flex items-center gap-1.5">
                         <i data-lucide="zap" class="w-3.5 h-3.5"></i>
                         <span>⚡ Сбор (&lt; 1ч)</span>
                     </button>
@@ -1201,6 +1209,76 @@
                             </tbody>
                         </table>
                     </div>
+                </div>
+            </div>
+
+            <!-- СЕКЦИЯ: Аудит и чистка каналов (низкая эффективность) -->
+            <div class="vc-panel p-5 space-y-4 border border-rose-500/20 bg-gradient-to-br from-zinc-900/90 to-zinc-950">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="vc-badge vc-badge-rose font-mono text-[11px]">3+ суток без лидов</span>
+                            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                                <i data-lucide="filter-x" class="w-4 h-4 text-rose-400"></i>
+                                <span>Низкоэффективные каналы (кандидаты на отписку)</span>
+                            </h3>
+                        </div>
+                        <p class="text-xs text-zinc-400 mt-1">
+                            Каналы без единой целевой заявки за 3+ суток или с мусорным спамом. Отписка освобождает слоты в лимите 500 каналов, а алгоритм Telegram подбирает похожие только из качественных источников.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="btnPruneAllLowYield" onclick="pruneAllLowYieldChannels()" class="vc-btn vc-btn-danger text-xs flex items-center gap-1.5" title="Массово отписаться от всех неэффективных источников">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <span>⚡ Отписаться от всех</span>
+                        </button>
+                        <button onclick="loadLowYieldChannels()" class="vc-btn vc-btn-secondary text-xs text-zinc-300 p-2" title="Обновить список кандидатов">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4 KPI карточки аудита -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div class="p-3 rounded-lg bg-white/[0.02] border border-white/5">
+                        <div class="text-[10px] uppercase font-mono text-zinc-400">Кандидатов на отписку</div>
+                        <div id="lowYieldCount" class="text-xl font-bold text-rose-400 font-mono mt-0.5">0</div>
+                    </div>
+                    <div class="p-3 rounded-lg bg-white/[0.02] border border-white/5">
+                        <div class="text-[10px] uppercase font-mono text-zinc-400">Мусорных постов</div>
+                        <div id="lowYieldWastedPosts" class="text-xl font-bold text-white font-mono mt-0.5">0</div>
+                    </div>
+                    <div class="p-3 rounded-lg bg-white/[0.02] border border-white/5">
+                        <div class="text-[10px] uppercase font-mono text-zinc-400">Слотов освободится</div>
+                        <div id="lowYieldSlotsToFree" class="text-xl font-bold text-emerald-400 font-mono mt-0.5">0</div>
+                    </div>
+                    <div class="p-3 rounded-lg bg-white/[0.02] border border-white/5">
+                        <div class="text-[10px] uppercase font-mono text-zinc-400">Авто-чистка (3 дня)</div>
+                        <div class="flex items-center gap-1.5 mt-1 text-xs text-emerald-400 font-medium">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span>Включена в фоне</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Таблица кандидатов на отписку -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="text-zinc-400 border-b border-white/5 bg-white/[0.02]">
+                            <tr>
+                                <th class="p-3">Источник</th>
+                                <th class="p-3">Аккаунт</th>
+                                <th class="p-3">Постов</th>
+                                <th class="p-3">Спам</th>
+                                <th class="p-3">Заявок (75+)</th>
+                                <th class="p-3">В системе</th>
+                                <th class="p-3 text-right">Действие</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lowYieldTableBody" class="divide-y divide-white/5 text-zinc-300 font-mono">
+                            <tr><td colspan="7" class="p-4 text-center text-zinc-500">Загрузка неэффективных каналов...</td></tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
 
@@ -6342,6 +6420,169 @@ async function moveOrderStage(orderId, targetStage, optNiche) {
                     <td class="py-2.5 text-brand-cyan">${c.conversion_rate}%</td>
                 </tr>
             `).join('');
+
+            await loadLowYieldChannels();
+        }
+
+        async function loadLowYieldChannels() {
+            try {
+                const res = await fetch('/api/reports/channels/low-yield?days_threshold=3.0&min_posts=15');
+                if (!res.ok) return;
+                const data = await res.json();
+                
+                const elCount = document.getElementById('lowYieldCount');
+                const elPosts = document.getElementById('lowYieldWastedPosts');
+                const elSlots = document.getElementById('lowYieldSlotsToFree');
+                if (elCount) elCount.innerText = data.total_count || 0;
+                if (elPosts) elPosts.innerText = data.total_wasted_posts || 0;
+                if (elSlots) elSlots.innerText = data.slots_to_free || 0;
+
+                const tbody = document.getElementById('lowYieldTableBody');
+                if (!tbody) return;
+
+                const channels = data.channels || [];
+                if (channels.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-emerald-400">✅ Нет неэффективных каналов! Все источники дают лиды или подключены недавно.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = channels.map(c => `
+                    <tr id="rowLowYield_${c.dialog_id}" class="hover:bg-white/[0.02] transition-colors">
+                        <td class="p-3">
+                            <div class="font-medium text-white truncate max-w-[220px]" title="${c.title}">${c.title}</div>
+                            <div class="text-[11px] text-zinc-400">
+                                ${c.username ? `<a href="https://t.me/${c.username}" target="_blank" class="text-cyan-400 hover:underline">@${c.username}</a>` : `<span class="text-zinc-500">без @юзернейма</span>`}
+                            </div>
+                        </td>
+                        <td class="p-3 text-[11px] text-zinc-400">
+                            <div>${c.account_display}</div>
+                        </td>
+                        <td class="p-3 text-zinc-300 font-bold">${c.total_posts}</td>
+                        <td class="p-3 ${c.spam_detected > 0 ? 'text-rose-400 font-bold' : 'text-zinc-500'}">${c.spam_detected}</td>
+                        <td class="p-3 text-rose-400 font-bold">${c.high_score_orders}</td>
+                        <td class="p-3 text-[11px] text-zinc-400">${c.days_in_system} дн.</td>
+                        <td class="p-3 text-right">
+                            <button onclick="unsubscribeChannel(${c.dialog_id}, '${(c.title || '').replace(/'/g, "\\'")}')" class="vc-btn vc-btn-danger text-xs py-1 px-2.5 flex items-center gap-1 ml-auto" title="Выйти из канала и исключить из поиска">
+                                <i data-lucide="user-minus" class="w-3.5 h-3.5"></i>
+                                <span>Отписаться</span>
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+                if (window.lucide) lucide.createIcons();
+            } catch (err) {
+                console.error("Ошибка загрузки неэффективных каналов:", err);
+            }
+        }
+
+        async function unsubscribeChannel(dialogId, title) {
+            if (!confirm(`Вы действительно хотите отписаться от канала «${title}»? Аккаунт выйдет из канала, и он будет исключен из мониторинга.`)) {
+                return;
+            }
+            try {
+                const btn = event?.currentTarget;
+                if (btn) {
+                    btn.disabled = true;
+                    btn.innerHTML = `<span class="animate-spin inline-block w-3 h-3 border border-current border-t-transparent rounded-full"></span>`;
+                }
+                const res = await fetch(`/api/channels/${dialogId}/unsubscribe`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reason: 'Ручная отписка: 0 заявок за 3+ суток' })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    const row = document.getElementById(`rowLowYield_${dialogId}`);
+                    if (row) {
+                        row.classList.add('opacity-0', 'bg-rose-500/10');
+                        setTimeout(() => row.remove(), 300);
+                    }
+                    const elCount = document.getElementById('lowYieldCount');
+                    if (elCount) {
+                        const cur = parseInt(elCount.innerText) || 0;
+                        elCount.innerText = Math.max(0, cur - 1);
+                    }
+                } else {
+                    alert('Ошибка отписки: ' + (data.detail || data.error || 'Не удалось выйти из канала'));
+                    if (btn) btn.disabled = false;
+                }
+            } catch (err) {
+                alert('Ошибка сети: ' + err.message);
+            }
+        }
+
+        async function pruneAllLowYieldChannels() {
+            if (!confirm('Вы уверены, что хотите запустить отписку от всех неэффективных каналов? Система в фоновом режиме безопасно выйдет из них с паузами.')) {
+                return;
+            }
+            const btn = document.getElementById('btnPruneAllLowYield');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<span class="animate-spin inline-block w-3.5 h-3.5 border border-current border-t-transparent rounded-full"></span> Отписка...`;
+            }
+            try {
+                const res = await fetch('/api/channels/prune-low-yield', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ max_channels: 25, days_threshold: 3.0 })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    alert(`✅ ${data.message}`);
+                    await loadLowYieldChannels();
+                    const resCh = await fetch('/api/reports/channels');
+                    const channels = await resCh.json();
+                    const tbody = document.getElementById('channelsTableBody');
+                    if (tbody) {
+                        tbody.innerHTML = channels.map(c => `
+                            <tr>
+                                <td class="py-2.5 text-white">${c.channel_name}</td>
+                                <td class="py-2.5">${c.total_posts}</td>
+                                <td class="py-2.5 text-emerald-400">${c.high_score_orders}</td>
+                                <td class="py-2.5 text-rose-400">${c.spam_detected}</td>
+                                <td class="py-2.5 text-brand-cyan">${c.conversion_rate}%</td>
+                            </tr>
+                        `).join('');
+                    }
+                } else {
+                    alert('Ошибка пакетной отписки: ' + (data.detail || data.message || 'Ошибка'));
+                }
+            } catch (err) {
+                alert('Ошибка сети: ' + err.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>⚡ Отписаться от всех</span>`;
+                    if (window.lucide) lucide.createIcons();
+                }
+            }
+        }
+
+        async function toggleAllHarvestDialogs(enable) {
+            const accSelect = document.getElementById('accountSelect');
+            const accId = accSelect ? accSelect.value : null;
+            const promptMsg = enable 
+                ? 'Включить активный сбор со ВСЕХ каналов и групп?' 
+                : 'Выключить сбор со всех диалогов?';
+            if (!confirm(promptMsg)) return;
+
+            try {
+                const url = accId ? `/api/accounts/${accId}/dialogs/toggle-all` : '/api/channels/toggle-all';
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ is_monitored: enable })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    alert(`✅ ${data.message}`);
+                    await loadAccountDialogs();
+                } else {
+                    alert('Ошибка: ' + (data.detail || data.error));
+                }
+            } catch (err) {
+                alert('Ошибка сети: ' + err.message);
+            }
         }
 
         let outreachChartInstance = null;

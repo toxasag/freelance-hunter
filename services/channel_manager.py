@@ -4,7 +4,7 @@ import asyncio
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional, Tuple
-from sqlalchemy import select, update, delete, or_, and_
+from sqlalchemy import select, update, delete, or_, and_, text
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 from telethon.tl.functions.channels import JoinChannelRequest, GetFullChannelRequest, LeaveChannelRequest, GetChannelRecommendationsRequest
@@ -263,13 +263,14 @@ class ChannelManager:
                                 description = d.message.text[:140].strip()
 
                             if not dialog:
+                                is_mon_default = (dtype in ["CHANNEL", "GROUP"] and account.role in ["HARVESTER", "SCOUT"])
                                 dialog = AccountDialog(
                                     account_id=account_id,
                                     peer_id=d.id,
                                     title=d.name or f"Chat {d.id}",
                                     username=username,
                                     dialog_type=dtype,
-                                    is_monitored=False,
+                                    is_monitored=is_mon_default,
                                     unread_count=d.unread_count,
                                     last_message_text=d.message.message if d.message else None,
                                     photo_path=photo_path,
@@ -1018,6 +1019,282 @@ class ChannelManager:
             "reason": reason,
             "unsubscribed_accounts": unsubscribed_accounts
         }
+
+    async def toggle_all_dialogs(
+        self,
+        account_id: Optional[int] = None,
+        is_monitored: bool = True
+    ) -> int:
+        """Включает или выключает сбор для всех каналов и групп."""
+        async with get_db_session() as session:
+            stmt = update(AccountDialog).where(
+                AccountDialog.dialog_type.in_(["CHANNEL", "GROUP", "SUPERGROUP"])
+            )
+            if account_id:
+                stmt = stmt.where(AccountDialog.account_id == account_id)
+            else:
+                harvester_subq = select(TelegramAccount.id).where(
+                    TelegramAccount.role.in_(["HARVESTER", "SCOUT"])
+                )
+                stmt = stmt.where(AccountDialog.account_id.in_(harvester_subq))
+
+            stmt = stmt.values(is_monitored=is_monitored)
+            res = await session.execute(stmt)
+            await session.commit()
+            logger.info(f"⚡ Переключен статус сбора (is_monitored={is_monitored}) для {res.rowcount} каналов (аккаунт: {account_id or 'все'})")
+            return res.rowcount
+
+    async def get_low_yield_channels(
+        self,
+        days_threshold: float = 3.0,
+        min_posts: int = 15
+    ) -> List[Dict[str, Any]]:
+        """
+        Возвращает список каналов с низкой эффективностью:
+        - В мониторинге >= days_threshold суток (или >= 50 постов)
+        - 0 качественных заявок (high_score_orders == 0)
+        - Или высокий спам-рейт (>= 5 спам-постов при 0 заявок)
+        """
+        async with get_db_session() as session:
+            sql = text("""
+                SELECT 
+                    d.id as dialog_id,
+                    d.account_id,
+                    ta.phone as account_phone,
+                    ta.username as account_username,
+                    d.title,
+                    d.username,
+                    d.dialog_type,
+                    COALESCE(cs.total_posts, 0) as total_posts,
+                    COALESCE(cs.high_score_orders, 0) as high_score_orders,
+                    COALESCE(cs.spam_detected, 0) as spam_detected,
+                    COALESCE(cs.replies_converted, 0) as replies_converted,
+                    d.updated_at,
+                    d.last_harvested_at,
+                    ROUND((julianday('now') - julianday(COALESCE(cs.last_post_at, d.updated_at))), 1) as days_since_last_post,
+                    ROUND((julianday('now') - julianday(d.updated_at)), 1) as days_in_system
+                FROM account_dialogs d
+                JOIN telegram_accounts ta ON ta.id = d.account_id
+                LEFT JOIN channel_stats cs ON (
+                    (d.username IS NOT NULL AND (cs.channel_name = '@' || d.username OR cs.channel_name = d.username))
+                    OR (d.username IS NULL AND cs.channel_name = d.title)
+                )
+                WHERE d.dialog_type IN ('CHANNEL', 'GROUP')
+                  AND ta.role IN ('HARVESTER', 'SCOUT')
+                  AND d.is_monitored = 1
+                  AND (
+                      (COALESCE(cs.high_score_orders, 0) = 0 AND COALESCE(cs.total_posts, 0) >= :min_posts AND ROUND((julianday('now') - julianday(d.updated_at)), 1) >= :days_threshold)
+                      OR (COALESCE(cs.spam_detected, 0) >= 5 AND COALESCE(cs.high_score_orders, 0) == 0)
+                      OR (COALESCE(cs.total_posts, 0) >= 50 AND COALESCE(cs.high_score_orders, 0) == 0)
+                  )
+                ORDER BY COALESCE(cs.total_posts, 0) DESC
+            """)
+            res = await session.execute(sql, {"min_posts": min_posts, "days_threshold": days_threshold})
+            rows = res.fetchall()
+
+            candidates = []
+            for r in rows:
+                candidates.append({
+                    "dialog_id": r.dialog_id,
+                    "account_id": r.account_id,
+                    "account_display": f"{r.account_phone or ''} (@{r.account_username or ''})".strip(),
+                    "title": r.title,
+                    "username": r.username,
+                    "dialog_type": r.dialog_type,
+                    "total_posts": r.total_posts,
+                    "high_score_orders": r.high_score_orders,
+                    "spam_detected": r.spam_detected,
+                    "replies_converted": r.replies_converted,
+                    "days_in_system": r.days_in_system or 0,
+                    "days_since_last_post": r.days_since_last_post or 0,
+                    "last_harvested_at": r.last_harvested_at.isoformat() if r.last_harvested_at else None,
+                    "reason": f"0 заявок за {r.days_in_system or 0} дн. ({r.total_posts} постов)" if r.total_posts > 0 else f"Нет активности {r.days_in_system or 0} дн."
+                })
+            return candidates
+
+    async def unsubscribe_dialog(
+        self,
+        dialog_id: int,
+        reason: str = "Низкая эффективность: 0 лидов за 3+ суток"
+    ) -> Dict[str, Any]:
+        """
+        Отписывает конкретный диалог от Telegram-аккаунта:
+        - Вызывает Telethon LeaveChannelRequest (или delete_dialog).
+        - Помечает AccountDialog: is_monitored = False.
+        - Помечает ChannelStat: is_blacklisted = True.
+        - Помечает DiscoveredChannel: status = 'PRUNED_LOW_YIELD', is_blacklisted = True.
+        """
+        async with get_db_session() as session:
+            stmt = select(AccountDialog).where(AccountDialog.id == dialog_id)
+            dialog = (await session.execute(stmt)).scalars().first()
+            if not dialog:
+                return {"success": False, "error": f"Диалог #{dialog_id} не найден"}
+
+            account_id = dialog.account_id
+            peer_id = dialog.peer_id
+            clean_username = dialog.username.lstrip("@").strip() if dialog.username else None
+            channel_title = dialog.title
+
+            stmt_acc = select(TelegramAccount).where(TelegramAccount.id == account_id)
+            acc = (await session.execute(stmt_acc)).scalars().first()
+            if not acc:
+                return {"success": False, "error": f"Аккаунт #{account_id} не найден"}
+
+            raw_session = decrypt_session(acc.encrypted_session) if acc.encrypted_session else ""
+            is_mock = not raw_session or "dummy" in raw_session or "mock" in raw_session
+
+            # 1. Помечаем в БД
+            dialog.is_monitored = False
+            dialog.description = f"Отписан: {reason}"
+
+            # ChannelStat
+            stmt_cs = select(ChannelStat).where(
+                or_(
+                    ChannelStat.channel_name == channel_title,
+                    ChannelStat.channel_name == f"@{clean_username}" if clean_username else False,
+                    ChannelStat.channel_name == clean_username if clean_username else False
+                )
+            )
+            cs = (await session.execute(stmt_cs)).scalars().first()
+            if cs:
+                cs.is_blacklisted = True
+                cs.blacklist_reason = reason
+
+            # DiscoveredChannel
+            if clean_username:
+                stmt_dc = select(DiscoveredChannel).where(
+                    or_(
+                        DiscoveredChannel.channel_username == clean_username,
+                        DiscoveredChannel.channel_title == channel_title
+                    )
+                )
+                dcs = (await session.execute(stmt_dc)).scalars().all()
+                for dc in dcs:
+                    dc.is_blacklisted = True
+                    dc.status = "PRUNED_LOW_YIELD"
+                    dc.error_message = reason
+
+            await session.commit()
+
+        # 2. Выход из канала в Telegram под замком аккаунта
+        leave_status = "ok"
+        if not is_mock:
+            chosen_api_id = acc.api_id or settings.telegram_api_id
+            chosen_api_hash = acc.api_hash or settings.telegram_api_hash
+            async with get_account_lock(account_id):
+                client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
+                await client.connect()
+                try:
+                    entity_to_leave = None
+                    if clean_username:
+                        try:
+                            entity_to_leave = await client.get_input_entity(clean_username)
+                        except Exception:
+                            pass
+                    if not entity_to_leave and peer_id:
+                        try:
+                            entity_to_leave = await client.get_input_entity(peer_id)
+                        except Exception:
+                            pass
+                    if not entity_to_leave:
+                        async for dlg in client.iter_dialogs(limit=80):
+                            if (dlg.name and dlg.name == channel_title) or (getattr(dlg.entity, "username", None) == clean_username):
+                                entity_to_leave = dlg.entity
+                                break
+
+                    if entity_to_leave:
+                        try:
+                            await client(LeaveChannelRequest(entity_to_leave))
+                        except Exception:
+                            await client.delete_dialog(entity_to_leave)
+                        leave_status = "left_telegram"
+                    else:
+                        leave_status = "entity_not_found"
+                except Exception as e:
+                    leave_status = f"telethon_error: {e}"
+                finally:
+                    await client.disconnect()
+
+        logger.info(f"🗑 Отписан от канала {channel_title} (@{clean_username or ''}) на аккаунте #{account_id}: {leave_status}")
+        await notifier.broadcast_ws("CHANNEL_UNSUBSCRIBED", {
+            "dialog_id": dialog_id,
+            "channel_title": channel_title,
+            "username": clean_username,
+            "account_id": account_id,
+            "reason": reason
+        })
+        return {
+            "success": True,
+            "dialog_id": dialog_id,
+            "channel_title": channel_title,
+            "username": clean_username,
+            "leave_status": leave_status,
+            "message": f"Успешно отписан от {channel_title}"
+        }
+
+    async def prune_low_yield_batch(
+        self,
+        dialog_ids: Optional[List[int]] = None,
+        max_channels: int = 15,
+        days_threshold: float = 3.0
+    ) -> Dict[str, Any]:
+        """
+        Пакетная отписка от неэффективных каналов с защитными паузами против FloodWait.
+        """
+        if not dialog_ids:
+            candidates = await self.get_low_yield_channels(days_threshold=days_threshold)
+            dialog_ids = [c["dialog_id"] for c in candidates[:max_channels]]
+
+        if not dialog_ids:
+            return {"success": True, "total": 0, "pruned": 0, "message": "Нет каналов для отписки"}
+
+        results = []
+        pruned_count = 0
+        for did in dialog_ids[:max_channels]:
+            try:
+                res = await self.unsubscribe_dialog(did)
+                results.append(res)
+                if res.get("success"):
+                    pruned_count += 1
+            except Exception as e:
+                results.append({"dialog_id": did, "success": False, "error": str(e)})
+            await asyncio.sleep(4)  # Пауза между отписками против FloodWait
+
+        return {
+            "success": pruned_count > 0,
+            "total": len(dialog_ids[:max_channels]),
+            "pruned": pruned_count,
+            "results": results,
+            "message": f"Успешно отписано от {pruned_count} неэффективных каналов."
+        }
+
+    async def auto_prune_low_yield_step(
+        self,
+        days_threshold: float = 3.0,
+        max_per_step: int = 3
+    ) -> int:
+        """
+        Фоновый шаг авто-отписки от каналов без заявок за 3+ дней.
+        За один вызов отписывает 2-3 канала, чтобы плавно разгружать пул без пиковых нагрузок.
+        """
+        candidates = await self.get_low_yield_channels(days_threshold=days_threshold)
+        if not candidates:
+            return 0
+
+        to_prune = candidates[:max_per_step]
+        pruned = 0
+        for c in to_prune:
+            try:
+                res = await self.unsubscribe_dialog(
+                    c["dialog_id"],
+                    reason=f"Авто-чистка: 0 заявок за {c['days_in_system']} дн. ({c['total_posts']} постов)"
+                )
+                if res.get("success"):
+                    pruned += 1
+            except Exception as e:
+                logger.warning(f"Ошибка авто-отписки от диалога {c['dialog_id']}: {e}")
+            await asyncio.sleep(5)
+        return pruned
 
     async def fetch_recommended_sources(
         self,
