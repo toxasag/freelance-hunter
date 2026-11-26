@@ -886,6 +886,8 @@ async def get_outreach_report(period: Optional[str] = "today"):
         conversion_rate = round((total_replied / max(1, total_sent)) * 100, 1) if total_sent > 0 else 0.0
 
         # Аккаунты аутрича
+        from services.outreach_pool import outreach_manager
+        await outreach_manager.reset_daily_limits_if_needed(session)
         res_accs = await session.execute(select(TelegramAccount).order_by(TelegramAccount.id.asc()))
         all_accounts = res_accs.scalars().all()
         outreach_accs = [a for a in all_accounts if a.role == "OUTREACH"]
@@ -1048,6 +1050,8 @@ async def get_outreach_report(period: Optional[str] = "today"):
 async def get_accounts():
     """Состояние пула Telegram-аккаунтов."""
     async with get_db_session() as session:
+        from services.outreach_pool import outreach_manager
+        await outreach_manager.reset_daily_limits_if_needed(session)
         stmt = select(TelegramAccount).order_by(TelegramAccount.id.asc())
         res = await session.execute(stmt)
         accounts = res.scalars().all()

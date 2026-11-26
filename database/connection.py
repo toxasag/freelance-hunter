@@ -91,6 +91,19 @@ async def init_db():
                       AND status != 'SENT'
                       AND sent_pitch IS NOT NULL
                 """))
+
+                # 5. Сброс суточных счетчиков отправки за прошлые дни при старте сервиса (по МСК = UTC+3)
+                from datetime import datetime, timezone, timedelta
+                now_utc = datetime.now(timezone.utc)
+                now_msk = now_utc + timedelta(hours=3)
+                today_start_msk = now_msk.replace(hour=0, minute=0, second=0, microsecond=0)
+                today_start_utc = (today_start_msk - timedelta(hours=3)).replace(tzinfo=None)
+                sync_conn.execute(text("""
+                    UPDATE telegram_accounts
+                    SET messages_sent_today = 0
+                    WHERE messages_sent_today > 0
+                      AND (last_sent_at IS NULL OR last_sent_at < :today_start_utc)
+                """), {"today_start_utc": today_start_utc.strftime("%Y-%m-%d %H:%M:%S")})
         await conn.run_sync(migrate_columns)
 
 

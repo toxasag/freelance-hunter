@@ -109,9 +109,46 @@ class OutreachPoolManager:
     async def save_outreach_settings(self, data: Dict[str, Any]) -> Dict[str, Any]:
         return await save_outreach_settings(data)
 
+    @staticmethod
+    async def reset_daily_limits_if_needed(session=None) -> int:
+        """
+        Сбрасывает счетчики messages_sent_today = 0 для всех аккаунтов,
+        у которых последняя отправка была до начала текущих суток (по МСК, UTC+3)
+        или вовсе отсутствует.
+        """
+        now_utc = datetime.now(timezone.utc)
+        now_msk = now_utc + timedelta(hours=3)
+        today_start_msk = now_msk.replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start_utc = (today_start_msk - timedelta(hours=3)).replace(tzinfo=None)
+
+        async def _do_reset(s):
+            stmt = select(TelegramAccount).where(
+                TelegramAccount.messages_sent_today > 0,
+                or_(
+                    TelegramAccount.last_sent_at.is_(None),
+                    TelegramAccount.last_sent_at < today_start_utc
+                )
+            )
+            res = await s.execute(stmt)
+            accounts_to_reset = res.scalars().all()
+            if accounts_to_reset:
+                for acc in accounts_to_reset:
+                    acc.messages_sent_today = 0
+                await s.commit()
+                logger.info(f"🔄 Сброшен суточный лимит отправок для {len(accounts_to_reset)} аккаунтов (новый день {today_start_msk.date()})")
+                return len(accounts_to_reset)
+            return 0
+
+        if session:
+            return await _do_reset(session)
+        else:
+            async with get_db_session() as s:
+                return await _do_reset(s)
+
     async def get_best_available_account(self) -> Optional[TelegramAccount]:
         """Возвращает наименее загруженный доступный аккаунт для отправки (только роль OUTREACH)."""
         async with get_db_session() as session:
+            await self.reset_daily_limits_if_needed(session)
             stmt = (
                 select(TelegramAccount)
                 .where(
@@ -153,6 +190,7 @@ class OutreachPoolManager:
         sent_today = 0
 
         async with get_db_session() as session:
+            await self.reset_daily_limits_if_needed(session)
             stmt = select(TelegramAccount).where(
                 TelegramAccount.role == "OUTREACH",
                 TelegramAccount.status == "ACTIVE",
@@ -208,11 +246,18 @@ class OutreachPoolManager:
 
                 # 3. Фиксация в БД
                 now = datetime.now(timezone.utc)
+                now_msk = now + timedelta(hours=3)
+                today_start_msk = now_msk.replace(hour=0, minute=0, second=0, microsecond=0)
+                today_start_utc = (today_start_msk - timedelta(hours=3)).replace(tzinfo=None)
+
                 async with get_db_session() as session:
                     stmt_acc = select(TelegramAccount).where(TelegramAccount.id == account_id)
                     acc_obj = (await session.execute(stmt_acc)).scalars().first()
                     if acc_obj:
-                        acc_obj.messages_sent_today = (acc_obj.messages_sent_today or 0) + 1
+                        if acc_obj.last_sent_at and acc_obj.last_sent_at.replace(tzinfo=None) < today_start_utc:
+                            acc_obj.messages_sent_today = 1
+                        else:
+                            acc_obj.messages_sent_today = (acc_obj.messages_sent_today or 0) + 1
                         acc_obj.last_sent_at = now
                         acc_obj.last_used_at = now
                         sent_today = acc_obj.messages_sent_today
@@ -235,6 +280,7 @@ class OutreachPoolManager:
                     acc_obj = (await session.execute(stmt_acc)).scalars().first()
                     if acc_obj:
                         acc_obj.messages_sent_today = settings.outreach_daily_limit  # исчерпываем квоту на сегодня
+                        acc_obj.last_sent_at = datetime.now(timezone.utc)
                     await session.commit()
                 return False, err_msg, account_id, acc_display
 
@@ -439,13 +485,14 @@ class OutreachPoolManager:
         """
         Массовая отправка сформированных черновиков откликов:
         - Фаундер нажимает «Отправить все черновики»
-        - Система берет заказы со статусом APPROVED / PENDING_APPROVAL и отправляет через OUTREACH пул
+        - Система берет заказы со статусом APPROVED / PENDING_APPROVAL / EXPIRED и отправляет через OUTREACH пул
         - Соблюдает безопасную паузу 2-3 секунды между отправками
         """
         from services.approval_notifier import notifier
         from database.models import SystemSetting
 
         async with get_db_session() as session:
+            await self.reset_daily_limits_if_needed(session)
             # Получаем целевые ниши фаундера
             stmt_n = select(SystemSetting).where(SystemSetting.key == "target_niches")
             setting_n = (await session.execute(stmt_n)).scalars().first()
@@ -456,17 +503,22 @@ class OutreachPoolManager:
                 except Exception:
                     pass
 
-            filters = [
-                Order.status.in_(["PENDING_APPROVAL", "APPROVED"]),
-                Order.proposed_pitch.isnot(None),
-                Order.proposed_pitch != ""
-            ]
-            if isinstance(active_niches, list) and active_niches:
-                filters.append(Order.market_niche.in_(active_niches))
-
-            stmt = select(Order).where(*filters)
             if order_ids:
-                stmt = stmt.where(Order.id.in_(order_ids))
+                stmt = select(Order).where(
+                    Order.id.in_(order_ids),
+                    Order.proposed_pitch.isnot(None),
+                    Order.proposed_pitch != ""
+                )
+            else:
+                filters = [
+                    Order.status.in_(["PENDING_APPROVAL", "APPROVED", "EXPIRED"]),
+                    Order.proposed_pitch.isnot(None),
+                    Order.proposed_pitch != ""
+                ]
+                if isinstance(active_niches, list) and active_niches:
+                    filters.append(Order.market_niche.in_(active_niches))
+
+                stmt = select(Order).where(*filters)
             
             stmt = stmt.order_by(Order.score.desc())
             res = await session.execute(stmt)

@@ -125,11 +125,15 @@ class ApprovalNotifier:
             pitch_to_send = custom_pitch or order.proposed_pitch or "Привет! Готов обсудить твой проект."
 
             # Отправка через аутрич-пул
-            target_contact = order.author_username or order.lead_contact or (str(order.author_id) if order.author_id else "")
+            target_username = order.author_username or ""
+            if not target_username and order.lead_contact and not order.lead_contact.startswith("id:"):
+                target_username = order.lead_contact
+
+            target_contact = target_username or order.lead_contact or (str(order.author_id) if order.author_id else "")
             target_uid = order.author_id if (order.author_id and order.author_id > 0) else None
             success, message, acc_id, acc_name = await outreach_manager.send_pitch(
                 order_id=order.id,
-                target_username=order.author_username or "",
+                target_username=target_username,
                 pitch_text=pitch_to_send,
                 target_user_id=target_uid
             )

@@ -253,18 +253,38 @@ class TelegramAccount(Base):
             return False
         if self.cools_down_at and self.cools_down_at.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc):
             return False
+        # Если последняя отправка была до начала текущих суток по МСК, лимит вчерашнего дня не блокирует
+        if self.last_sent_at:
+            from datetime import timedelta
+            now_utc = datetime.now(timezone.utc)
+            now_msk = now_utc + timedelta(hours=3)
+            today_start_msk = now_msk.replace(hour=0, minute=0, second=0, microsecond=0)
+            today_start_utc = (today_start_msk - timedelta(hours=3)).replace(tzinfo=None)
+            last_sent = self.last_sent_at.replace(tzinfo=None)
+            if last_sent < today_start_utc:
+                return True
         if self.messages_sent_today >= settings.outreach_daily_limit:
             return False
         return True
 
     def to_dict(self) -> Dict[str, Any]:
+        sent_today = self.messages_sent_today or 0
+        if self.last_sent_at:
+            from datetime import timedelta
+            now_utc = datetime.now(timezone.utc)
+            now_msk = now_utc + timedelta(hours=3)
+            today_start_msk = now_msk.replace(hour=0, minute=0, second=0, microsecond=0)
+            today_start_utc = (today_start_msk - timedelta(hours=3)).replace(tzinfo=None)
+            if self.last_sent_at.replace(tzinfo=None) < today_start_utc:
+                sent_today = 0
+
         return {
             "id": self.id,
             "phone": self.phone,
             "username": self.username,
             "role": self.role,
             "proxy": self.proxy,
-            "messages_sent_today": self.messages_sent_today,
+            "messages_sent_today": sent_today,
             "daily_limit": settings.outreach_daily_limit,
             "status": self.status,
             "can_send": self.can_send(),
