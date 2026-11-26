@@ -1107,7 +1107,7 @@ class ChannelManager:
                     "replies_converted": r.replies_converted,
                     "days_in_system": r.days_in_system or 0,
                     "days_since_last_post": r.days_since_last_post or 0,
-                    "last_harvested_at": r.last_harvested_at.isoformat() if r.last_harvested_at else None,
+                    "last_harvested_at": r.last_harvested_at.isoformat() if hasattr(r.last_harvested_at, "isoformat") else (str(r.last_harvested_at) if r.last_harvested_at else None),
                     "reason": f"0 заявок за {r.days_in_system or 0} дн. ({r.total_posts} постов)" if r.total_posts > 0 else f"Нет активности {r.days_in_system or 0} дн."
                 })
             return candidates
