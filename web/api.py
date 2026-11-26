@@ -781,6 +781,15 @@ async def get_funnel_report():
         sla_ok_count = res_sla_ok.scalar() or 0
         sla_compliance_rate = round((sla_ok_count / max(1, sent_count)) * 100, 1) if sent_count > 0 else 100.0
 
+        # Самый быстрый отклик
+        res_fastest = await session.execute(
+            select(func.min(Order.response_time_seconds)).where(
+                Order.response_time_seconds.isnot(None),
+                Order.response_time_seconds > 0
+            )
+        )
+        fastest_response_seconds = round(res_fastest.scalar() or 0.0, 1)
+
         return {
             "funnel": {
                 "detected": total_detected,
@@ -795,7 +804,7 @@ async def get_funnel_report():
                 "target_seconds": 300,
                 "avg_response_seconds": avg_response_time,
                 "sla_compliance_percentage": sla_compliance_rate,
-                "fastest_response_seconds": 8.5
+                "fastest_response_seconds": fastest_response_seconds
             }
         }
 
@@ -804,7 +813,25 @@ async def get_funnel_report():
 async def get_channels_report():
     """Статистика каналов-источников: качество лидов и спам-рейт."""
     async with get_db_session() as session:
-        stmt = select(ChannelStat).order_by(ChannelStat.total_posts.desc()).limit(20)
+        from sqlalchemy import text
+        # Актуализируем число конверсий (ответов) из реальных заказов
+        await session.execute(text("""
+            UPDATE channel_stats
+            SET replies_converted = (
+                SELECT COUNT(*)
+                FROM orders
+                WHERE (orders.source_channel = channel_stats.channel_name 
+                    OR orders.source_channel = '@' || channel_stats.channel_name)
+                  AND orders.client_replied = 1
+            )
+        """))
+        await session.commit()
+
+        stmt = select(ChannelStat).order_by(
+            ChannelStat.replies_converted.desc(),
+            ChannelStat.high_score_orders.desc(),
+            ChannelStat.total_posts.desc()
+        ).limit(20)
         res = await session.execute(stmt)
         channels = res.scalars().all()
         return [c.to_dict() for c in channels]
