@@ -644,6 +644,11 @@ async def mark_order_spam_bot_endpoint(
                 order_id=order_id
             )
             blocked_entities.append(f"@{clean_bot}")
+        try:
+            from services.deduplication import KNOWN_BOT_USERNAMES
+            KNOWN_BOT_USERNAMES.add(clean_bot.lower())
+        except Exception as e:
+            logger.warning(f"Ошибка добавления бота в KNOWN_BOT_USERNAMES: {e}")
 
     # 3. Массово переводим ВСЕ остальные посты/заказы этого автора в SCAM_PROCLADKA
     other_conditions = []

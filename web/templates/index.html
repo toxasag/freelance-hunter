@@ -2112,7 +2112,7 @@
                         <button onclick="setLeadStatus('MEETING_BOOKED')" id="leadBtn_MEETING_BOOKED" class="vc-btn vc-btn-secondary text-[11px] py-1.5 justify-center">📅 Встреча</button>
                         <button onclick="setLeadStatus('WON')" id="leadBtn_WON" class="vc-btn vc-btn-primary text-[11px] py-1.5 justify-center">🤝 Сделка</button>
                         <button onclick="setLeadStatus('LOST')" id="leadBtn_LOST" class="vc-btn vc-btn-ghost text-[11px] py-1.5 justify-center text-zinc-400 hover:text-rose-400">❌ Отказ</button>
-                        <button onclick="markCurrentDialogSpamBot()" id="leadBtn_SPAM" class="vc-btn vc-btn-ghost text-[11px] py-1.5 justify-center text-rose-400 border border-rose-500/25 hover:bg-rose-500/10">🛑 Спам</button>
+                        <button type="button" onclick="markCurrentDialogSpamBot(this, event)" id="leadBtn_SPAM" class="vc-btn vc-btn-ghost text-[11px] py-1.5 justify-center text-rose-400 border border-rose-500/25 hover:bg-rose-500/10">🛑 Спам</button>
                     </div>
                 </div>
             </div>
@@ -2123,7 +2123,7 @@
                     <span>Закрыть</span>
                 </button>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button onclick="markCurrentDialogSpamBot()" class="vc-btn vc-btn-danger text-xs min-h-[38px] px-3 flex items-center gap-1.5 shadow-sm" title="Пометить как спам и навсегда заблокировать автора">
+                    <button type="button" onclick="markCurrentDialogSpamBot(this, event)" class="vc-btn vc-btn-danger text-xs min-h-[38px] px-3 flex items-center gap-1.5 shadow-sm" title="Пометить как спам и навсегда заблокировать автора">
                         <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
                         <span>Спам</span>
                     </button>
@@ -5493,7 +5493,7 @@
                         ` : ''}
                     </div>
                     <div class="flex items-center gap-1.5 ml-auto">
-                        <button onclick="markOrderSpamBot(${o.id})" class="vc-btn vc-btn-danger min-h-[42px] px-4 text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm hover:shadow-[0_0_14px_rgba(244,63,94,0.35)] transition-all" title="Отправить диалог в спам и навсегда заблокировать автора ${escapeHtml(authorDisplay)}">
+                        <button type="button" data-action="mark-spam-bot" data-order-id="${o.id}" onclick="markOrderSpamBot(${o.id}, this, event)" class="btn-spam-bot vc-btn vc-btn-danger min-h-[42px] px-4 text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm hover:shadow-[0_0_14px_rgba(244,63,94,0.35)] transition-all cursor-pointer" title="Отправить диалог в спам и навсегда заблокировать автора ${escapeHtml(authorDisplay)}">
                             <i data-lucide="shield-alert" class="w-4 h-4"></i>
                             <span>Спам</span>
                         </button>
@@ -5862,33 +5862,93 @@ async function moveOrderStage(orderId, targetStage, optNiche) {
             });
         }
 
-        async function markOrderSpamBot(orderId) {
-            if (!confirm(`Пометить диалог #${orderId} как спам и заблокировать автора навсегда? Все его посты будут отсеяны в спам.`)) return;
+        async function markOrderSpamBot(orderId, btnEl, ev) {
+            if (ev) {
+                try {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                } catch (e) {}
+            }
+
+            const numericId = parseInt(orderId, 10);
+            if (!numericId || isNaN(numericId)) return;
+
+            // Находим кнопку действия (если не передана)
+            const btn = btnEl || document.querySelector(`[data-action="mark-spam-bot"][data-order-id="${numericId}"]`);
+            let origBtnHtml = '';
+            if (btn) {
+                if (btn.disabled) return;
+                btn.disabled = true;
+                origBtnHtml = btn.innerHTML;
+                btn.innerHTML = `<span class="w-3.5 h-3.5 border-2 border-rose-300 border-t-transparent rounded-full animate-spin shrink-0 inline-block mr-1.5"></span><span>В спам...</span>`;
+            }
+
+            // Мгновенная визуальная реакция на карточке (VibeCode Optimistic UI)
+            const cardEl = document.getElementById(`order_card_${numericId}`);
+            if (cardEl) {
+                cardEl.style.transition = 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)';
+                cardEl.style.opacity = '0.35';
+                cardEl.style.pointerEvents = 'none';
+            }
+
             try {
-                const res = await fetch(`/api/orders/${orderId}/mark-spam-bot`, {
+                const res = await fetch(`/api/orders/${numericId}/mark-spam-bot`, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ reason: 'Спам-бот в ответе (предлагает подписаться на бота)' })
                 });
-                const data = await res.json();
-                if (data.success) {
-                    showToast(data.message || `Диалог #${orderId} отправлен в спам, автор заблокирован`, 'success');
-                    if (currentDialogOrderId === orderId) {
+                const data = await res.json().catch(() => null);
+
+                if (res.ok && data && data.success) {
+                    showToast(data.message || `Диалог #${numericId} отправлен в спам, автор заблокирован`, 'success');
+
+                    // Плавное скрытие и удаление карточки
+                    if (cardEl) {
+                        cardEl.style.opacity = '0';
+                        cardEl.style.transform = 'scale(0.96) translateY(-8px)';
+                        setTimeout(() => cardEl.remove(), 250);
+                    }
+
+                    if (currentDialogOrderId === numericId) {
                         closeDialogModal();
                     }
-                    loadPipelineOrders();
+
                     loadPipelineStats();
+                    if (typeof loadSpamReviewsBadge === 'function') loadSpamReviewsBadge();
                 } else {
-                    showToast(data.detail || data.error || 'Ошибка отправки в спам', 'error');
+                    // Восстанавливаем состояние карточки и кнопки при ошибке бэкенда
+                    if (cardEl) {
+                        cardEl.style.opacity = '1';
+                        cardEl.style.pointerEvents = 'auto';
+                        cardEl.style.transform = 'none';
+                    }
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = origBtnHtml || `<i data-lucide="shield-alert" class="w-4 h-4"></i><span>Спам</span>`;
+                        lucide.createIcons();
+                    }
+                    const errorDetail = (data && (data.detail || data.error)) || `HTTP ${res.status}`;
+                    showToast(`Ошибка отправки в спам: ${errorDetail}`, 'error');
                 }
             } catch (e) {
-                showToast('Ошибка сети: ' + e.message, 'error');
+                // Восстанавливаем при сбое сети
+                if (cardEl) {
+                    cardEl.style.opacity = '1';
+                    cardEl.style.pointerEvents = 'auto';
+                    cardEl.style.transform = 'none';
+                }
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origBtnHtml || `<i data-lucide="shield-alert" class="w-4 h-4"></i><span>Спам</span>`;
+                    lucide.createIcons();
+                }
+                showToast('Ошибка сети при пометке спама: ' + e.message, 'error');
             }
         }
 
-        async function markCurrentDialogSpamBot() {
+        async function markCurrentDialogSpamBot(btnEl, ev) {
             if (!currentDialogOrderId) return;
-            await markOrderSpamBot(currentDialogOrderId);
+            await markOrderSpamBot(currentDialogOrderId, btnEl, ev);
         }
 
         async function rejectOrder(id) {
@@ -7878,6 +7938,22 @@ async function moveOrderStage(orderId, targetStage, optNiche) {
             } catch (e) {
                 showToast(`Ошибка проверки: ${e.message}`, 'error');
             }
+        }
+
+        // Делегирование событий клика для динамических кнопок в списке заказов (#pendingList)
+        const pendingListEl = document.getElementById('pendingList');
+        if (pendingListEl) {
+            pendingListEl.addEventListener('click', (ev) => {
+                const spamBtn = ev.target.closest('[data-action="mark-spam-bot"]');
+                if (spamBtn) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    const oid = spamBtn.dataset.orderId || spamBtn.getAttribute('data-order-id');
+                    if (oid) {
+                        markOrderSpamBot(parseInt(oid, 10), spamBtn, ev);
+                    }
+                }
+            });
         }
 
         initWebSocket();

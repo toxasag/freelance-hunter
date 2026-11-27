@@ -9,7 +9,7 @@ from services.deduplication import compute_content_hash
 from services.ai_service import ai_service, is_foreign_text
 from services.approval_notifier import notifier
 from services.scoring import extract_order_contact
-from services.spam_detector import is_author_blacklisted
+from services.spam_detector import is_author_blacklisted, check_for_bot_spam
 from services.outreach_pool import outreach_manager
 from services.pitch_generator import build_outreach_pitch
 
@@ -95,6 +95,12 @@ async def process_incoming_message(
     is_blacklisted = await is_author_blacklisted(author_username, author_id)
     if not is_blacklisted and extracted_contact:
         is_blacklisted = await is_author_blacklisted(extracted_contact, None)
+    if not is_blacklisted and raw_text:
+        is_b_spam, _, b_target = check_for_bot_spam(raw_text)
+        if is_b_spam and b_target:
+            is_blacklisted = await is_author_blacklisted(b_target, None)
+            if is_blacklisted:
+                author_username = b_target
 
     if is_blacklisted:
         spammer_name = author_username or extracted_contact or "спамер"
