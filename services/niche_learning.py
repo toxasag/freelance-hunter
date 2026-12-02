@@ -31,11 +31,12 @@ async def save_niche_correction(
     old_niche: Optional[str],
     new_niche: str,
     comment: Optional[str],
-    post_text: str
+    post_text: str,
+    is_rejection: bool = False
 ) -> Dict[str, Any]:
     """
-    Сохраняет исправление рубрики фаундером:
-    - Запоминает текст поста, старую и новую рубрику, и комментарий почему.
+    Сохраняет исправление рубрики или отбраковку фаундером:
+    - Запоминает текст поста, старую и новую рубрику (или факт отбраковки), и комментарий почему.
     - Используется как база Few-Shot обучения для AI-моделей.
     """
     async with get_db_session() as session:
@@ -57,6 +58,7 @@ async def save_niche_correction(
             "order_id": order_id,
             "old_niche": old_niche or "Не определена",
             "new_niche": new_niche,
+            "is_rejection": is_rejection,
             "comment": (comment or "").strip(),
             "post_text": " ".join((post_text or "").split())[:350],
             "created_at": datetime.now(timezone.utc).isoformat()
@@ -91,13 +93,18 @@ async def get_few_shot_niche_examples(limit: int = 25) -> str:
     if not corrections:
         return ""
 
-    lines = ["РУЧНЫЕ ПРИМЕРЫ ИСПРАВЛЕНИЙ РУБРИК ФАУНДЕРОМ (строго учитывай эти прецеденты при определении market_niche):"]
+    lines = ["РУЧНЫЕ ПРИМЕРЫ ИСПРАВЛЕНИЙ И ОТБРАКОВКИ ФАУНДЕРОМ (строго учитывай эти прецеденты при проверке заказа и определении market_niche):"]
     for idx, c in enumerate(corrections, 1):
         txt = c.get("post_text", "").replace("\n", " ")
         new_n = c.get("new_niche", "")
         old_n = c.get("old_niche", "")
         cmt = c.get("comment", "")
-        cmt_part = f" | Заметка эксперта: «{cmt}»" if cmt else ""
-        lines.append(f"{idx}. Текст: «{txt}» -> Правильная рубрика: «{new_n}» (было ошибочно: «{old_n}»{cmt_part})")
+        is_rej = c.get("is_rejection", False) or new_n == "ОТБРАКОВАНО (НЕЦЕЛЕВОЕ)"
+        if is_rej:
+            cmt_part = f" | Причина отбраковки эксперта: «{cmt}»" if cmt else ""
+            lines.append(f"{idx}. Текст: «{txt}» -> ОТБРАКОВАТЬ (is_real_client_order: false, ошибочно попало в «{old_n}»{cmt_part})")
+        else:
+            cmt_part = f" | Заметка эксперта: «{cmt}»" if cmt else ""
+            lines.append(f"{idx}. Текст: «{txt}» -> Правильная рубрика: «{new_n}» (было ошибочно: «{old_n}»{cmt_part})")
 
     return "\n" + "\n".join(lines) + "\n"

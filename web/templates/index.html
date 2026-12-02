@@ -2575,6 +2575,68 @@
         </div>
     </div>
 
+    <!-- МОДАЛЬНОЕ ОКНО: ОТБРАКОВАТЬ ЗАКАЗ И ОБУЧИТЬ AI -->
+    <div id="modalRejectOrder" class="fixed inset-0 vc-modal-backdrop z-50 hidden flex items-center justify-center p-3 sm:p-4" onclick="handleRejectModalBackdrop(event)">
+        <div class="vc-modal-card max-w-lg w-full p-4 sm:p-6 space-y-4 max-h-[94vh] flex flex-col overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-white/5 pb-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-lg bg-rose-500/10 border border-rose-500/25 flex items-center justify-center text-rose-400 shrink-0">
+                        <i data-lucide="shield-off" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold text-white truncate">Отбраковать и обучить AI</h3>
+                        <p class="text-[11px] text-zinc-400 truncate">Заказ <span id="rejectOrderNumber" class="font-mono text-rose-300">#---</span>: отправка в отбраковку с фидбеком</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeRejectOrderModal()" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors shrink-0">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-3 rounded-xl bg-zinc-950/80 border border-white/5 text-xs text-zinc-300 max-h-32 overflow-y-auto whitespace-pre-wrap select-text font-sans" id="rejectOrderText">
+                Загрузка текста заказа...
+            </div>
+
+            <form id="formRejectOrder" onsubmit="submitRejectOrderForm(event)" class="space-y-3.5">
+                <input type="hidden" id="rejectOrderId" value="">
+
+                <div class="space-y-1.5">
+                    <span class="block text-xs font-semibold text-zinc-300">Быстрые причины отбраковки:</span>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="setRejectPreset('Нерелевантная специализация, это не наш профиль')" class="px-2.5 py-1.5 rounded-lg text-[11px] bg-zinc-900 hover:bg-rose-500/15 text-zinc-300 hover:text-rose-300 border border-white/10 transition">Не наш профиль</button>
+                        <button type="button" onclick="setRejectPreset('Набор в штат или рекрутинг в агентство без задачи')" class="px-2.5 py-1.5 rounded-lg text-[11px] bg-zinc-900 hover:bg-rose-500/15 text-zinc-300 hover:text-rose-300 border border-white/10 transition">Рекрутинг / штат</button>
+                        <button type="button" onclick="setRejectPreset('Исполнитель предлагает свои услуги / резюме')" class="px-2.5 py-1.5 rounded-lg text-[11px] bg-zinc-900 hover:bg-rose-500/15 text-zinc-300 hover:text-rose-300 border border-white/10 transition">Резюме / услуги</button>
+                        <button type="button" onclick="setRejectPreset('Спам, реклама или биржа-прокладка')" class="px-2.5 py-1.5 rounded-lg text-[11px] bg-zinc-900 hover:bg-rose-500/15 text-zinc-300 hover:text-rose-300 border border-white/10 transition">Спам / реклама</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="rejectOrderComment" class="block text-xs font-semibold text-zinc-200 mb-1.5">
+                        Комментарий ИИ-агенту для обучения:
+                    </label>
+                    <textarea id="rejectOrderComment" rows="3" class="vc-input w-full text-xs sm:text-sm font-sans leading-relaxed resize-y" placeholder="Объясните, почему это объявление нужно отбраковывать и не откликаться..."></textarea>
+                </div>
+
+                <div class="flex items-center gap-2 p-2.5 rounded-xl bg-zinc-900/60 border border-white/5">
+                    <input type="checkbox" id="rejectOrderBlacklistAuthor" class="rounded border-zinc-700 text-rose-500 focus:ring-rose-500/20">
+                    <label for="rejectOrderBlacklistAuthor" class="text-xs text-zinc-300 cursor-pointer select-none">
+                        Также заблокировать автора в чёрном списке (для спамеров)
+                    </label>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-white/5">
+                    <button type="button" onclick="closeRejectOrderModal()" class="vc-btn vc-btn-ghost text-xs">
+                        Отмена
+                    </button>
+                    <button type="submit" id="btnSubmitRejectOrder" class="vc-btn vc-btn-danger text-xs flex items-center gap-1.5">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span>Отбраковать и обучить</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script>
         // Утилита безопасного экранирования HTML
         function escapeHtml(str) {
@@ -5384,7 +5446,7 @@
                             <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
                             <span class="hidden sm:inline">На проверку</span>
                         </button>
-                        <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400/80 hover:text-rose-300 hover:bg-rose-500/10" title="В спам">
+                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400/80 hover:text-rose-300 hover:bg-rose-500/10" title="Отбраковать и обучить AI">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         </button>
                     </div>
@@ -5429,12 +5491,17 @@
                         ` : ''}
                     </div>
                     <div class="flex items-center gap-1.5 ml-auto">
+                        <button onclick="openChangeNicheModal(${o.id}, '${escapeHtml(o.market_niche || '')}')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-zinc-200" title="Сменить рубрику и обучить AI">
+                            <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Рубрика</span>
+                        </button>
                         <button onclick="moveOrderStage(${o.id}, 'qualified')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-emerald-300" title="Вернуть в отобранные">
                             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
                             <span class="hidden sm:inline">В отобранные</span>
                         </button>
-                        <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400/80 hover:text-rose-300" title="В спам">
+                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400/80 hover:text-rose-300 hover:bg-rose-500/10" title="Отбраковать и обучить AI">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Отбраковать</span>
                         </button>
                     </div>
                 `;
@@ -5472,6 +5539,14 @@
                         ` : ''}
                     </div>
                     <div class="flex items-center gap-1.5 ml-auto">
+                        <button onclick="openChangeNicheModal(${o.id}, '${escapeHtml(o.market_niche || '')}')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-zinc-200" title="Сменить рубрику и обучить AI">
+                            <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Рубрика</span>
+                        </button>
+                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-secondary min-h-[42px] px-3 text-xs text-rose-300 border-rose-500/30 hover:border-rose-500/60" title="Отбраковать и обучить AI">
+                            <i data-lucide="shield-off" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Отбраковать</span>
+                        </button>
                         <button type="button" data-action="mark-spam-bot" data-order-id="${o.id}" onclick="markOrderSpamBot(${o.id}, this, event)" class="btn-spam-bot vc-btn vc-btn-danger min-h-[42px] px-4 text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm hover:shadow-[0_0_14px_rgba(244,63,94,0.35)] transition-all cursor-pointer" title="Отправить диалог в спам и навсегда заблокировать автора ${escapeHtml(authorDisplay)}">
                             <i data-lucide="shield-alert" class="w-4 h-4"></i>
                             <span>Спам</span>
@@ -5525,9 +5600,13 @@
                         </button>
                     </div>
                     <div class="flex items-center gap-1.5 ml-auto">
-                        <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400 hover:bg-rose-500/10" title="В спам">
+                        <button onclick="openChangeNicheModal(${o.id}, '${escapeHtml(o.market_niche || '')}')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-zinc-200" title="Сменить рубрику и обучить AI">
+                            <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Рубрика</span>
+                        </button>
+                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400 hover:bg-rose-500/10" title="Отбраковать и обучить AI">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                            <span class="hidden sm:inline">В спам</span>
+                            <span class="hidden sm:inline">Отбраковать</span>
                         </button>
                     </div>
                 `;
@@ -5550,7 +5629,11 @@
                         ` : ''}
                     </div>
                     <div class="flex items-center gap-1.5 ml-auto">
-                        <button onclick="moveOrderStage(${o.id}, 'spam')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400 hover:bg-rose-500/10" title="Переместить в спам">
+                        <button onclick="openChangeNicheModal(${o.id}, '${escapeHtml(o.market_niche || '')}')" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-zinc-200" title="Сменить рубрику и обучить AI">
+                            <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Рубрика</span>
+                        </button>
+                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400 hover:bg-rose-500/10" title="Отбраковать и обучить AI">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         </button>
                     </div>
@@ -6060,6 +6143,98 @@ async function moveOrderStage(orderId, targetStage, optNiche) {
                 if (btn) {
                     btn.disabled = false;
                     btn.innerHTML = '<i data-lucide="save" class="w-3.5 h-3.5"></i><span>Сохранить и переобучить</span>';
+                    if (window.lucide) lucide.createIcons();
+                }
+            }
+        }
+
+        function openRejectOrderModal(orderId) {
+            const modal = document.getElementById('modalRejectOrder');
+            if (!modal) return;
+
+            document.getElementById('rejectOrderId').value = orderId;
+            document.getElementById('rejectOrderNumber').textContent = `#${orderId}`;
+
+            const order = (window.cachedPipelineOrders || []).find(o => o.id === orderId);
+            const textPreview = order ? (order.clean_text || order.raw_text || '') : 'Текст заказа';
+            const textEl = document.getElementById('rejectOrderText');
+            if (textEl) {
+                textEl.textContent = textPreview.length > 500 ? textPreview.slice(0, 500) + '...' : textPreview;
+            }
+
+            const commentEl = document.getElementById('rejectOrderComment');
+            if (commentEl) commentEl.value = '';
+
+            const blEl = document.getElementById('rejectOrderBlacklistAuthor');
+            if (blEl) blEl.checked = false;
+
+            modal.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeRejectOrderModal() {
+            const modal = document.getElementById('modalRejectOrder');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function handleRejectModalBackdrop(event) {
+            if (event.target && event.target.id === 'modalRejectOrder') {
+                closeRejectOrderModal();
+            }
+        }
+
+        function setRejectPreset(text) {
+            const commentEl = document.getElementById('rejectOrderComment');
+            if (commentEl) {
+                commentEl.value = text;
+                commentEl.focus();
+            }
+        }
+
+        async function submitRejectOrderForm(event) {
+            if (event) event.preventDefault();
+            const orderId = document.getElementById('rejectOrderId')?.value;
+            const comment = (document.getElementById('rejectOrderComment')?.value || '').trim();
+            const blacklistAuthor = document.getElementById('rejectOrderBlacklistAuthor')?.checked ?? false;
+
+            if (!orderId) return;
+
+            const btn = document.getElementById('btnSubmitRejectOrder');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Сохранение...</span>';
+                if (window.lucide) lucide.createIcons();
+            }
+
+            try {
+                const res = await fetch(`/api/orders/${orderId}/stage`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        target_stage: 'spam',
+                        comment: comment,
+                        reason: comment || 'Отбраковано пользователем с фидбеком ИИ',
+                        blacklist_author: blacklistAuthor,
+                        train_ai: true
+                    })
+                });
+                const data = await res.json();
+                if (data.success || res.ok) {
+                    const card = document.getElementById(`orderCard_${orderId}`);
+                    if (card) card.remove();
+                    showToast(`Заказ #${orderId} отбракован. AI обучен на примере!`, 'success');
+                    closeRejectOrderModal();
+                    loadPipelineStats();
+                    loadPipelineOrders();
+                } else {
+                    showToast(data.detail || data.error || 'Ошибка отбраковки', 'error');
+                }
+            } catch (e) {
+                showToast('Ошибка соединения: ' + e.message, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>Отбраковать и обучить</span>';
                     if (window.lucide) lucide.createIcons();
                 }
             }

@@ -367,12 +367,33 @@ async def update_order_stage(
             order.status = "NEEDS_REVIEW"
             order.decision_at = now
         elif target_stage == "spam":
+            reject_comment = (payload.get("comment") or payload.get("reason") or "").strip()
+            blacklist_author = payload.get("blacklist_author", True)
+            train_ai = payload.get("train_ai", bool(reject_comment))
+            old_niche = order.market_niche
+            raw_text_for_ai = order.raw_text or ""
+
             order.status = "REJECTED"
             order.lead_status = "SPAM"
             order.client_replied = False
             order.decision_at = now
-            order.score_reason = payload.get("reason") or "Отклонено пользователем вручную"
-            if order.author_username or order.lead_contact or order.author_id:
+            order.score_reason = reject_comment or "Отклонено пользователем вручную"
+
+            if train_ai:
+                try:
+                    from services.niche_learning import save_niche_correction
+                    await save_niche_correction(
+                        order_id=order.id,
+                        old_niche=old_niche,
+                        new_niche="ОТБРАКОВАНО (НЕЦЕЛЕВОЕ)",
+                        comment=reject_comment or "Нерелевантное объявление",
+                        post_text=raw_text_for_ai,
+                        is_rejection=True
+                    )
+                except Exception as e_learn:
+                    logger.warning(f"Ошибка сохранения обучающего примера отбраковки: {e_learn}")
+
+            if blacklist_author and (order.author_username or order.lead_contact or order.author_id):
                 try:
                     from services.spam_detector import add_author_to_blacklist, confirm_spam_review
                     uname = order.author_username or order.lead_contact
@@ -2543,7 +2564,7 @@ async def change_order_niche_endpoint(order_id: int, payload: Dict[str, Any] = B
             base_reason = order.score_reason or ""
             order.score_reason = f"{base_reason} [Рубрика изменена: {new_niche} ({comment})]".strip()
 
-        if regenerate_pitch:
+        if regenerate_pitch and order.status not in ["SENT", "REPLIED"] and not order.client_replied:
             from services.outreach_pool import outreach_manager
             from services.pitch_generator import build_outreach_pitch
             outreach_cfg = await outreach_manager.get_outreach_settings()

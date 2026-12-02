@@ -123,7 +123,7 @@ async def test_ai_verification_runs_only_after_target_niches_filter(monkeypatch)
 
 
 def test_qualified_stage_hides_draft_pitch_in_ui():
-    """На этапе Отобраны не показывается Черновик отклика в ЛС, а кнопка Сброс базы доступна."""
+    """На этапе Отобраны не показывается Черновик отклика в ЛС, а кнопка Сброс базы и отбраковка с обучением AI доступны."""
     with open("web/templates/index.html", "r", encoding="utf-8") as f:
         html = f.read()
 
@@ -131,6 +131,63 @@ def test_qualified_stage_hides_draft_pitch_in_ui():
     assert "Отправленный отклик в ЛС:" in html
     assert 'id="btnResetHarvest"' in html
     assert 'onclick="openResetModal()"' in html
+    assert 'id="modalRejectOrder"' in html
+    assert 'openRejectOrderModal(' in html
+
+
+@pytest.mark.asyncio
+async def test_reject_order_with_ai_feedback():
+    """Отбраковка заказа с комментарием сохраняет обучающий пример для ИИ и не банит автора при blacklist_author=False."""
+    import httpx
+    from datetime import datetime, timezone
+    from web.app import app
+    from services.niche_learning import get_niche_corrections, get_few_shot_niche_examples
+
+    await init_db()
+    now = datetime.now(timezone.utc)
+    async with get_db_session() as session:
+        await session.execute(delete(Order).where(Order.author_username == "test_reject_feedback_user"))
+        order = Order(
+            source_channel="@test_reject_chan",
+            author_username="test_reject_feedback_user",
+            lead_contact="@test_reject_feedback_user",
+            raw_text="Ищем Scrum Master в enterprise команду",
+            clean_text="Ищем Scrum Master в enterprise команду",
+            score=85,
+            status="SENT",
+            lead_status="CONTACTED",
+            market_niche="Программирование & Кодинг",
+            detected_at=now
+        )
+        session.add(order)
+        await session.commit()
+        order_id = order.id
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            res = await client.post(
+                f"/api/orders/{order_id}/stage",
+                json={
+                    "target_stage": "spam",
+                    "comment": "Scrum Master это не разработка ПО",
+                    "blacklist_author": False,
+                    "train_ai": True
+                }
+            )
+            assert res.status_code == 200
+            data = res.json()
+            assert data["success"] is True
+
+        corrections = await get_niche_corrections(limit=5)
+        assert any(c.get("order_id") == order_id and c.get("is_rejection") is True for c in corrections)
+        few_shot = await get_few_shot_niche_examples(limit=5)
+        assert "ОТБРАКОВАТЬ" in few_shot
+        assert "Scrum Master это не разработка ПО" in few_shot
+    finally:
+        async with get_db_session() as session:
+            await session.execute(delete(Order).where(Order.id == order_id))
+            await session.commit()
 
 
 @pytest.mark.asyncio
