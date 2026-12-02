@@ -4,7 +4,7 @@ import asyncio
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional, Tuple
-from sqlalchemy import select, update, delete, or_, and_, text
+from sqlalchemy import select, update, delete, or_, and_, text, func
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 from telethon.tl.functions.channels import JoinChannelRequest, GetFullChannelRequest, LeaveChannelRequest, GetChannelRecommendationsRequest
