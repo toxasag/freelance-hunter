@@ -263,7 +263,7 @@ class ChannelManager:
                                 description = d.message.text[:140].strip()
 
                             if not dialog:
-                                is_mon_default = (dtype in ["CHANNEL", "GROUP"] and account.role in ["HARVESTER", "SCOUT"])
+                                is_mon_default = (dtype in ["CHANNEL", "GROUP", "SUPERGROUP"] and account.role in ["HARVESTER", "SCOUT"])
                                 dialog = AccountDialog(
                                     account_id=account_id,
                                     peer_id=d.id,
@@ -287,6 +287,17 @@ class ChannelManager:
                                     dialog.description = description
                                 if d.message:
                                     dialog.last_message_text = d.message.message
+                                # Автоматически включаем мониторинг для живых каналов/групп на HARVESTER/SCOUT
+                                if (
+                                    dtype in ["CHANNEL", "GROUP", "SUPERGROUP"]
+                                    and account.role in ["HARVESTER", "SCOUT"]
+                                    and not dialog.is_monitored
+                                    and not (dialog.description and (
+                                        dialog.description.startswith("Отписан")
+                                        or dialog.description.startswith("Заблокирован")
+                                    ))
+                                ):
+                                    dialog.is_monitored = True
                         await session.commit()
                     finally:
                         await client.disconnect()
@@ -737,7 +748,7 @@ class ChannelManager:
                     title=discovered.channel_title or (f"@{clean_name}" if clean_name else "Канал из пересылки"),
                     username=clean_name,
                     dialog_type="CHANNEL",
-                    is_monitored=True if discovered.channel_peer_id else False,
+                    is_monitored=True,
                     description=f"Автоматически подключен из пересылок (найден в аккаунте #{discovered.found_in_account_id})"
                 )
                 session.add(new_dialog)

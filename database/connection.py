@@ -104,6 +104,27 @@ async def init_db():
                     WHERE messages_sent_today > 0
                       AND (last_sent_at IS NULL OR last_sent_at < :today_start_utc)
                 """), {"today_start_utc": today_start_utc.strftime("%Y-%m-%d %H:%M:%S")})
+
+                # 6. Автоматически включаем сбор (is_monitored = 1) для всех живых каналов и групп HARVESTER/SCOUT
+                if 'account_dialogs' in inspector.get_table_names() and 'telegram_accounts' in inspector.get_table_names():
+                    sync_conn.execute(text("""
+                        UPDATE account_dialogs
+                        SET is_monitored = 1
+                        WHERE dialog_type IN ('CHANNEL', 'GROUP', 'SUPERGROUP')
+                          AND is_monitored = 0
+                          AND account_id IN (
+                              SELECT id FROM telegram_accounts WHERE role IN ('HARVESTER', 'SCOUT')
+                          )
+                          AND (description IS NULL OR (description NOT LIKE 'Отписан%' AND description NOT LIKE 'Заблокирован%'))
+                          AND (
+                              username IS NULL
+                              OR LOWER(LTRIM(username, '@')) NOT IN (
+                                  SELECT LOWER(LTRIM(channel_name, '@'))
+                                  FROM channel_stats
+                                  WHERE is_blacklisted = 1
+                              )
+                          )
+                    """))
         await conn.run_sync(migrate_columns)
 
 
