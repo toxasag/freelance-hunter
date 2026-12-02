@@ -129,3 +129,38 @@ def test_qualified_stage_hides_draft_pitch_in_ui():
 
     assert "Черновик отклика в ЛС:" not in html
     assert "Отправленный отклик в ЛС:" in html
+
+
+@pytest.mark.asyncio
+async def test_init_db_enables_all_harvester_channels():
+    """init_db включает сбор для живых каналов HARVESTER и не трогает отписанные/OUTREACH."""
+    from database.models import AccountDialog, TelegramAccount, encrypt_session
+
+    await init_db()
+    async with get_db_session() as session:
+        harv = TelegramAccount(phone="+79990001111", encrypted_session=encrypt_session("dummy"), role="HARVESTER", status="ACTIVE")
+        out = TelegramAccount(phone="+79990002222", encrypted_session=encrypt_session("dummy"), role="OUTREACH", status="ACTIVE")
+        session.add_all([harv, out])
+        await session.flush()
+
+        d_live = AccountDialog(account_id=harv.id, peer_id=777001, title="Test Live Channel", username="test_live_ch", dialog_type="CHANNEL", is_monitored=False)
+        d_unsub = AccountDialog(account_id=harv.id, peer_id=777002, title="Test Unsub Channel", username="test_unsub_ch", dialog_type="CHANNEL", is_monitored=False, description="Отписан: Авто-чистка")
+        d_out = AccountDialog(account_id=out.id, peer_id=777003, title="Test Outreach Channel", username="test_out_ch", dialog_type="CHANNEL", is_monitored=False)
+        session.add_all([d_live, d_unsub, d_out])
+        await session.commit()
+        ids = (harv.id, out.id, d_live.id, d_unsub.id, d_out.id)
+
+    try:
+        await init_db()
+        async with get_db_session() as session:
+            live = (await session.execute(select(AccountDialog).where(AccountDialog.id == ids[2]))).scalars().first()
+            unsub = (await session.execute(select(AccountDialog).where(AccountDialog.id == ids[3]))).scalars().first()
+            out_d = (await session.execute(select(AccountDialog).where(AccountDialog.id == ids[4]))).scalars().first()
+            assert live.is_monitored is True
+            assert unsub.is_monitored is False
+            assert out_d.is_monitored is False
+    finally:
+        async with get_db_session() as session:
+            await session.execute(delete(AccountDialog).where(AccountDialog.id.in_([ids[2], ids[3], ids[4]])))
+            await session.execute(delete(TelegramAccount).where(TelegramAccount.id.in_([ids[0], ids[1]])))
+            await session.commit()
