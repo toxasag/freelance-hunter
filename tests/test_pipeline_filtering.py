@@ -123,12 +123,14 @@ async def test_ai_verification_runs_only_after_target_niches_filter(monkeypatch)
 
 
 def test_qualified_stage_hides_draft_pitch_in_ui():
-    """На этапе Отобраны не показывается Черновик отклика в ЛС, а на Откликнулись он отображается."""
+    """На этапе Отобраны не показывается Черновик отклика в ЛС, а кнопка Сброс базы доступна."""
     with open("web/templates/index.html", "r", encoding="utf-8") as f:
         html = f.read()
 
     assert "Черновик отклика в ЛС:" not in html
     assert "Отправленный отклик в ЛС:" in html
+    assert 'id="btnResetHarvest"' in html
+    assert 'onclick="openResetModal()"' in html
 
 
 @pytest.mark.asyncio

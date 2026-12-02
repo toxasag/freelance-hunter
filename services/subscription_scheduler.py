@@ -233,6 +233,15 @@ class SubscriptionScheduler:
                     logger.warning(f"Рекомендации Telegram в планировщике: {e}")
 
             if not channel:
+                # Возвращаем в работу отложенные из-за временного FloodWait каналы
+                stmt_fw = select(DiscoveredChannel).where(
+                    DiscoveredChannel.status == "FLOOD_WAIT",
+                    DiscoveredChannel.is_blacklisted != True,
+                    (DiscoveredChannel.entity_type != "USER") | (DiscoveredChannel.entity_type == None)
+                ).order_by(DiscoveredChannel.id.asc()).limit(1)
+                channel = (await session.execute(stmt_fw)).scalars().first()
+
+            if not channel:
                 return {"status": "idle", "message": "Очередь каналов для подписки пуста"}
 
             channel_id = channel.id

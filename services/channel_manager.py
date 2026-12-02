@@ -1371,93 +1371,95 @@ class ChannelManager:
 
             chosen_api_id = acc.api_id or settings.telegram_api_id
             chosen_api_hash = acc.api_hash or settings.telegram_api_hash
-            client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
-
             added_channels = []
-            await client.connect()
-            try:
+
+            async with get_account_lock(acc.id):
+                client = TelegramClient(StringSession(raw_session), chosen_api_id, chosen_api_hash, **CLIENT_DEVICE_PARAMS)
+                await client.connect()
                 try:
-                    await client.get_dialogs(limit=60)
-                except Exception:
-                    pass
-
-                stmt_d = select(AccountDialog).where(
-                    AccountDialog.account_id == acc.id,
-                    AccountDialog.dialog_type == "CHANNEL"
-                ).limit(max_channels_to_probe)
-                seed_dialogs = (await session.execute(stmt_d)).scalars().all()
-
-                probed_peers = [sd.username or sd.peer_id for sd in seed_dialogs]
-                if not probed_peers:
-                    probed_peers.append(None)
-
-                bl_res = await session.execute(select(ChannelStat.channel_name).where(ChannelStat.is_blacklisted == True))
-                blacklist_set = set([str(r[0]).lstrip("@").lower() for r in bl_res.all() if r[0]])
-
-                for peer in probed_peers:
                     try:
-                        input_channel = None
-                        if peer:
-                            try:
-                                input_channel = await client.get_input_entity(peer)
-                            except Exception:
-                                continue
+                        await client.get_dialogs(limit=60)
+                    except Exception:
+                        pass
 
-                        recs = await client(GetChannelRecommendationsRequest(channel=input_channel))
-                        chats = getattr(recs, "chats", [])
+                    stmt_d = select(AccountDialog).where(
+                        AccountDialog.account_id == acc.id,
+                        AccountDialog.dialog_type == "CHANNEL",
+                        AccountDialog.is_monitored == True
+                    ).order_by(func.random()).limit(max_channels_to_probe)
+                    seed_dialogs = (await session.execute(stmt_d)).scalars().all()
 
-                        for ch in chats:
-                            uname = getattr(ch, "username", None)
-                            clean_u = uname.lower() if uname else None
-                            ch_title = getattr(ch, "title", None) or (f"@{clean_u}" if clean_u else f"Канал {ch.id}")
+                    probed_peers = [sd.username or sd.peer_id for sd in seed_dialogs]
+                    if not probed_peers:
+                        probed_peers.append(None)
 
-                            if clean_u and clean_u in blacklist_set:
-                                continue
+                    bl_res = await session.execute(select(ChannelStat.channel_name).where(ChannelStat.is_blacklisted == True))
+                    blacklist_set = set([str(r[0]).lstrip("@").lower() for r in bl_res.all() if r[0]])
 
-                            is_rel, reason = is_source_relevant_for_orders(title=ch_title, username=clean_u)
-                            if not is_rel:
-                                continue
+                    for peer in probed_peers:
+                        try:
+                            input_channel = None
+                            if peer:
+                                try:
+                                    input_channel = await client.get_input_entity(peer)
+                                except Exception:
+                                    continue
 
-                            stmt_chk = select(DiscoveredChannel)
-                            if clean_u:
-                                stmt_chk = stmt_chk.where(DiscoveredChannel.channel_username == clean_u)
-                            else:
-                                stmt_chk = stmt_chk.where(DiscoveredChannel.channel_title == ch_title)
+                            recs = await client(GetChannelRecommendationsRequest(channel=input_channel))
+                            chats = getattr(recs, "chats", [])
 
-                            existing = (await session.execute(stmt_chk)).scalars().first()
-                            if existing:
-                                continue
+                            for ch in chats:
+                                uname = getattr(ch, "username", None)
+                                clean_u = uname.lower() if uname else None
+                                ch_title = getattr(ch, "title", None) or (f"@{clean_u}" if clean_u else f"Канал {ch.id}")
 
-                            new_disc = DiscoveredChannel(
-                                channel_title=ch_title,
-                                channel_username=clean_u,
-                                channel_peer_id=getattr(ch, "id", None),
-                                found_in_account_id=acc.id,
-                                found_in_dialog_title=f"Рекомендации к {peer or 'ленте'}",
-                                origin="RECOMMENDED_TELEGRAM",
-                                entity_type="CHANNEL",
-                                status="DISCOVERED"
-                            )
-                            session.add(new_disc)
-                            await session.flush()
-                            d_dict = new_disc.to_dict()
-                            added_channels.append(d_dict)
-                            await notifier.broadcast_ws("NEW_DISCOVERED_CHANNEL", d_dict)
+                                if clean_u and clean_u in blacklist_set:
+                                    continue
 
-                    except Exception as e:
-                        logger.warning(f"Ошибка получения рекомендаций для {peer}: {e}")
-                        continue
+                                is_rel, reason = is_source_relevant_for_orders(title=ch_title, username=clean_u)
+                                if not is_rel:
+                                    continue
 
-                await session.commit()
-                return {
-                    "status": "ok",
-                    "success": True,
-                    "account_id": acc.id,
-                    "found_count": len(added_channels),
-                    "channels": added_channels
-                }
-            finally:
-                await client.disconnect()
+                                stmt_chk = select(DiscoveredChannel)
+                                if clean_u:
+                                    stmt_chk = stmt_chk.where(DiscoveredChannel.channel_username == clean_u)
+                                else:
+                                    stmt_chk = stmt_chk.where(DiscoveredChannel.channel_title == ch_title)
+
+                                existing = (await session.execute(stmt_chk)).scalars().first()
+                                if existing:
+                                    continue
+
+                                new_disc = DiscoveredChannel(
+                                    channel_title=ch_title,
+                                    channel_username=clean_u,
+                                    channel_peer_id=getattr(ch, "id", None),
+                                    found_in_account_id=acc.id,
+                                    found_in_dialog_title=f"Рекомендации к {peer or 'ленте'}",
+                                    origin="RECOMMENDED_TELEGRAM",
+                                    entity_type="CHANNEL",
+                                    status="DISCOVERED"
+                                )
+                                session.add(new_disc)
+                                await session.flush()
+                                d_dict = new_disc.to_dict()
+                                added_channels.append(d_dict)
+                                await notifier.broadcast_ws("NEW_DISCOVERED_CHANNEL", d_dict)
+
+                        except Exception as e:
+                            logger.warning(f"Ошибка получения рекомендаций для {peer}: {e}")
+                            continue
+
+                    await session.commit()
+                    return {
+                        "status": "ok",
+                        "success": True,
+                        "account_id": acc.id,
+                        "found_count": len(added_channels),
+                        "channels": added_channels
+                    }
+                finally:
+                    await client.disconnect()
 
     async def _harvest_fresh_from_date(
         self,

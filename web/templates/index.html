@@ -544,6 +544,12 @@
                         <span>Отправить все</span>
                     </button>
 
+                    <!-- Кнопка сброса базы и нового сбора за текущие сутки -->
+                    <button type="button" id="btnResetHarvest" onclick="openResetModal()" class="vc-btn vc-btn-secondary text-xs h-[38px] px-3 text-rose-300 border-rose-500/30 hover:border-rose-500/60 flex items-center gap-1.5" title="Сброс базы и начало нового сбора за текущие сутки">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        <span class="hidden lg:inline">Сброс базы</span>
+                    </button>
+
                     <!-- Кнопка обновления списка -->
                     <button type="button" onclick="loadPipelineOrders()" class="vc-btn vc-btn-secondary text-xs h-[38px] px-3" title="Обновить список заказов">
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
