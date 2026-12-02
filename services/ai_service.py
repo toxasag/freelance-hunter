@@ -21,14 +21,13 @@ GEMINI_FALLBACK_MODELS = [
 
 # Резервная цепочка рабочих моделей для OpenAI-совместимых провайдеров (Noir Light и др.)
 OPENAI_FALLBACK_MODELS = [
-    "glm-5.3",          # Флагман GLM 5.3 (глубокий анализ, рассуждения)
-    "glm-4-flash",       # Сверхбыстрый GLM 4 Flash (0.9s)
-    "qwen3.8-27b",      # Мощный Qwen 27B с отличным русским языком
-    "agnes-3.0-flash",  # Быстрый Flash
-    "laguna",           # Самый быстрый ответ (0.6s)
-    "nemotron-bolt",    # Высокая скорость (0.65s)
-    "kimi-k3",          # Kimi K3
-    "gpt-4o-mini"       # Резерв для оригинального OpenAI
+    "qwen-plus-latest",                  # Быстрый и стабильный Qwen Plus (1.0s)
+    "Qwen/Qwen3-Omni-30B-A3B-Instruct",  # Быстрый Qwen3 Omni (1.1s)
+    "qwen-long",                         # Qwen Long (2.1s)
+    "qwen-plus",                         # Qwen Plus (3.0s)
+    "qwen-max",                          # Флагман Qwen Max (5.8s)
+    "Qwen/Qwen3.5-35B-A3B",              # Qwen 3.5 35B
+    "gpt-4o-mini"                        # Резерв для оригинального OpenAI
 ]
 
 
