@@ -173,7 +173,7 @@ async def test_all_author_posts_move_to_sent_when_one_is_contacted():
 @pytest.mark.asyncio
 async def test_legacy_approved_with_pitch_shown_in_sent_not_qualified():
     """
-    Проверка: если заказ имеет заполненный sent_pitch или дату отправки,
+    Проверка: если заказ имеет дату отправки (sent_at),
     но его статус остался APPROVED (например из-за ошибки аутрича или ручного сохранения),
     он гарантированно исключается из вкладки «Отобраны» и отображается во вкладке «Откликнулись».
     """
@@ -187,7 +187,8 @@ async def test_legacy_approved_with_pitch_shown_in_sent_not_qualified():
             clean_text="Разработка Telegram-бота под ключ",
             score=80,
             status="APPROVED",  # Статус остался APPROVED
-            sent_pitch="Здравствуйте! Уже написал вам в ЛС предложение.",  # Но питч отправлен!
+            sent_pitch="Здравствуйте! Уже написал вам в ЛС предложение.",
+            sent_at=now,  # Но дата отправки зафиксирована!
             market_niche="Разработка ботов",
             detected_at=now
         )
@@ -211,8 +212,8 @@ async def test_legacy_approved_with_pitch_shown_in_sent_not_qualified():
 @pytest.mark.asyncio
 async def test_db_init_migrates_approved_with_pitch_to_sent():
     """
-    Проверка миграции init_db: существующие в базе посты с sent_pitch и статусом APPROVED
-    автоматически обновляются до status=SENT и lead_status=CONTACTED.
+    Проверка миграции init_db: у постов со статусом APPROVED, где sent_at IS NULL,
+    ложный sent_pitch автоматически очищается, а статус не переводится в SENT.
     """
     now = datetime.now(timezone.utc)
     async with get_db_session() as session:
@@ -238,9 +239,8 @@ async def test_db_init_migrates_approved_with_pitch_to_sent():
     async with get_db_session() as session:
         stmt = select(Order).where(Order.id == order_id)
         updated_order = (await session.execute(stmt)).scalars().first()
-        assert updated_order.status == "SENT", "Миграция должна перевести статус в SENT"
-        assert updated_order.lead_status == "CONTACTED", "Миграция должна выставить lead_status=CONTACTED"
-        assert updated_order.sent_at is not None, "Миграция должна зафиксировать sent_at"
+        assert updated_order.status == "APPROVED", "Без sent_at статус должен оставаться APPROVED"
+        assert updated_order.sent_pitch is None, "Миграция должна очистить ложный sent_pitch при sent_at IS NULL"
 
 
 @pytest.mark.asyncio

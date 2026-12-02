@@ -209,24 +209,44 @@ async def process_incoming_message(
         if eval_result.get("status") == "CHAT_CHATTER":
             return {"status": "ignored", "reason": "CHAT_CHATTER"}
 
-        # Проверяем, входит ли рубрика в выбранные целевые ниши фаундера
+        # Проверяем, входит ли хотя бы одна из обнаруженных ниш в выбранные целевые ниши фаундера
         niche = eval_result.get("market_niche")
+        matched_niches = eval_result.get("matched_niches") or ([niche] if niche else [])
+        active_niches = None
         is_niche_active = True
         async with get_db_session() as session:
             stmt_n = select(SystemSetting).where(SystemSetting.key == "target_niches")
             setting_n = (await session.execute(stmt_n)).scalars().first()
             if setting_n and setting_n.value:
                 try:
-                    active_niches = json.loads(setting_n.value)
-                    if isinstance(active_niches, list) and active_niches:
-                        is_niche_active = bool(niche and niche in active_niches)
+                    parsed_niches = json.loads(setting_n.value)
+                    if isinstance(parsed_niches, list) and parsed_niches:
+                        active_niches = parsed_niches
+                        matching_active = [n for n in matched_niches if n in active_niches]
+                        is_niche_active = bool(matching_active)
+                        if matching_active:
+                            eval_result["market_niche"] = matching_active[0]
                 except Exception:
                     pass
 
-        # Если рубрика не входит в целевые ниши фаундера — заказ не одобряется и не идет в отобраны
+        # Если ни одна из рубрик не входит в целевые ниши фаундера — заказ не одобряется и не идет в отобраны
         if not is_niche_active and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED"]:
             eval_result["status"] = "NEW"
             eval_result["requires_approval"] = False
+
+        # ИИ-верификация запускается всегда как самый последний шаг ПОСЛЕ этапа фильтра целевых ниш
+        if is_niche_active and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED", "CHAT_CHATTER"]:
+            eval_result = await ai_service.verify_order_with_ai(
+                eval_text,
+                eval_result,
+                active_niches=active_niches
+            )
+            verified_niche = eval_result.get("market_niche")
+            if active_niches and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED"]:
+                if not verified_niche or verified_niche not in active_niches:
+                    is_niche_active = False
+                    eval_result["status"] = "NEW"
+                    eval_result["requires_approval"] = False
 
         # Гарантируем формирование персонализированного отклика строго по шаблону аутрича
         outreach_cfg = await outreach_manager.get_outreach_settings()

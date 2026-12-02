@@ -478,12 +478,8 @@ class AIService:
             heuristic_res["ai_model"] = "heuristic_v1"
             return heuristic_res
 
-        # 2. Двухуровневая воронка: Zero-Cost Pre-filter + AI Verifier
-        # Если заказ прошел пре-фильтр и претендует на «Отобранные» (score >= 65), перепроверяем ИИ
-        if heuristic_res.get("score", 0) >= 65 and heuristic_res.get("status") not in ["SCAM_PROCLADKA", "REJECTED", "CHAT_CHATTER"]:
-            heuristic_res = await self.verify_order_with_ai(raw_text, heuristic_res)
-
-        # 3. Пытаемся сгенерировать отклик (если включено в настройках)
+        # 2. Пытаемся сгенерировать отклик (если включено в настройках)
+        # ИИ-верификация запускается отдельно самым последним шагом после фильтра целевых ниш
         if getattr(settings, "generate_pitches", False) and heuristic_res.get("status") != "REJECTED":
             ai_pitch = await self._generate_ai_pitch(raw_text, heuristic_res)
             if ai_pitch:
@@ -493,15 +489,24 @@ class AIService:
 
         return heuristic_res
 
-    async def verify_order_with_ai(self, text: str, heuristic_res: Dict[str, Any]) -> Dict[str, Any]:
+    async def verify_order_with_ai(
+        self,
+        text: str,
+        heuristic_res: Dict[str, Any],
+        active_niches: Optional[List[str]] = None
+    ) -> Dict[str, Any]:
         """
-        Двухуровневая ИИ-верификация потенциального целевого заказа (скоринг >= 65).
+        Финальная ИИ-верификация заказа ПОСЛЕ этапа фильтра целевых ниш.
         Использует легкую модель (Gemini 3.5 Flash / Flash Lite) в строгом JSON-режиме:
-        - Проверяет, реальный ли это заказчик с ТЗ/бюджетом, или скрытая реклама/лид-магнит/продажа/экспертный пост.
-        - Если это лид-магнит/спам: понижает статус до REJECTED, предотвращая попадание в «Отобранные».
-        - Если это реальный клиент: подтверждает заказ и дополняет скоринг.
-        - При сбое API: прозрачный fallback на эвристику (zero crash).
+        - Проверяет, реальный ли это заказчик с ТЗ/бюджетом, или скрытая реклама/лид-магнит/продажа/непрофильный пост.
+        - Учитывает мульти-специалистские заказы: если требуется несколько специалистов и среди них есть хотя бы одна ниша из active_niches, отбирает заказ и выбирает эту нишу.
+        - Если это лид-магнит/спам или непрофильный пост: понижает статус до REJECTED, предотвращая попадание в «Отобранные».
+        - При сбое API или режиме heuristic: прозрачный fallback на эвристику (zero crash).
         """
+        if self.active_provider == "heuristic" or (not self.gemini_pool.keys and not self.openai_api_key):
+            heuristic_res["ai_used"] = False
+            return heuristic_res
+
         few_shot_block = ""
         try:
             from services.niche_learning import get_few_shot_niche_examples
@@ -511,11 +516,22 @@ class AIService:
 
         from services.scoring import CANONICAL_TARGET_NICHES
         allowed_niches_str = "\n".join(f"- {n}" for n in CANONICAL_TARGET_NICHES)
+        active_niches_block = ""
+        if active_niches:
+            active_str = "\n".join(f"- {n}" for n in active_niches)
+            active_niches_block = (
+                "ВКЛЮЧЕННЫЕ К ОТКЛИКУ ЦЕЛЕВЫЕ НИШИ ФАУНДЕРА:\n"
+                f"{active_str}\n"
+                "ПРАВИЛО МУЛЬТИ-ЗАКАЗОВ И ПРОФИЛЬНОСТИ:\n"
+                "- Если в заказе требуется сразу несколько специалистов и среди них присутствует ХОТЯ БЫ ОДНА подходящая специализация из включенных целевых ниш выше, заказ СЧИТАЕТСЯ целевым (is_real_client_order: true), а в market_niche укажи именно эту подходящую целевую нишу.\n"
+                "- Если пост НЕ содержит реального заказа ни по одной из включенных целевых ниш (например, непрофильный найм вроде Scrum Master, бухгалтер, менеджер по продажам, юрист, оффлайн-вакансия), ставь is_real_client_order: false, category: 'non_target' или укажи точную непрофильную рубрику из общего списка.\n\n"
+            )
 
         prompt = (
             "Ты — строгий AI-аудитор заказов freelance биржи.\n"
-            "Определи, является ли этот пост РЕАЛЬНЫМ заказом/вакансией от заказчика, который ищет исполнителя и готов платить деньги за разработку/дизайн/услуги, ИЛИ это реклама/спам/продажа/экспертный пост/лид-магнит/предложение услуг исполнителя.\n"
+            "Определи, является ли этот пост РЕАЛЬНЫМ заказом/вакансией от заказчика, который ищет исполнителя и готов платить деньги за разработку/дизайн/услуги, ИЛИ это реклама/спам/продажа/экспертный пост/лид-магнит/предложение услуг исполнителя/непрофильный пост.\n"
             "ВАЖНО: Шаблоны вроде «Возьмем в команду», «Берем в команду», «Набор в команду» и нецелевой рекрутинг в агентства без конкретного ТЗ/бюджета строго считай спамом (is_real_client_order: false, category: 'spam').\n\n"
+            f"{active_niches_block}"
             "СТРОГО ВЫБИРАЙ market_niche ТОЛЬКО ИЗ СПИСКА РАЗРЕШЕННЫХ РУБРИК:\n"
             f"{allowed_niches_str}\n\n"
             "ПРАВИЛО ПРИОРИТЕТА СПЕЦИАЛИЗАЦИЙ (строго следуй ему, даже если автор использовал общее слово маркетолог/дизайнер):\n"
