@@ -5352,33 +5352,6 @@
             let extraContentHtml = '';
 
             if (stage === 'qualified') {
-                const draftPitch = (o.proposed_pitch && o.proposed_pitch.trim()) 
-                    ? o.proposed_pitch 
-                    : buildClientPitchFallback(o.raw_text, o.source_channel);
-
-                extraContentHtml = `
-                    <div class="p-3 sm:p-3.5 rounded-xl bg-zinc-900/90 border border-white/10 space-y-2">
-                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span class="flex items-center gap-1.5 text-emerald-400 font-semibold">
-                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                                <span>Черновик отклика в ЛС:</span>
-                            </span>
-                            <div class="flex items-center gap-2">
-                                <button type="button" onclick="regenerateOrderPitch(${o.id})" class="vc-btn vc-btn-ghost text-[11px] text-cyan-300 hover:text-cyan-200 py-1 px-2 min-h-[32px]" title="Сгенерировать новый вариант отклика с цитатой">
-                                    <i data-lucide="refresh-cw" class="w-3 h-3"></i>
-                                    <span>Перегенерировать</span>
-                                </button>
-                                <button type="button" onclick="copyPitchText(${o.id}, this)" class="vc-btn vc-btn-ghost text-[11px] text-zinc-300 hover:text-white py-1 px-2.5 min-h-[32px]" title="Скопировать текст отклика">
-                                    <i data-lucide="copy" class="w-3 h-3"></i>
-                                    <span>Копировать</span>
-                                </button>
-                                <span id="pitchStatus_${o.id}" class="text-[11px] text-zinc-500 font-mono">Автосохранение</span>
-                            </div>
-                        </div>
-                        <textarea id="pitch_${o.id}" rows="4" class="vc-input w-full text-xs sm:text-sm font-sans leading-relaxed resize-y min-h-[96px]" oninput="onPitchInput(${o.id}, this.value)" placeholder="Введите текст отклика...">${escapeHtml(draftPitch)}</textarea>
-                    </div>
-                `;
-
                 actionButtonsHtml = `
                     <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                         <button onclick="approveOrder(${o.id}, this)" class="vc-btn vc-btn-primary min-h-[42px] px-4 font-semibold text-xs sm:text-sm flex-1 sm:flex-initial" title="Отправить персонализированный отклик через Telegram-пул аутрича">
