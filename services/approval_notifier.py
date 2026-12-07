@@ -1,9 +1,9 @@
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Set
 import httpx
-from sqlalchemy import select, update, or_
+from sqlalchemy import select, update, or_, func
 from config import settings
 from database.connection import get_db_session
 from database.models import Order, OutreachLog
@@ -119,6 +119,33 @@ class ApprovalNotifier:
                     }
 
             now = datetime.now(timezone.utc)
+
+            # Защита от повторной отправки одному и тому же автору за последние 24 часа
+            handles = {
+                h.strip().lstrip("@").lower()
+                for h in (order.lead_contact, order.author_username)
+                if h and not h.strip().startswith("id:")
+            }
+            if handles:
+                cutoff_24h = (now - timedelta(hours=24)).replace(tzinfo=None)
+                handle_conds = []
+                for h in handles:
+                    handle_conds.append(func.lower(func.ltrim(Order.lead_contact, "@")) == h)
+                    handle_conds.append(func.lower(func.ltrim(Order.author_username, "@")) == h)
+                dup_sent_stmt = select(Order.id).where(
+                    Order.id != order.id,
+                    or_(Order.status == "SENT", Order.sent_at >= cutoff_24h, Order.lead_status == "CONTACTED"),
+                    or_(Order.sent_at >= cutoff_24h, Order.detected_at >= cutoff_24h),
+                    or_(*handle_conds)
+                ).limit(1)
+                already_sent_id = (await session.execute(dup_sent_stmt)).scalars().first()
+                if already_sent_id:
+                    return {
+                        "success": False,
+                        "error": f"Отправка отменена: этому автору уже отправлен отклик за последние 24 часа (заказ #{already_sent_id}).",
+                        "order": order.to_dict()
+                    }
+
             order.decision_at = now
             order.status = "APPROVED"
             
