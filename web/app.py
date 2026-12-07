@@ -39,25 +39,48 @@ async def continuous_harvest_loop():
 
             for acc_id in acc_ids:
                 try:
-                    res_h = await channel_manager.harvest_account_messages(acc_id)
+                    res_h = await asyncio.wait_for(
+                        channel_manager.harvest_account_messages(acc_id),
+                        timeout=240.0
+                    )
                     if res_h.get("total_harvested", 0) > 0:
                         logger.info(f"🌾 Собрано {res_h.get('total_harvested')} сообщений из аккаунта #{acc_id}")
+                except asyncio.TimeoutError:
+                    logger.warning(f"⏱ Таймаут сбора (240с) для аккаунта #{acc_id} — переход к следующему")
                 except Exception as e:
                     logger.warning(f"Ошибка сбора для аккаунта #{acc_id}: {e}")
                 await asyncio.sleep(5)
 
+            # Повторная ИИ-проверка заказов, у которых ранее произошел сбой ИИ
+            try:
+                from services.order_pipeline import retry_failed_ai_verifications
+                retried = await asyncio.wait_for(retry_failed_ai_verifications(batch_limit=10), timeout=90.0)
+                if retried > 0:
+                    logger.info(f"🧠 Повторно перепроверено ИИ заказов после сбоя: {retried}")
+            except asyncio.TimeoutError:
+                logger.warning("⏱ Таймаут повторной ИИ-проверки (90с)")
+            except Exception as e_retry:
+                logger.debug(f"Повторная ИИ-проверка: {e_retry}")
+
             # Проверка входящих ответов и детекция бот-спама на OUTREACH аккаунтах
             try:
                 from services.outreach_pool import outreach_manager
-                await outreach_manager.check_outreach_replies()
+                await asyncio.wait_for(outreach_manager.check_outreach_replies(), timeout=90.0)
+            except asyncio.TimeoutError:
+                logger.warning("⏱ Таймаут проверки ответов аутрича (90с)")
             except Exception as e_rep:
                 logger.warning(f"Ошибка проверки ответов аутрича: {e_rep}")
 
             # Автоматическая плавная отписка от неэффективных каналов (0 лидов за 3+ суток)
             try:
-                pruned_count = await channel_manager.auto_prune_low_yield_step(days_threshold=3.0, max_per_step=2)
+                pruned_count = await asyncio.wait_for(
+                    channel_manager.auto_prune_low_yield_step(days_threshold=3.0, max_per_step=2),
+                    timeout=90.0
+                )
                 if pruned_count > 0:
                     logger.info(f"🗑 Авто-отписка: освобождено {pruned_count} слотов от неэффективных каналов")
+            except asyncio.TimeoutError:
+                logger.warning("⏱ Таймаут авто-отписки (90с)")
             except Exception as e_prune:
                 logger.debug(f"Фоновая авто-отписка: {e_prune}")
         except asyncio.CancelledError:

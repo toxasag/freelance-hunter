@@ -241,12 +241,21 @@ async def process_incoming_message(
                 eval_result,
                 active_niches=active_niches
             )
-            verified_niche = eval_result.get("market_niche")
-            if active_niches and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED"]:
-                if not verified_niche or verified_niche not in active_niches:
-                    is_niche_active = False
-                    eval_result["status"] = "NEW"
-                    eval_result["requires_approval"] = False
+            ai_enabled = ai_service.active_provider != "heuristic" and bool(ai_service.gemini_pool.keys or ai_service.openai_api_key)
+            if ai_enabled and not eval_result.get("ai_used"):
+                # При сбое ИИ не пускаем заказ в «Отобраны» — ставим в очередь повторной ИИ-проверки
+                base_reason = eval_result.get("score_reason") or ""
+                if "[Требует повторной ИИ-проверки]" not in base_reason:
+                    eval_result["score_reason"] = f"[Требует повторной ИИ-проверки] {base_reason}".strip()
+                eval_result["status"] = "NEEDS_REVIEW"
+                eval_result["requires_approval"] = False
+            else:
+                verified_niche = eval_result.get("market_niche")
+                if active_niches and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED"]:
+                    if not verified_niche or verified_niche not in active_niches:
+                        is_niche_active = False
+                        eval_result["status"] = "NEW"
+                        eval_result["requires_approval"] = False
 
         # Гарантируем формирование персонализированного отклика строго по шаблону аутрича
         outreach_cfg = await outreach_manager.get_outreach_settings()
@@ -380,11 +389,105 @@ async def process_incoming_message(
         await notifier.notify_founder(order_dict["id"])
         await notifier.broadcast_ws("NEW_PENDING_ORDER" if not is_reactivation else "ORDER_STAGE_CHANGED", order_dict)
 
-    # 5. Авто-отправка отклика при включенном режиме «Полный автомат» (Full Auto) — СТРОГО только целевые ниши
-    if is_niche_active and outreach_cfg.get("mode") == "full_auto" and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED", "CHAT_CHATTER"]:
+    # 5. Авто-отправка отклика при включенном режиме «Полный автомат» (Full Auto) — СТРОГО только целевые ниши и не NEEDS_REVIEW
+    if is_niche_active and outreach_cfg.get("mode") == "full_auto" and eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED", "CHAT_CHATTER", "NEEDS_REVIEW"]:
         min_score = outreach_cfg.get("min_auto_score", 75)
         if eval_result.get("score", 0) >= min_score and extracted_contact:
             # Запускаем авто-отправку отклика через пул аутрич-аккаунтов
             asyncio.create_task(notifier.approve_order(order_dict["id"], custom_pitch=eval_result.get("proposed_pitch")))
 
     return order_dict
+
+
+async def retry_failed_ai_verifications(batch_limit: int = 10) -> int:
+    """
+    Повторно проверяет заказы, которые при сбое ИИ попали в NEEDS_REVIEW
+    с пометкой [Требует повторной ИИ-проверки].
+    """
+    if ai_service.active_provider == "heuristic" or (not ai_service.gemini_pool.keys and not ai_service.openai_api_key):
+        return 0
+
+    processed_count = 0
+    notify_ids = []
+    auto_send_ids = []
+
+    async with get_db_session() as session:
+        stmt_n = select(SystemSetting).where(SystemSetting.key == "target_niches")
+        setting_n = (await session.execute(stmt_n)).scalars().first()
+        active_niches = None
+        if setting_n and setting_n.value:
+            try:
+                parsed_n = json.loads(setting_n.value)
+                if isinstance(parsed_n, list) and parsed_n:
+                    active_niches = parsed_n
+            except Exception:
+                pass
+
+        stmt = (
+            select(Order)
+            .where(
+                Order.status == "NEEDS_REVIEW",
+                Order.score_reason.like("%[Требует повторной ИИ-проверки]%")
+            )
+            .order_by(Order.detected_at.desc())
+            .limit(batch_limit)
+        )
+        orders = (await session.execute(stmt)).scalars().all()
+        if not orders:
+            return 0
+
+        outreach_cfg = await outreach_manager.get_outreach_settings()
+        is_full_auto = outreach_cfg.get("mode") == "full_auto"
+        min_auto_score = outreach_cfg.get("min_auto_score", 75)
+
+        for order in orders:
+            eval_text = f"{order.raw_text}\n{order.translated_text}" if order.translated_text else order.raw_text
+            h_res = {
+                "score": order.score,
+                "status": "APPROVED" if order.score >= 80 else "PENDING_APPROVAL",
+                "market_niche": order.market_niche,
+                "score_reason": order.score_reason,
+            }
+            res = await ai_service.verify_order_with_ai(eval_text, h_res, active_niches=active_niches)
+            if not res.get("ai_used"):
+                continue
+
+            processed_count += 1
+            if res.get("status") == "REJECTED":
+                order.status = "REJECTED"
+                order.score = 10
+                order.score_reason = res.get("score_reason")
+            else:
+                verified_niche = res.get("market_niche")
+                if verified_niche:
+                    order.market_niche = verified_niche
+                order.score_reason = res.get("score_reason")
+
+                if active_niches and order.market_niche not in active_niches:
+                    order.status = "NEW"
+                else:
+                    is_underpriced = False
+                    if order.score_breakdown_json:
+                        try:
+                            is_underpriced = bool(json.loads(order.score_breakdown_json).get("is_underpriced"))
+                        except Exception:
+                            pass
+                    requires_approval = (20 <= order.score < 80) or is_underpriced
+                    order.status = "PENDING_APPROVAL" if requires_approval else ("APPROVED" if order.score >= 80 else "REJECTED")
+                    if order.status in ("APPROVED", "PENDING_APPROVAL"):
+                        notify_ids.append(order.id)
+                        if is_full_auto and order.score >= min_auto_score and order.lead_contact:
+                            auto_send_ids.append((order.id, order.proposed_pitch))
+
+        await session.commit()
+
+    for oid in notify_ids:
+        try:
+            await notifier.notify_founder(oid)
+        except Exception:
+            pass
+
+    for oid, pitch in auto_send_ids:
+        asyncio.create_task(notifier.approve_order(oid, custom_pitch=pitch))
+
+    return processed_count
