@@ -5446,7 +5446,11 @@
                             <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
                             <span class="hidden sm:inline">На проверку</span>
                         </button>
-                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400/80 hover:text-rose-300 hover:bg-rose-500/10" title="Отбраковать и обучить AI">
+                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-300/90 hover:text-rose-200 hover:bg-rose-500/10" title="В спам и обучить AI">
+                            <i data-lucide="shield-off" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Спам</span>
+                        </button>
+                        <button onclick="quickDeleteOrder(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10" title="Удалить объявление">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         </button>
                     </div>
@@ -5499,9 +5503,12 @@
                             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
                             <span class="hidden sm:inline">В отобранные</span>
                         </button>
-                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400/80 hover:text-rose-300 hover:bg-rose-500/10" title="Отбраковать и обучить AI">
+                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-300/90 hover:text-rose-200 hover:bg-rose-500/10" title="В спам и обучить AI">
+                            <i data-lucide="shield-off" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Спам</span>
+                        </button>
+                        <button onclick="quickDeleteOrder(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10" title="Удалить объявление">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                            <span class="hidden sm:inline">Отбраковать</span>
                         </button>
                     </div>
                 `;
@@ -5604,9 +5611,12 @@
                             <i data-lucide="tag" class="w-3.5 h-3.5"></i>
                             <span class="hidden sm:inline">Рубрика</span>
                         </button>
-                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400 hover:bg-rose-500/10" title="Отбраковать и обучить AI">
+                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-300/90 hover:text-rose-200 hover:bg-rose-500/10" title="В спам и обучить AI">
+                            <i data-lucide="shield-off" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Спам</span>
+                        </button>
+                        <button onclick="quickDeleteOrder(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10" title="Удалить объявление">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                            <span class="hidden sm:inline">Отбраковать</span>
                         </button>
                     </div>
                 `;
@@ -5633,7 +5643,11 @@
                             <i data-lucide="tag" class="w-3.5 h-3.5"></i>
                             <span class="hidden sm:inline">Рубрика</span>
                         </button>
-                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-400 hover:bg-rose-500/10" title="Отбраковать и обучить AI">
+                        <button onclick="openRejectOrderModal(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-rose-300/90 hover:text-rose-200 hover:bg-rose-500/10" title="В спам и обучить AI">
+                            <i data-lucide="shield-off" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Спам</span>
+                        </button>
+                        <button onclick="quickDeleteOrder(${o.id})" class="vc-btn vc-btn-ghost min-h-[42px] px-2.5 text-xs text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10" title="Удалить объявление">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         </button>
                     </div>
@@ -5753,7 +5767,45 @@
             `;
         }
 
-async function moveOrderStage(orderId, targetStage, optNiche) {
+        async function quickDeleteOrder(orderId) {
+            const prevStage = currentPipelineStage;
+            const cardEl = document.getElementById(`order_card_${orderId}`);
+            if (cardEl) {
+                cardEl.style.transition = 'all 0.25s ease-out';
+                cardEl.style.opacity = '0';
+                cardEl.style.transform = 'scale(0.96)';
+                setTimeout(() => cardEl.remove(), 250);
+            }
+
+            try {
+                await fetch(`/api/orders/${orderId}/stage`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        target_stage: 'spam',
+                        blacklist_author: false,
+                        train_ai: false,
+                        reason: 'Удалено пользователем'
+                    })
+                });
+                loadPipelineStats();
+                showUndoToast(`Заказ #${orderId} удалён`, async () => {
+                    await fetch(`/api/orders/${orderId}/stage`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ target_stage: prevStage })
+                    });
+                    showToast(`Действие отменено: заказ #${orderId} возвращён`, 'info');
+                    loadPipelineOrders();
+                    loadPipelineStats();
+                });
+            } catch (err) {
+                showToast('Не удалось удалить заказ: ' + err.message, 'error');
+                loadPipelineOrders();
+            }
+        }
+
+        async function moveOrderStage(orderId, targetStage, optNiche) {
             const prevStage = currentPipelineStage;
             const cardEl = document.getElementById(`order_card_${orderId}`);
             if (cardEl) {
@@ -6220,7 +6272,7 @@ async function moveOrderStage(orderId, targetStage, optNiche) {
                 });
                 const data = await res.json();
                 if (data.success || res.ok) {
-                    const card = document.getElementById(`orderCard_${orderId}`);
+                    const card = document.getElementById(`order_card_${orderId}`);
                     if (card) card.remove();
                     showToast(`Заказ #${orderId} отбракован. AI обучен на примере!`, 'success');
                     closeRejectOrderModal();

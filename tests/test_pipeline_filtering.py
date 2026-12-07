@@ -134,6 +134,7 @@ def test_qualified_stage_hides_draft_pitch_in_ui():
     assert 'onclick="openResetModal()"' in html
     assert 'id="modalRejectOrder"' in html
     assert 'openRejectOrderModal(' in html
+    assert 'quickDeleteOrder(' in html
 
 
 @pytest.mark.asyncio
