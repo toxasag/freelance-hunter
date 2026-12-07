@@ -46,6 +46,15 @@ async def continuous_harvest_loop():
                     logger.warning(f"Ошибка сбора для аккаунта #{acc_id}: {e}")
                 await asyncio.sleep(5)
 
+            # Повторная ИИ-проверка заказов, у которых ранее произошел сбой ИИ
+            try:
+                from services.order_pipeline import retry_failed_ai_verifications
+                retried = await retry_failed_ai_verifications(batch_limit=10)
+                if retried > 0:
+                    logger.info(f"🧠 Повторно перепроверено ИИ заказов после сбоя: {retried}")
+            except Exception as e_retry:
+                logger.debug(f"Повторная ИИ-проверка: {e_retry}")
+
             # Проверка входящих ответов и детекция бот-спама на OUTREACH аккаунтах
             try:
                 from services.outreach_pool import outreach_manager

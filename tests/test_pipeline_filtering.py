@@ -83,6 +83,7 @@ async def test_ai_verification_runs_only_after_target_niches_filter(monkeypatch)
 
     async def fake_verify(eval_text, heuristic_res, active_niches=None):
         verify_calls.append(eval_text)
+        heuristic_res["ai_used"] = True
         heuristic_res["status"] = "REJECTED"
         heuristic_res["score"] = 10
         heuristic_res["score_reason"] = "[ИИ Спам-Фильтр]: Непрофильный пост"
@@ -187,6 +188,70 @@ async def test_reject_order_with_ai_feedback():
     finally:
         async with get_db_session() as session:
             await session.execute(delete(Order).where(Order.id == order_id))
+            await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_ai_failure_queues_retry_and_recovers(monkeypatch):
+    """При сбое ИИ заказ попадает в NEEDS_REVIEW, а retry_failed_ai_verifications допроверяет его."""
+    from services.order_pipeline import retry_failed_ai_verifications
+
+    await init_db()
+    async with get_db_session() as session:
+        await session.execute(delete(Order).where(Order.author_username == "test_ai_retry_user"))
+        stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
+        existing = (await session.execute(stmt)).scalars().first()
+        old_val = existing.value if existing else None
+        new_val = json.dumps(["Разработка ботов"], ensure_ascii=False)
+        if existing:
+            existing.value = new_val
+        else:
+            session.add(SystemSetting(key="target_niches", value=new_val))
+        await session.commit()
+
+    monkeypatch.setattr(ai_service, "active_provider", "openai")
+    monkeypatch.setattr(ai_service, "openai_api_key", "sk-test-dummy")
+
+    async def fake_fail(eval_text, heuristic_res, active_niches=None):
+        heuristic_res["ai_used"] = False
+        return heuristic_res
+
+    monkeypatch.setattr(ai_service, "verify_order_with_ai", fake_fail)
+
+    try:
+        res = await process_incoming_message(
+            source_channel="@test_retry_chan",
+            raw_text="Ищу разработчика телеграм бота на python, бюджет 40000 руб @test_ai_retry_user",
+            source_message_id=999055,
+            author_username="test_ai_retry_user"
+        )
+        assert res["status"] == "NEEDS_REVIEW"
+        assert "[Требует повторной ИИ-проверки]" in (res.get("score_reason") or "")
+
+        async def fake_recover(eval_text, heuristic_res, active_niches=None):
+            heuristic_res["ai_used"] = True
+            heuristic_res["ai_verified"] = True
+            heuristic_res["market_niche"] = "Разработка ботов"
+            heuristic_res["score_reason"] = "[ИИ Подтверждено]: Реальный заказ на бота"
+            return heuristic_res
+
+        monkeypatch.setattr(ai_service, "verify_order_with_ai", fake_recover)
+        retried = await retry_failed_ai_verifications(batch_limit=10)
+        assert retried >= 1
+
+        async with get_db_session() as session:
+            updated = (await session.execute(select(Order).where(Order.id == res["id"]))).scalars().first()
+            assert updated.status == "APPROVED"
+            assert "[ИИ Подтверждено]" in (updated.score_reason or "")
+    finally:
+        async with get_db_session() as session:
+            await session.execute(delete(Order).where(Order.author_username == "test_ai_retry_user"))
+            stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
+            s = (await session.execute(stmt)).scalars().first()
+            if s and old_val is not None:
+                s.value = old_val
+            elif s and old_val is None:
+                await session.delete(s)
             await session.commit()
 
 
