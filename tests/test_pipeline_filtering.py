@@ -68,7 +68,7 @@ async def test_ai_verification_runs_only_after_target_niches_filter(monkeypatch)
     """ИИ-верификация не вызывается для нецелевой ниши и отсекает непрофиль для целевой."""
     await init_db()
     async with get_db_session() as session:
-        await session.execute(delete(Order).where(Order.author_username == "test_verify_order_author"))
+        await session.execute(delete(Order).where(Order.author_username.in_(["test_verify_order_author", "test_verify_order_author_2"])))
         stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
         existing = (await session.execute(stmt)).scalars().first()
         old_val = existing.value if existing else None
@@ -105,15 +105,15 @@ async def test_ai_verification_runs_only_after_target_niches_filter(monkeypatch)
         # 2. Заказ в целевую нишу, но ИИ на последнем шаге отклоняет его
         res_rejected = await process_incoming_message(
             source_channel="@test_verify_chan",
-            raw_text="Ищу разработчика телеграм бота под ключ для магазина, бюджет 30000 руб @test_verify_order_author",
+            raw_text="Ищу разработчика телеграм бота под ключ для магазина, бюджет 30000 руб @test_verify_order_author_2",
             source_message_id=999003,
-            author_username="test_verify_order_author"
+            author_username="test_verify_order_author_2"
         )
         assert len(verify_calls) == 1
         assert res_rejected["status"] == "REJECTED"
     finally:
         async with get_db_session() as session:
-            await session.execute(delete(Order).where(Order.author_username == "test_verify_order_author"))
+            await session.execute(delete(Order).where(Order.author_username.in_(["test_verify_order_author", "test_verify_order_author_2"])))
             stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
             s = (await session.execute(stmt)).scalars().first()
             if s and old_val is not None:
@@ -246,6 +246,71 @@ async def test_ai_failure_queues_retry_and_recovers(monkeypatch):
     finally:
         async with get_db_session() as session:
             await session.execute(delete(Order).where(Order.author_username == "test_ai_retry_user"))
+            stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
+            s = (await session.execute(stmt)).scalars().first()
+            if s and old_val is not None:
+                s.value = old_val
+            elif s and old_val is None:
+                await session.delete(s)
+            await session.commit()
+
+
+def test_build_outreach_pitch_multiple_groups():
+    """Для нескольких склеенных групп в отклике пишется, что объявление видели в разных группах."""
+    from services.pitch_generator import build_outreach_pitch
+
+    pitch_single = build_outreach_pitch("Нужен бот", source_channel="@chan1")
+    assert "в канале @chan1" in pitch_single
+
+    pitch_multi = build_outreach_pitch("Нужен бот", source_channel="@chan1, @chan2")
+    assert "в разных группах (@chan1, @chan2)" in pitch_multi
+
+
+@pytest.mark.asyncio
+async def test_same_author_orders_within_24h_are_merged(monkeypatch):
+    """Два разных по хэшу объявления одного автора за сутки склеиваются в один заказ с разными группами."""
+    await init_db()
+    async with get_db_session() as session:
+        await session.execute(delete(Order).where(Order.author_username == "test_merge_author"))
+        stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
+        existing = (await session.execute(stmt)).scalars().first()
+        old_val = existing.value if existing else None
+        new_val = json.dumps(["Разработка ботов"], ensure_ascii=False)
+        if existing:
+            existing.value = new_val
+        else:
+            session.add(SystemSetting(key="target_niches", value=new_val))
+        await session.commit()
+
+    async def fake_ok(eval_text, heuristic_res, active_niches=None):
+        heuristic_res["ai_used"] = True
+        heuristic_res["ai_verified"] = True
+        heuristic_res["market_niche"] = "Разработка ботов"
+        heuristic_res["score_reason"] = "[ИИ Подтверждено]: Заказ на бота"
+        return heuristic_res
+
+    monkeypatch.setattr(ai_service, "verify_order_with_ai", fake_ok)
+
+    try:
+        res1 = await process_incoming_message(
+            source_channel="@group_alpha",
+            raw_text="Ищу разработчика телеграм бота для магазина, бюджет 30к @test_merge_author",
+            source_message_id=999101,
+            author_username="test_merge_author"
+        )
+        res2 = await process_incoming_message(
+            source_channel="@group_beta",
+            raw_text="Срочно нужен разработчик телеграм бота для CRM, бюджет 35к @test_merge_author",
+            source_message_id=999102,
+            author_username="test_merge_author"
+        )
+        assert res2["id"] == res1["id"]
+        assert "@group_alpha" in res2["source_channel"]
+        assert "@group_beta" in res2["source_channel"]
+        assert "в разных группах" in (res2.get("proposed_pitch") or "")
+    finally:
+        async with get_db_session() as session:
+            await session.execute(delete(Order).where(Order.author_username == "test_merge_author"))
             stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
             s = (await session.execute(stmt)).scalars().first()
             if s and old_val is not None:

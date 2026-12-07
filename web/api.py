@@ -60,13 +60,14 @@ async def get_active_target_niches(session) -> List[str]:
 
 
 def get_deduplicated_orders_subquery():
-    """Возвращает скалярный подзапрос с уникальными максимальными id заказов (дедупликация)."""
+    """Возвращает скалярный подзапрос с уникальными максимальными id заказов (дедупликация, в т.ч. по контакту + началу текста)."""
     return (
         select(func.max(Order.id).label("max_id"))
         .group_by(
             case(
+                (Order.lead_contact.isnot(None) & (Order.lead_contact != ""), func.lower(func.ltrim(Order.lead_contact, "@")) + ":" + func.substr(Order.clean_text, 1, 80)),
                 (Order.content_hash.isnot(None) & (Order.content_hash != ""), Order.content_hash),
-                (Order.author_username.isnot(None) & (Order.author_username != ""), Order.author_username + ":" + func.substr(Order.clean_text, 1, 80)),
+                (Order.author_username.isnot(None) & (Order.author_username != ""), func.lower(func.ltrim(Order.author_username, "@")) + ":" + func.substr(Order.clean_text, 1, 80)),
                 else_=cast(Order.id, String)
             )
         )

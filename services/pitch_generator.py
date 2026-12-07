@@ -8,6 +8,23 @@ DEFAULT_OUTREACH_TEMPLATE = (
 )
 
 
+def _format_channels_list(source_channel: Optional[str]) -> list[str]:
+    """Разбирает строку источников (через запятую) в список нормализованных каналов."""
+    raw = (source_channel or "").strip()
+    if not raw:
+        return []
+    channels = []
+    for part in raw.split(","):
+        ch = part.strip()
+        if not ch:
+            continue
+        if not ch.startswith("@") and not ch.startswith("http") and not ch.startswith("t.me") and " " not in ch:
+            ch = f"@{ch}"
+        if ch not in channels:
+            channels.append(ch)
+    return channels
+
+
 def build_outreach_pitch(
     raw_text: str,
     source_channel: Optional[str] = None,
@@ -17,28 +34,41 @@ def build_outreach_pitch(
     """
     Формирует отклик строго по заданному формату:
     - Приветствие
-    - Указание канала, где найдено объявление
+    - Указание канала (или нескольких групп, если объявление склеено из разных источников)
     - Цитата текста объявления
     - Готовность обсудить и реализовать задачу
     """
     tpl = template or DEFAULT_OUTREACH_TEMPLATE
-    ch = (source_channel or "Telegram").strip()
-    if ch and not ch.startswith("@") and not ch.startswith("http") and not ch.startswith("t.me"):
-        ch = f"@{ch}" if not " " in ch else ch
+    channels = _format_channels_list(source_channel)
+    is_multi = len(channels) > 1
+    ch_str = ", ".join(channels) if channels else "Telegram"
 
     # Очищаем цитату от лишних переносов и хэштегов в начале/конце
     cleaned = " ".join(raw_text.split())
     if len(cleaned) > max_quote_len:
         cleaned = cleaned[:max_quote_len].rstrip() + "..."
 
+    effective_tpl = tpl
+    if is_multi:
+        if "в канале {channel}" in effective_tpl:
+            effective_tpl = effective_tpl.replace("в канале {channel}", "в разных группах ({channel})")
+        else:
+            ch_str = f"разных группах ({ch_str})"
+
     try:
-        return tpl.format(
-            channel=ch,
+        return effective_tpl.format(
+            channel=ch_str,
             quote=cleaned
         )
     except Exception:
-        return DEFAULT_OUTREACH_TEMPLATE.format(
-            channel=ch,
+        fallback_tpl = (
+            "Здравствуйте! Увидел ваше объявление в разных группах ({channel}):\n\n"
+            "«{quote}»\n\n"
+            "Готов обсудить задачу и реализовать проект."
+            if is_multi else DEFAULT_OUTREACH_TEMPLATE
+        )
+        return fallback_tpl.format(
+            channel=", ".join(channels) if channels else "Telegram",
             quote=cleaned
         )
 

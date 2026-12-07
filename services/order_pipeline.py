@@ -1,8 +1,8 @@
 import json
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, and_, func
 from database.connection import get_db_session
 from database.models import Order, ChannelStat, SystemSetting
 from services.deduplication import compute_content_hash
@@ -19,6 +19,84 @@ _in_flight_hashes: set = set()
 
 # Окно дедупликации повторных постов (24 часа). Посты спустя >24ч считаются повторным актуальным поиском заказчика.
 DEDUP_WINDOW_HOURS = 24
+
+
+def _normalize_contact_handle(val: Optional[str]) -> str:
+    """Нормализует контакт/юзернейм для сравнения авторов без учета регистра и @."""
+    if not val:
+        return ""
+    return val.strip().lstrip("@").lower()
+
+
+def _merge_source_channels(existing_channels: Optional[str], new_channel: Optional[str]) -> str:
+    """Объединяет несколько источников объявления в одну строку через запятую без дублей."""
+    items = []
+    for raw in (existing_channels or "", new_channel or ""):
+        for part in raw.split(","):
+            ch = part.strip()
+            if not ch:
+                continue
+            if not ch.startswith("@") and not ch.startswith("http") and not ch.startswith("t.me") and " " not in ch:
+                ch = f"@{ch}"
+            if ch.lower() not in [x.lower() for x in items]:
+                items.append(ch)
+    return ", ".join(items)
+
+
+async def _find_recent_author_order(
+    session,
+    contact: Optional[str],
+    author_username: Optional[str],
+    now: datetime
+) -> Optional[Order]:
+    """Ищет подходящий (не отбракованный) заказ от того же автора/контакта за последние 24 часа."""
+    handles = [h for h in {_normalize_contact_handle(contact), _normalize_contact_handle(author_username)} if h]
+    if not handles:
+        return None
+
+    cutoff = (now - timedelta(hours=DEDUP_WINDOW_HOURS)).replace(tzinfo=None)
+    conds = []
+    for h in handles:
+        conds.append(func.lower(func.ltrim(Order.lead_contact, "@")) == h)
+        conds.append(func.lower(func.ltrim(Order.author_username, "@")) == h)
+
+    stmt = (
+        select(Order)
+        .where(
+            Order.detected_at >= cutoff,
+            ~Order.status.in_(["SCAM_PROCLADKA", "REJECTED"]),
+            or_(*conds)
+        )
+        .order_by(Order.id.desc())
+        .limit(1)
+    )
+    return (await session.execute(stmt)).scalars().first()
+
+
+async def _merge_duplicate_order_sources(
+    session,
+    existing: Order,
+    source_channel: Optional[str]
+) -> bool:
+    """Склеивает новый источник с существующим заказом того же автора и обновляет черновик отклика."""
+    merged = _merge_source_channels(existing.source_channel, source_channel)
+    if merged == (existing.source_channel or ""):
+        return False
+
+    existing.source_channel = merged
+    if existing.status not in ["SENT", "REPLIED"] and existing.sent_at is None and not existing.client_replied:
+        outreach_cfg = await outreach_manager.get_outreach_settings()
+        existing.proposed_pitch = build_outreach_pitch(
+            raw_text=existing.raw_text,
+            source_channel=merged,
+            template=outreach_cfg.get("template"),
+            max_quote_len=outreach_cfg.get("max_quote_len", 250)
+        )
+    if "[Склеено из нескольких групп]" not in (existing.score_reason or ""):
+        base = existing.score_reason or ""
+        existing.score_reason = f"{base} [Склеено из нескольких групп]".strip()
+    await session.commit()
+    return True
 
 
 def _reactivate_existing_order(
@@ -169,12 +247,19 @@ async def process_incoming_message(
                 existing_dt = existing_dt.replace(tzinfo=timezone.utc)
             time_diff = (now - existing_dt).total_seconds() if existing_dt else 999999
 
-            # Если заказ пришел менее 24 часов назад — это дубликат (кросс-пост в другой канал или спам-повтор)
+            # Если заказ пришел менее 24 часов назад — склеиваем источник и не создаем дубль
             if time_diff < DEDUP_WINDOW_HOURS * 3600:
+                await _merge_duplicate_order_sources(session, existing, source_channel)
                 return existing.to_dict()
 
             # Прошло >= 24 часов (например, 2-3 дня): заказчик повторно ищет исполнителя!
             # Переводим на полный цикл скоринга и реактивации ниже
+        else:
+            # Склейка разных по хэшу объявлений от одного и того же автора за последние 24 часа
+            recent_author_order = await _find_recent_author_order(session, extracted_contact, author_username, now)
+            if recent_author_order:
+                await _merge_duplicate_order_sources(session, recent_author_order, source_channel)
+                return recent_author_order.to_dict()
 
     # 2. Регистрация в реестре активной обработки (защита от race condition)
     if content_hash:
@@ -288,8 +373,9 @@ async def process_incoming_message(
                     existing_dt = existing_dt.replace(tzinfo=timezone.utc)
                 time_diff = (now - existing_dt).total_seconds() if existing_dt else 999999
 
-                # Если сообщение пришло внутри 24-часового окна — это дубликат
+                # Если сообщение пришло внутри 24-часового окна — склеиваем источник и возвращаем оригинал
                 if time_diff < DEDUP_WINDOW_HOURS * 3600:
+                    await _merge_duplicate_order_sources(session, existing, source_channel)
                     return existing.to_dict()
 
                 # Спустя >= 24 часов (2-3+ дня): реактивируем заказ!
