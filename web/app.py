@@ -32,7 +32,10 @@ async def continuous_harvest_loop():
             from services.channel_manager import channel_manager
             async with get_db_session() as session:
                 res = await session.execute(
-                    select(TelegramAccount).where(TelegramAccount.status == "ACTIVE")
+                    select(TelegramAccount).where(
+                        TelegramAccount.status == "ACTIVE",
+                        TelegramAccount.role.in_(["HARVESTER", "SCOUT"])
+                    )
                 )
                 active_accounts = res.scalars().all()
                 acc_ids = [a.id for a in active_accounts]
@@ -41,12 +44,12 @@ async def continuous_harvest_loop():
                 try:
                     res_h = await asyncio.wait_for(
                         channel_manager.harvest_account_messages(acc_id),
-                        timeout=240.0
+                        timeout=600.0
                     )
                     if res_h.get("total_harvested", 0) > 0:
                         logger.info(f"🌾 Собрано {res_h.get('total_harvested')} сообщений из аккаунта #{acc_id}")
                 except asyncio.TimeoutError:
-                    logger.warning(f"⏱ Таймаут сбора (240с) для аккаунта #{acc_id} — переход к следующему")
+                    logger.warning(f"⏱ Таймаут сбора (600с) для аккаунта #{acc_id} — переход к следующему")
                 except Exception as e:
                     logger.warning(f"Ошибка сбора для аккаунта #{acc_id}: {e}")
                 await asyncio.sleep(5)
