@@ -2,12 +2,18 @@ import os
 import re
 import json
 import time
+import random
+import logging
 import asyncio
+from collections import deque
+from contextlib import asynccontextmanager
 from typing import Dict, Any, List, Optional, Tuple
 import httpx
 from dotenv import load_dotenv
 from config import settings
 from services.scoring import evaluate_order
+
+logger = logging.getLogger(__name__)
 
 
 # Список поддерживаемых и fallback-моделей Gemini в API v1beta
@@ -161,11 +167,68 @@ class GeminiKeyPool:
         self.cooldowns[key] = time.time() + cooldown_seconds
 
 
+class AsyncRateLimiter:
+    """
+    Клиентский ограничитель скорости (RPM + минимальный интервал RPS) и параллелизма (Semaphore)
+    с безопасной привязкой к текущему event loop.
+    """
+
+    def __init__(self, max_rpm: int = 30, min_interval: float = 0.4, max_concurrency: int = 2):
+        self.max_rpm = max(1, int(max_rpm))
+        self.min_interval = max(0.0, float(min_interval))
+        self.max_concurrency = max(1, int(max_concurrency))
+        self._timestamps: deque = deque()
+        self._last_request_at: float = 0.0
+        self._loop_id: Optional[int] = None
+        self._lock: Optional[asyncio.Lock] = None
+        self._semaphore: Optional[asyncio.Semaphore] = None
+        self.total_requests: int = 0
+        self.throttled_count: int = 0
+
+    def _ensure_primitives(self) -> None:
+        loop = asyncio.get_running_loop()
+        lid = id(loop)
+        if self._loop_id != lid or self._lock is None or self._semaphore is None:
+            self._loop_id = lid
+            self._lock = asyncio.Lock()
+            self._semaphore = asyncio.Semaphore(self.max_concurrency)
+
+    @asynccontextmanager
+    async def slot(self):
+        self._ensure_primitives()
+        async with self._semaphore:
+            while True:
+                wait_for = 0.0
+                async with self._lock:
+                    now = time.monotonic()
+                    while self._timestamps and now - self._timestamps[0] >= 60.0:
+                        self._timestamps.popleft()
+
+                    if self.min_interval > 0 and self._last_request_at > 0:
+                        since_last = now - self._last_request_at
+                        if since_last < self.min_interval:
+                            wait_for = max(wait_for, self.min_interval - since_last)
+
+                    if len(self._timestamps) >= self.max_rpm:
+                        oldest = self._timestamps[0]
+                        wait_for = max(wait_for, 60.0 - (now - oldest) + 0.02)
+
+                    if wait_for <= 0.0:
+                        self._last_request_at = now
+                        self._timestamps.append(now)
+                        self.total_requests += 1
+                        break
+
+                    self.throttled_count += 1
+                await asyncio.sleep(wait_for)
+            yield
+
+
 class AIService:
     """
     Универсальный менеджер ИИ-анализа:
     1. Пул ключей Gemini (с ротацией при исчерпании квот).
-    2. OpenAI-совместимые провайдеры (OpenAI, DeepSeek, Groq, OpenRouter, Ollama).
+    2. OpenAI-совместимые провайдеры (Noir Light, OpenAI, DeepSeek, OpenRouter) с rate-limiter, Semaphore и backoff.
     3. Автономный режим БЕЗ ИИ: мгновенный 0-token спам-фильтр + эвристический скоринг + шаблоны контр-офферов.
     """
 
@@ -178,6 +241,167 @@ class AIService:
         self.openai_api_key = os.getenv("OPENAI_API_KEY", "")
         self.openai_model = normalize_openai_model_name(os.getenv("OPENAI_MODEL", "glm-5.3"), self.openai_base_url)
         self.active_provider = os.getenv("AI_PROVIDER", "auto")  # auto, gemini, openai, heuristic
+
+        self._rate_limiter = AsyncRateLimiter(
+            max_rpm=int(os.getenv("AI_MAX_RPM", "30")),
+            min_interval=float(os.getenv("AI_MIN_INTERVAL", "0.4")),
+            max_concurrency=int(os.getenv("AI_MAX_CONCURRENCY", "2")),
+        )
+        self._http_client: Optional[httpx.AsyncClient] = None
+        self._http_loop_id: Optional[int] = None
+        self._openai_cooldown_until: float = 0.0
+        self._unavailable_openai_models: set = set()
+        self.last_error_type: Optional[str] = None
+        self.last_error: Optional[str] = None
+
+    def _get_http_client(self, timeout: float = 12.0) -> httpx.AsyncClient:
+        """Возвращает переиспользуемый httpx.AsyncClient для текущего event loop."""
+        loop = asyncio.get_running_loop()
+        lid = id(loop)
+        if self._http_client is None or self._http_client.is_closed or self._http_loop_id != lid:
+            self._http_loop_id = lid
+            self._http_client = httpx.AsyncClient(
+                timeout=httpx.Timeout(connect=5.0, read=timeout, write=5.0, pool=5.0),
+                limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+                http2=False,
+            )
+        return self._http_client
+
+    async def _call_openai_chat(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float = 0.1,
+        max_tokens: int = 300,
+        response_format: Optional[Dict[str, str]] = None,
+        timeout: float = 12.0,
+        max_retries_per_model: int = 2,
+    ) -> Tuple[Optional[str], Optional[str]]:
+        """
+        Единый защищенный вызов OpenAI-совместимого chat/completions:
+        - Ограничение RPM/RPS + Semaphore
+        - Переиспользуемый AsyncClient с явным User-Agent
+        - Разделение ошибок 403/401/429(day_limit vs rate_limit)/404/5xx/timeout
+        - Экспоненциальный backoff с jitter и cooldown при бане/исчерпании дневной квоты
+        """
+        if not self.openai_api_key:
+            return None, None
+
+        now_m = time.monotonic()
+        if self._openai_cooldown_until > now_m:
+            return None, None
+
+        base_url = self.openai_base_url.rstrip("/")
+        url = f"{base_url}/chat/completions"
+        norm_model = normalize_openai_model_name(self.openai_model, base_url)
+        candidates = [norm_model] + [m for m in OPENAI_FALLBACK_MODELS if m != norm_model]
+        candidates = [m for m in candidates if m not in self._unavailable_openai_models]
+        if not candidates:
+            self._unavailable_openai_models.clear()
+            candidates = [norm_model]
+
+        headers = {
+            "Authorization": f"Bearer {self.openai_api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        }
+        client = self._get_http_client(timeout=timeout)
+
+        for model_name in candidates:
+            payload: Dict[str, Any] = {
+                "model": model_name,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            }
+            if response_format:
+                payload["response_format"] = response_format
+
+            for attempt in range(max_retries_per_model + 1):
+                try:
+                    async with self._rate_limiter.slot():
+                        resp = await client.post(url, json=payload, headers=headers, timeout=timeout)
+
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        content = (data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
+                        if content:
+                            self.openai_model = model_name
+                            self.last_error_type = None
+                            self.last_error = None
+                            return content, model_name
+                        break
+
+                    body_low = (resp.text or "").lower()
+                    if resp.status_code == 403:
+                        self.last_error_type = "403_waf_or_ip_ban"
+                        self.last_error = "HTTP 403 Forbidden (WAF/IP ban на провайдере)"
+                        self._openai_cooldown_until = time.monotonic() + 300.0
+                        logger.warning(f"🚫 AI OpenAI 403 Forbidden на {base_url} — включен cooldown 300с")
+                        return None, None
+
+                    if resp.status_code == 401:
+                        self.last_error_type = "401_auth"
+                        self.last_error = "HTTP 401 Unauthorized (неверный ключ или несовместимый endpoint)"
+                        self._openai_cooldown_until = time.monotonic() + 300.0
+                        logger.warning(f"🔑 AI OpenAI 401 Auth Error на {base_url} — включен cooldown 300с")
+                        return None, None
+
+                    if resp.status_code == 429:
+                        is_day_limit = any(k in body_low for k in ("day_limit", "дневной лимит", "exceeded your current quota", "quota_exceeded"))
+                        if is_day_limit:
+                            self.last_error_type = "429_day_limit"
+                            self.last_error = "HTTP 429: исчерпан дневной лимит запросов провайдера"
+                            self._openai_cooldown_until = time.monotonic() + 300.0
+                            logger.warning(f"⏳ AI OpenAI 429 day_limit на {base_url} — включен cooldown 300с")
+                            return None, None
+                        self.last_error_type = "429_rate_limit"
+                        self.last_error = "HTTP 429: превышен лимит RPM/RPS"
+                        if attempt < max_retries_per_model:
+                            delay = min(8.0, 0.8 * (2 ** attempt) + random.uniform(0.1, 0.4))
+                            await asyncio.sleep(delay)
+                            continue
+                        break
+
+                    if resp.status_code == 404:
+                        self.last_error_type = "404_model_not_found"
+                        self.last_error = f"HTTP 404: модель {model_name} не поддерживается"
+                        self._unavailable_openai_models.add(model_name)
+                        break
+
+                    if resp.status_code == 402:
+                        self.last_error_type = "402_quota"
+                        self.last_error = f"HTTP 402: квота по модели {model_name} исчерпана"
+                        self._unavailable_openai_models.add(model_name)
+                        break
+
+                    if resp.status_code in (500, 502, 503, 504):
+                        self.last_error_type = "5xx_upstream"
+                        self.last_error = f"HTTP {resp.status_code} от upstream провайдера"
+                        if attempt < max_retries_per_model:
+                            delay = min(8.0, 0.8 * (2 ** attempt) + random.uniform(0.1, 0.4))
+                            await asyncio.sleep(delay)
+                            continue
+                        break
+
+                    self.last_error_type = f"http_{resp.status_code}"
+                    self.last_error = f"HTTP {resp.status_code}"
+                    break
+
+                except httpx.TimeoutException:
+                    self.last_error_type = "timeout"
+                    self.last_error = f"Таймаут запроса ({timeout}s) к модели {model_name}"
+                    if attempt < max_retries_per_model:
+                        delay = min(6.0, 0.7 * (2 ** attempt) + random.uniform(0.1, 0.3))
+                        await asyncio.sleep(delay)
+                        continue
+                    break
+                except Exception as exc:
+                    self.last_error_type = "network_error"
+                    self.last_error = f"Сетевая ошибка: {type(exc).__name__}"
+                    break
+
+        return None, None
 
     def get_status(self) -> Dict[str, Any]:
         """Возвращает информацию о подключенных провайдерах и ключах."""
@@ -210,6 +434,16 @@ class AIService:
                 "api_key_masked": masked_openai,
                 "model": self.openai_model,
                 "available_models": OPENAI_FALLBACK_MODELS
+            },
+            "rate_limit": {
+                "max_rpm": self._rate_limiter.max_rpm,
+                "min_interval": self._rate_limiter.min_interval,
+                "max_concurrency": self._rate_limiter.max_concurrency,
+                "total_requests": self._rate_limiter.total_requests,
+                "throttled_count": self._rate_limiter.throttled_count,
+                "cooldown_remaining_sec": max(0, int(self._openai_cooldown_until - time.monotonic())),
+                "last_error_type": self.last_error_type,
+                "last_error": self.last_error,
             },
             "heuristic_fallback_ready": True,
             "heuristic_description": "0-Token спам-фильтр бирж-прокладок + эвристический скоринг бюджета (0-100) + библиотека проверенных питчей"
@@ -418,41 +652,16 @@ class AIService:
                     except Exception:
                         continue
 
-        # 2. Фолбэк на OpenAI-совместимый API (с авто-fallback моделей)
-        if self.openai_api_key:
-            base_url = self.openai_base_url.rstrip("/")
-            url = f"{base_url}/chat/completions"
-            norm_model = normalize_openai_model_name(self.openai_model, base_url)
-            candidates = [norm_model]
-            for m in OPENAI_FALLBACK_MODELS:
-                if m not in candidates:
-                    candidates.append(m)
-
-            headers = {
-                "Authorization": f"Bearer {self.openai_api_key}",
-                "Content-Type": "application/json",
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            }
-            for model_name in candidates:
-                payload = {
-                    "model": model_name,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "temperature": 0.1,
-                    "max_tokens": 600
-                }
-                try:
-                    async with httpx.AsyncClient(timeout=10.0) as client:
-                        resp = await client.post(url, json=payload, headers=headers)
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            translated = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                            if translated:
-                                self.openai_model = model_name
-                                return translated
-                        elif resp.status_code in [404, 429, 500, 502, 503]:
-                            continue
-                except Exception:
-                    continue
+        # 2. Фолбэк на OpenAI-совместимый API (через единый защищенный клиент и rate-limiter)
+        if self.openai_api_key and self.active_provider in ["auto", "openai"]:
+            translated, _ = await self._call_openai_chat(
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.1,
+                max_tokens=600,
+                timeout=10.0,
+            )
+            if translated:
+                return translated
 
         return None
 
@@ -607,63 +816,36 @@ class AIService:
                     except Exception:
                         continue
 
-        # 2. Попытка через OpenAI-совместимый API (Noir Light / GLM / Qwen / DeepSeek)
+        # 2. Попытка через OpenAI-совместимый API (через единый защищенный клиент и rate-limiter)
         if self.openai_api_key and self.active_provider in ["auto", "openai"]:
-            base_url = self.openai_base_url.rstrip("/")
-            url = f"{base_url}/chat/completions"
-            norm_model = normalize_openai_model_name(self.openai_model, base_url)
-            candidates = [norm_model]
-            for m in OPENAI_FALLBACK_MODELS:
-                if m not in candidates:
-                    candidates.append(m)
+            raw_json, used_model = await self._call_openai_chat(
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.1,
+                max_tokens=300,
+                response_format={"type": "json_object"},
+                timeout=12.0,
+            )
+            if raw_json:
+                parsed = extract_json_object(raw_json)
+                if parsed:
+                    is_real = parsed.get("is_real_client_order", True)
+                    reason = parsed.get("reason") or "Проверено ИИ"
+                    niche = parsed.get("market_niche")
 
-            headers = {
-                "Authorization": f"Bearer {self.openai_api_key}",
-                "Content-Type": "application/json",
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            }
+                    heuristic_res["ai_verified"] = is_real
+                    heuristic_res["ai_used"] = True
+                    heuristic_res["ai_model"] = used_model
 
-            for model_name in candidates:
-                payload = {
-                    "model": model_name,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "temperature": 0.1,
-                    "max_tokens": 300,
-                    "response_format": {"type": "json_object"}
-                }
-                try:
-                    async with httpx.AsyncClient(timeout=12.0) as client:
-                        resp = await client.post(url, json=payload, headers=headers)
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            raw_json = data.get("choices", [{}])[0].get("message", {}).get("content", "")
-                            parsed = extract_json_object(raw_json)
-                            if not parsed:
-                                continue
+                    if not is_real:
+                        heuristic_res["status"] = "REJECTED"
+                        heuristic_res["score"] = 10
+                        heuristic_res["score_reason"] = f"[ИИ Спам-Фильтр]: {reason}"
+                    else:
+                        heuristic_res["score_reason"] = f"[ИИ Подтверждено]: {reason}"
+                        if niche and niche in CANONICAL_TARGET_NICHES:
+                            heuristic_res["market_niche"] = niche
 
-                            is_real = parsed.get("is_real_client_order", True)
-                            reason = parsed.get("reason") or "Проверено ИИ"
-                            niche = parsed.get("market_niche")
-
-                            heuristic_res["ai_verified"] = is_real
-                            heuristic_res["ai_used"] = True
-                            heuristic_res["ai_model"] = model_name
-                            self.openai_model = model_name
-
-                            if not is_real:
-                                heuristic_res["status"] = "REJECTED"
-                                heuristic_res["score"] = 10
-                                heuristic_res["score_reason"] = f"[ИИ Спам-Фильтр]: {reason}"
-                            else:
-                                heuristic_res["score_reason"] = f"[ИИ Подтверждено]: {reason}"
-                                if niche and niche in CANONICAL_TARGET_NICHES:
-                                    heuristic_res["market_niche"] = niche
-
-                            return heuristic_res
-                        elif resp.status_code in [404, 429, 500, 502, 503]:
-                            continue
-                except Exception:
-                    continue
+                    return heuristic_res
 
         # При сбое ИИ - мягкий фоллбэк на эвристику
         heuristic_res["ai_used"] = False
@@ -719,42 +901,16 @@ class AIService:
                     except Exception:
                         continue
 
-        # Пробуем OpenAI-совместимый
+        # Пробуем OpenAI-совместимый (через единый защищенный клиент и rate-limiter)
         if self.openai_api_key and self.active_provider in ["auto", "openai"]:
-            base_url = self.openai_base_url.rstrip("/")
-            url = f"{base_url}/chat/completions"
-            norm_model = normalize_openai_model_name(self.openai_model, base_url)
-            candidates = [norm_model]
-            for m in OPENAI_FALLBACK_MODELS:
-                if m not in candidates:
-                    candidates.append(m)
-
-            headers = {
-                "Authorization": f"Bearer {self.openai_api_key}",
-                "Content-Type": "application/json",
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            }
-
-            for model_name in candidates:
-                payload = {
-                    "model": model_name,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "temperature": 0.4,
-                    "max_tokens": 250
-                }
-                try:
-                    async with httpx.AsyncClient(timeout=12.0) as client:
-                        resp = await client.post(url, json=payload, headers=headers)
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            content = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                            if content:
-                                self.openai_model = model_name
-                                return content
-                        elif resp.status_code in [404, 429, 500, 502, 503]:
-                            continue
-                except Exception:
-                    continue
+            content, _ = await self._call_openai_chat(
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.4,
+                max_tokens=250,
+                timeout=12.0,
+            )
+            if content:
+                return content
 
         return None
 
@@ -795,6 +951,11 @@ class AIService:
 
         if generate_pitches is not None:
             settings.generate_pitches = bool(generate_pitches)
+
+        self._openai_cooldown_until = 0.0
+        self._unavailable_openai_models.clear()
+        self.last_error_type = None
+        self.last_error = None
 
         updates = {
             "GEMINI_API_KEYS": ",".join(self.gemini_pool.keys),
