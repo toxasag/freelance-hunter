@@ -354,3 +354,50 @@ async def test_init_db_enables_all_harvester_channels():
             await session.execute(delete(AccountDialog).where(AccountDialog.id.in_([ids[2], ids[3], ids[4]])))
             await session.execute(delete(TelegramAccount).where(TelegramAccount.id.in_([ids[0], ids[1]])))
             await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_needs_review_excluded_from_qualified_stage():
+    """Заказы в статусе NEEDS_REVIEW не должны попадать во вкладку Отобраны."""
+    import httpx
+    from datetime import datetime, timezone
+    from web.app import app
+
+    await init_db()
+    now = datetime.now(timezone.utc)
+    async with get_db_session() as session:
+        await session.execute(delete(Order).where(Order.author_username == "test_needs_review_excl"))
+        order = Order(
+            source_channel="@test_nr_chan",
+            author_username="test_needs_review_excl",
+            lead_contact="@test_needs_review_excl",
+            raw_text="Тестовый заказ на бота, ожидает проверки ИИ",
+            clean_text="Тестовый заказ на бота, ожидает проверки ИИ",
+            score=85,
+            status="NEEDS_REVIEW",
+            market_niche="Разработка ботов",
+            detected_at=now
+        )
+        session.add(order)
+        await session.commit()
+        order_id = order.id
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            res_qual = await client.get("/api/orders?stage=qualified")
+            qual_ids = [o["id"] for o in res_qual.json()]
+            assert order_id not in qual_ids
+    finally:
+        async with get_db_session() as session:
+            await session.execute(delete(Order).where(Order.id == order_id))
+            await session.commit()
+
+
+def test_spam_rassylka_rejected_by_heuristic():
+    """Спам-рассылки с призывом привести клиентов отсекаются эвристикой в REJECTED."""
+    from services.scoring import evaluate_order
+
+    res = evaluate_order("🚨 ПРИВЕДУ КЛИЕНТОВ В ВАШ БИЗНЕС ЧЕРЕЗ TELEGRAM! ❗️РАССЫЛКА! РАССЫЛКА! Писать @spam")
+    assert res["status"] == "REJECTED"
+    assert res["score"] == 10

@@ -280,6 +280,8 @@ class ChannelManager:
                             else:
                                 dialog.title = d.name or dialog.title
                                 dialog.username = username or dialog.username
+                                if (not dialog.peer_id or dialog.peer_id == 1009999) and d.id:
+                                    dialog.peer_id = d.id
                                 dialog.unread_count = d.unread_count
                                 if photo_path:
                                     dialog.photo_path = photo_path
@@ -413,8 +415,8 @@ class ChannelManager:
                         pass
 
                     for idx, d in enumerate(dialogs, 1):
-                        # Пропускаем фиктивные и неподтвержденные диалоги без реального peer_id
-                        if not d.peer_id or d.peer_id == 1009999 or abs(d.peer_id) < 10000:
+                        # Пропускаем фиктивные диалоги только если у них нет ни реального peer_id, ни username
+                        if not d.username and (not d.peer_id or d.peer_id == 1009999 or abs(d.peer_id) < 10000):
                             continue
 
                         peer = f"@{d.username.lstrip('@')}" if d.username else d.peer_id

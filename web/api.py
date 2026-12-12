@@ -143,7 +143,7 @@ async def get_orders_pipeline_stats():
                         Order.lead_contact.isnot(None)
                     )
                 ),
-                ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
+                ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED"]),
                 ~is_sent_cond,
                 Order.client_replied != True,
                 ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM", "CONTACTED"])
@@ -258,7 +258,7 @@ async def get_orders(
                         )
                     ),
                     Order.market_niche == niche,
-                    ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
+                    ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED"]),
                     ~is_sent_cond,
                     Order.client_replied != True,
                     ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM", "CONTACTED"])
@@ -273,7 +273,7 @@ async def get_orders(
                             Order.lead_contact.isnot(None)
                         )
                     ),
-                    ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED"]),
+                    ~Order.status.in_(["SENT", "SCAM_PROCLADKA", "REJECTED", "NEEDS_REVIEW", "BORDERLINE", "OUTREACH_FAILED"]),
                     ~is_sent_cond,
                     Order.client_replied != True,
                     ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM", "CONTACTED"])
