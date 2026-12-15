@@ -3,8 +3,10 @@ import re
 import json
 import time
 import random
+import hashlib
 import logging
 import asyncio
+from datetime import datetime, timezone, timedelta
 from collections import deque
 from contextlib import asynccontextmanager
 from typing import Dict, Any, List, Optional, Tuple
@@ -243,16 +245,35 @@ class AIService:
         self.active_provider = os.getenv("AI_PROVIDER", "auto")  # auto, gemini, openai, heuristic
 
         self._rate_limiter = AsyncRateLimiter(
-            max_rpm=int(os.getenv("AI_MAX_RPM", "30")),
-            min_interval=float(os.getenv("AI_MIN_INTERVAL", "0.4")),
+            max_rpm=int(os.getenv("AI_MAX_RPM", "20")),
+            min_interval=float(os.getenv("AI_MIN_INTERVAL", "0.5")),
             max_concurrency=int(os.getenv("AI_MAX_CONCURRENCY", "2")),
         )
         self._http_client: Optional[httpx.AsyncClient] = None
         self._http_loop_id: Optional[int] = None
         self._openai_cooldown_until: float = 0.0
         self._unavailable_openai_models: set = set()
+        self._verify_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
         self.last_error_type: Optional[str] = None
         self.last_error: Optional[str] = None
+
+    @staticmethod
+    def _parse_retry_after(header_val: Optional[str]) -> Optional[float]:
+        """Извлекает задержку в секундах из заголовка Retry-After."""
+        if not header_val:
+            return None
+        try:
+            sec = float(header_val.strip())
+            return max(0.5, min(60.0, sec))
+        except Exception:
+            return None
+
+    @staticmethod
+    def _seconds_until_utc_midnight() -> float:
+        """Возвращает число секунд до ближайшего сброса дневной квоты (00:00 UTC + 10s)."""
+        now_utc = datetime.now(timezone.utc)
+        next_midnight = (now_utc + timedelta(days=1)).replace(hour=0, minute=0, second=10, microsecond=0)
+        return max(300.0, (next_midnight - now_utc).total_seconds())
 
     def _get_http_client(self, timeout: float = 12.0) -> httpx.AsyncClient:
         """Возвращает переиспользуемый httpx.AsyncClient для текущего event loop."""
@@ -350,16 +371,19 @@ class AIService:
                     if resp.status_code == 429:
                         is_day_limit = any(k in body_low for k in ("day_limit", "дневной лимит", "exceeded your current quota", "quota_exceeded"))
                         if is_day_limit:
+                            cd_sec = self._seconds_until_utc_midnight()
                             self.last_error_type = "429_day_limit"
-                            self.last_error = "HTTP 429: исчерпан дневной лимит запросов провайдера"
-                            self._openai_cooldown_until = time.monotonic() + 300.0
-                            logger.warning(f"⏳ AI OpenAI 429 day_limit на {base_url} — включен cooldown 300с")
+                            self.last_error = f"HTTP 429: исчерпан дневной лимит запросов провайдера (сброс через {int(cd_sec)}с)"
+                            self._openai_cooldown_until = time.monotonic() + cd_sec
+                            logger.warning(f"⏳ AI OpenAI 429 day_limit на {base_url} — cooldown до 00:00 UTC ({int(cd_sec)}с)")
                             return None, None
                         self.last_error_type = "429_rate_limit"
-                        self.last_error = "HTTP 429: превышен лимит RPM/RPS"
+                        retry_after = self._parse_retry_after(resp.headers.get("retry-after") or resp.headers.get("Retry-After"))
+                        self.last_error = f"HTTP 429: превышен лимит RPM/RPS (Retry-After={retry_after})"
                         if attempt < max_retries_per_model:
-                            delay = min(8.0, 0.8 * (2 ** attempt) + random.uniform(0.1, 0.4))
-                            await asyncio.sleep(delay)
+                            base_delay = 0.8 * (2 ** attempt) + random.uniform(0.1, 0.4)
+                            delay = max(base_delay, retry_after or 0.0)
+                            await asyncio.sleep(min(30.0, delay))
                             continue
                         break
 
@@ -715,6 +739,14 @@ class AIService:
             heuristic_res["ai_used"] = False
             return heuristic_res
 
+        # Кэш верификации одинаковых текстов (экономия квоты при повторных прогонах)
+        cache_key = hashlib.md5(f"{text[:1500]}|{','.join(sorted(active_niches or []))}".encode("utf-8")).hexdigest()
+        cached_entry = self._verify_cache.get(cache_key)
+        if cached_entry and (time.monotonic() - cached_entry[0]) < 21600.0:
+            merged = dict(heuristic_res)
+            merged.update(cached_entry[1])
+            return merged
+
         few_shot_block = ""
         try:
             from services.niche_learning import get_few_shot_niche_examples
@@ -845,6 +877,20 @@ class AIService:
                         if niche and niche in CANONICAL_TARGET_NICHES:
                             heuristic_res["market_niche"] = niche
 
+                    if len(self._verify_cache) >= 500:
+                        self._verify_cache.clear()
+                    self._verify_cache[cache_key] = (
+                        time.monotonic(),
+                        {
+                            "ai_verified": heuristic_res["ai_verified"],
+                            "ai_used": True,
+                            "ai_model": used_model,
+                            "status": heuristic_res["status"],
+                            "score": heuristic_res["score"],
+                            "score_reason": heuristic_res["score_reason"],
+                            "market_niche": heuristic_res["market_niche"],
+                        },
+                    )
                     return heuristic_res
 
         # При сбое ИИ - мягкий фоллбэк на эвристику
@@ -954,6 +1000,7 @@ class AIService:
 
         self._openai_cooldown_until = 0.0
         self._unavailable_openai_models.clear()
+        self._verify_cache.clear()
         self.last_error_type = None
         self.last_error = None
 

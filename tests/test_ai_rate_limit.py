@@ -7,10 +7,11 @@ from services.ai_service import AIService, AsyncRateLimiter
 
 
 class _FakeResp:
-    def __init__(self, status_code: int, json_data=None, text: str = ""):
+    def __init__(self, status_code: int, json_data=None, text: str = "", headers=None):
         self.status_code = status_code
         self._json = json_data
         self.text = text or (json.dumps(json_data) if json_data is not None else "")
+        self.headers = headers or {}
 
     def json(self):
         return self._json
@@ -135,3 +136,70 @@ async def test_rate_limiter_enforces_concurrency_and_interval():
     assert max_seen <= 2
     assert limiter.total_requests == 5
     assert limiter.throttled_count >= 1
+
+
+@pytest.mark.asyncio
+async def test_429_respects_retry_after_header(monkeypatch):
+    """При 429 с заголовком Retry-After задержка backoff учитывает значение Retry-After."""
+    svc = AIService()
+    svc.active_provider = "openai"
+    svc.openai_api_key = "sk-dummy-test"
+    svc.openai_base_url = "https://example.invalid/v1"
+    svc.openai_model = "qwen-plus-latest"
+
+    attempts = {"n": 0}
+    sleeps = []
+
+    class FakeClient:
+        is_closed = False
+
+        async def post(self, url, json=None, headers=None, timeout=None):
+            attempts["n"] += 1
+            if attempts["n"] == 1:
+                return _FakeResp(
+                    429,
+                    json_data={"error": {"message": "Rate limit", "code": "rate_limit"}},
+                    headers={"Retry-After": "1.5"},
+                )
+            return _FakeResp(200, json_data={"choices": [{"message": {"content": "OK"}}]})
+
+    async def capture_sleep(sec):
+        sleeps.append(sec)
+
+    monkeypatch.setattr(svc, "_get_http_client", lambda timeout=12.0: FakeClient())
+    monkeypatch.setattr("services.ai_service.asyncio.sleep", capture_sleep)
+    svc._rate_limiter = AsyncRateLimiter(max_rpm=100, min_interval=0.0, max_concurrency=2)
+
+    content, _ = await svc._call_openai_chat([{"role": "user", "content": "ping"}], max_retries_per_model=1)
+    assert content == "OK"
+    assert attempts["n"] == 2
+    assert any(s >= 1.5 for s in sleeps)
+
+
+@pytest.mark.asyncio
+async def test_verify_order_uses_cache_on_repeat(monkeypatch):
+    """Повторная верификация одинакового текста берется из кэша без лишнего HTTP-вызова."""
+    svc = AIService()
+    svc.active_provider = "openai"
+    svc.openai_api_key = "sk-dummy-test"
+    svc.openai_base_url = "https://example.invalid/v1"
+
+    calls = {"n": 0}
+
+    async def fake_chat(*args, **kwargs):
+        calls["n"] += 1
+        return json.dumps({
+            "is_real_client_order": True,
+            "confidence": 95,
+            "category": "client_order",
+            "market_niche": "Разработка ботов",
+            "reason": "Тестовый заказ"
+        }), "qwen-plus-latest"
+
+    monkeypatch.setattr(svc, "_call_openai_chat", fake_chat)
+
+    r1 = await svc.verify_order_with_ai("Нужен бот @user", {"score": 85, "status": "APPROVED", "market_niche": "Разработка ботов"}, active_niches=["Разработка ботов"])
+    r2 = await svc.verify_order_with_ai("Нужен бот @user", {"score": 85, "status": "APPROVED", "market_niche": "Разработка ботов"}, active_niches=["Разработка ботов"])
+    assert r1["ai_used"] is True
+    assert r2["ai_used"] is True
+    assert calls["n"] == 1

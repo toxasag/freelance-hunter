@@ -1,3 +1,4 @@
+import re
 import json
 import asyncio
 from datetime import datetime, timezone, timedelta
@@ -280,17 +281,27 @@ async def process_incoming_message(
             _in_flight_hashes.add(content_hash)
 
     try:
-        # 3. Проверяем необходимость перевода на русский язык
-        translated_text = None
-        if is_foreign_text(raw_text):
-            try:
-                translated_text = await ai_service.translate_to_russian(raw_text)
-            except Exception:
-                pass
+        # 3. Сначала zero-cost эвристический пре-фильтр (не тратим AI-квоту на перевод спама и аренды жилья!)
+        eval_result = await ai_service.analyze_and_pitch(raw_text, source_channel=source_channel)
 
-        # Скоринг проводим с учетом русского перевода
-        eval_text = f"{raw_text}\n{translated_text}" if translated_text else raw_text
-        eval_result = await ai_service.analyze_and_pitch(eval_text, source_channel=source_channel)
+        translated_text = None
+        eval_text = raw_text
+        if eval_result.get("status") not in ["SCAM_PROCLADKA", "REJECTED"] and is_foreign_text(raw_text):
+            # Иностранный CHAT_CHATTER переводим только если есть признаки IT/digital-найма (иначе это флуд/спам)
+            has_foreign_order_hint = bool(re.search(
+                r"\b(looking for|need a|hiring|freelance|developer|bot|python|website|landing|design|seo|marketing|ads|smm)\b",
+                raw_text,
+                re.IGNORECASE
+            ))
+            if eval_result.get("status") != "CHAT_CHATTER" or has_foreign_order_hint:
+                try:
+                    translated_text = await ai_service.translate_to_russian(raw_text)
+                except Exception:
+                    pass
+                if translated_text:
+                    eval_text = f"{raw_text}\n{translated_text}"
+                    eval_result = await ai_service.analyze_and_pitch(eval_text, source_channel=source_channel)
+
         if eval_result.get("status") == "CHAT_CHATTER":
             return {"status": "ignored", "reason": "CHAT_CHATTER"}
 

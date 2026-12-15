@@ -401,3 +401,34 @@ def test_spam_rassylka_rejected_by_heuristic():
     res = evaluate_order("🚨 ПРИВЕДУ КЛИЕНТОВ В ВАШ БИЗНЕС ЧЕРЕЗ TELEGRAM! ❗️РАССЫЛКА! РАССЫЛКА! Писать @spam")
     assert res["status"] == "REJECTED"
     assert res["score"] == 10
+
+
+@pytest.mark.asyncio
+async def test_foreign_spam_does_not_call_translate(monkeypatch):
+    """Иностранный спам/аренда жилья отсеивается до вызова AI-перевода."""
+    await init_db()
+    async with get_db_session() as session:
+        await session.execute(delete(Order).where(Order.author_username == "test_uz_spam"))
+        await session.commit()
+
+    translate_calls = []
+
+    async def fake_translate(text):
+        translate_calls.append(text)
+        return "Нужна квартира"
+
+    monkeypatch.setattr(ai_service, "translate_to_russian", fake_translate)
+
+    try:
+        res = await process_incoming_message(
+            source_channel="@test_uz_chan",
+            raw_text="Ayol kishiga kvartira kerak toza xona bor @test_uz_spam",
+            source_message_id=999201,
+            author_username="test_uz_spam"
+        )
+        assert len(translate_calls) == 0
+        assert res["status"] in ("REJECTED", "ignored")
+    finally:
+        async with get_db_session() as session:
+            await session.execute(delete(Order).where(Order.author_username == "test_uz_spam"))
+            await session.commit()
