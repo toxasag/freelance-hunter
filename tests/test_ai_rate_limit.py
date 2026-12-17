@@ -234,8 +234,8 @@ async def test_403_model_not_in_plan_falls_back_to_next_model(monkeypatch):
 
     content, model = await svc._call_openai_chat([{"role": "user", "content": "ping"}])
     assert content == "OK"
-    assert model == "qwen-plus-latest"
-    assert tried == ["glm-5.3", "qwen-plus-latest"]
+    assert model == "rimu-stable"
+    assert tried == ["glm-5.3", "rimu-stable"]
     assert "glm-5.3" in svc._unavailable_openai_models
     assert svc._openai_cooldown_until == 0.0
 
