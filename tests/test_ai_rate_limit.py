@@ -203,3 +203,43 @@ async def test_verify_order_uses_cache_on_repeat(monkeypatch):
     assert r1["ai_used"] is True
     assert r2["ai_used"] is True
     assert calls["n"] == 1
+
+
+@pytest.mark.asyncio
+async def test_403_model_not_in_plan_falls_back_to_next_model(monkeypatch):
+    """При 403 model_not_in_plan модель пропускается и срабатывает следующая модель из fallback."""
+    svc = AIService()
+    svc.active_provider = "openai"
+    svc.openai_api_key = "sk-dummy-test"
+    svc.openai_base_url = "https://example.invalid/v1"
+    svc.openai_model = "glm-5.3"
+
+    tried = []
+
+    class FakeClient:
+        is_closed = False
+
+        async def post(self, url, json=None, headers=None, timeout=None):
+            m = json["model"]
+            tried.append(m)
+            if m == "glm-5.3":
+                return _FakeResp(
+                    403,
+                    json_data={"error": {"message": "Модель glm-5.3 не входит в тариф Про.", "code": "model_not_in_plan"}},
+                )
+            return _FakeResp(200, json_data={"choices": [{"message": {"content": "OK"}}]})
+
+    monkeypatch.setattr(svc, "_get_http_client", lambda timeout=12.0: FakeClient())
+    svc._rate_limiter = AsyncRateLimiter(max_rpm=100, min_interval=0.0, max_concurrency=2)
+
+    content, model = await svc._call_openai_chat([{"role": "user", "content": "ping"}])
+    assert content == "OK"
+    assert model == "qwen-plus-latest"
+    assert tried == ["glm-5.3", "qwen-plus-latest"]
+    assert "glm-5.3" in svc._unavailable_openai_models
+    assert svc._openai_cooldown_until == 0.0
+
+
+def test_parse_retry_after_from_russian_body():
+    """Парсит задержку из русского сообщения провайдера (Повторите через 4 с)."""
+    assert AIService._parse_retry_after(None, "Больше 60 запросов в минуту с аккаунта нельзя. Повторите через 4 с.") == 4.0

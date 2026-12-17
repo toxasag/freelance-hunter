@@ -258,15 +258,23 @@ class AIService:
         self.last_error: Optional[str] = None
 
     @staticmethod
-    def _parse_retry_after(header_val: Optional[str]) -> Optional[float]:
-        """Извлекает задержку в секундах из заголовка Retry-After."""
-        if not header_val:
-            return None
-        try:
-            sec = float(header_val.strip())
-            return max(0.5, min(60.0, sec))
-        except Exception:
-            return None
+    def _parse_retry_after(header_val: Optional[str], body_text: str = "") -> Optional[float]:
+        """Извлекает задержку в секундах из заголовка Retry-After или тела ответа провайдера."""
+        if header_val:
+            try:
+                sec = float(header_val.strip())
+                return max(0.5, min(60.0, sec))
+            except Exception:
+                pass
+        if body_text:
+            m = re.search(r"(?:повторите\s+через|retry\s+(?:after|in))\s+(\d+(?:[.,]\d+)?)\s*(?:с|s|sec)", body_text, re.IGNORECASE)
+            if m:
+                try:
+                    sec = float(m.group(1).replace(",", "."))
+                    return max(0.5, min(60.0, sec))
+                except Exception:
+                    pass
+        return None
 
     @staticmethod
     def _seconds_until_utc_midnight() -> float:
@@ -355,6 +363,13 @@ class AIService:
 
                     body_low = (resp.text or "").lower()
                     if resp.status_code == 403:
+                        is_plan_limit = any(k in body_low for k in ("model_not_in_plan", "не входит в тариф", "доступна на тарифах"))
+                        if is_plan_limit:
+                            self.last_error_type = "403_model_not_in_plan"
+                            self.last_error = f"HTTP 403: модель {model_name} не входит в тариф"
+                            self._unavailable_openai_models.add(model_name)
+                            logger.warning(f"⚠️ AI OpenAI 403 model_not_in_plan для {model_name} — переход к fallback-модели")
+                            break
                         self.last_error_type = "403_waf_or_ip_ban"
                         self.last_error = "HTTP 403 Forbidden (WAF/IP ban на провайдере)"
                         self._openai_cooldown_until = time.monotonic() + 300.0
@@ -378,7 +393,10 @@ class AIService:
                             logger.warning(f"⏳ AI OpenAI 429 day_limit на {base_url} — cooldown до 00:00 UTC ({int(cd_sec)}с)")
                             return None, None
                         self.last_error_type = "429_rate_limit"
-                        retry_after = self._parse_retry_after(resp.headers.get("retry-after") or resp.headers.get("Retry-After"))
+                        retry_after = self._parse_retry_after(
+                            resp.headers.get("retry-after") or resp.headers.get("Retry-After"),
+                            resp.text or ""
+                        )
                         self.last_error = f"HTTP 429: превышен лимит RPM/RPS (Retry-After={retry_after})"
                         if attempt < max_retries_per_model:
                             base_delay = 0.8 * (2 ** attempt) + random.uniform(0.1, 0.4)

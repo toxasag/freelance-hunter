@@ -340,9 +340,13 @@ class ChannelManager:
             if not account:
                 return {"status": "error", "success": False, "error": "Аккаунт не найден", "dialogs_checked": 0, "total_harvested": 0, "processed": 0}
 
-            stmt_d = select(AccountDialog).where(
-                AccountDialog.account_id == account_id,
-                AccountDialog.is_monitored == True
+            stmt_d = (
+                select(AccountDialog)
+                .where(
+                    AccountDialog.account_id == account_id,
+                    AccountDialog.is_monitored == True
+                )
+                .order_by(AccountDialog.last_harvested_at.asc().nullsfirst(), AccountDialog.id.asc())
             )
             if dialog_id:
                 stmt_d = stmt_d.where(AccountDialog.id == dialog_id)
@@ -408,6 +412,16 @@ class ChannelManager:
 
                 await client.connect()
                 try:
+                    if not await client.is_user_authorized():
+                        logger.warning(f"🔒 Аккаунт #{account_id} ({account.phone}) не авторизован — требуется повторный вход")
+                        return {
+                            "status": "error",
+                            "success": False,
+                            "error": f"Аккаунт {account.phone} не авторизован (сессия слетела)",
+                            "dialogs_checked": 0,
+                            "total_harvested": 0,
+                            "processed": 0
+                        }
                     # Прогреваем кэш сущностей диалогов (чтобы знать access_hash для каналов без юзернейма)
                     try:
                         await client.get_dialogs(limit=100)
@@ -498,6 +512,9 @@ class ChannelManager:
                             logger.warning(f"FloodWait для аккаунта {account_id} на диалоге {d.title}: {fe.seconds}с")
                             d.last_harvested_at = datetime.now(timezone.utc)
                             await session.commit()
+                            if fe.seconds > 300:
+                                # Длительный FloodWait действует на весь аккаунт — прерываем проход, чтобы не спамить RPC
+                                break
                             if fe.seconds > 60:
                                 continue
                             await asyncio.sleep(min(fe.seconds, 15))
