@@ -506,12 +506,18 @@ class OutreachPoolManager:
             if order_ids:
                 stmt = select(Order).where(
                     Order.id.in_(order_ids),
+                    Order.sent_at.is_(None),
+                    Order.status != "SENT",
                     Order.proposed_pitch.isnot(None),
                     Order.proposed_pitch != ""
                 )
             else:
                 filters = [
                     Order.status.in_(["PENDING_APPROVAL", "APPROVED", "EXPIRED"]),
+                    Order.sent_at.is_(None),
+                    Order.lead_contact.isnot(None),
+                    Order.client_replied != True,
+                    ~Order.lead_status.in_(["ANSWERED", "REPLIED", "MEETING_BOOKED", "DIALOG", "SPAM", "CONTACTED"]),
                     Order.proposed_pitch.isnot(None),
                     Order.proposed_pitch != ""
                 ]
@@ -519,7 +525,7 @@ class OutreachPoolManager:
                     filters.append(Order.market_niche.in_(active_niches))
 
                 stmt = select(Order).where(*filters)
-            
+
             stmt = stmt.order_by(Order.score.desc())
             res = await session.execute(stmt)
             orders = res.scalars().all()
@@ -528,19 +534,38 @@ class OutreachPoolManager:
         if not targets:
             return {"success": True, "total": 0, "sent": 0, "message": "Нет черновиков для отправки"}
 
-        sent_count = 0
-        failed_count = 0
-        results = []
+        if getattr(self, "_batch_running", False):
+            return {"success": False, "total": len(targets), "sent": 0, "message": "Массовая отправка уже выполняется в фоне"}
 
-        for oid, pitch in targets:
-            res = await notifier.approve_order(oid, custom_pitch=pitch)
-            results.append(res)
-            if res.get("success"):
-                sent_count += 1
-            else:
-                failed_count += 1
-            await asyncio.sleep(2)  # Безопасная пауза между отправками
+        async def _run_batch():
+            self._batch_running = True
+            sent_count = 0
+            failed_count = 0
+            results = []
+            try:
+                for oid, pitch in targets:
+                    res_item = await notifier.approve_order(oid, custom_pitch=pitch)
+                    results.append(res_item)
+                    if res_item.get("success"):
+                        sent_count += 1
+                    else:
+                        failed_count += 1
+                    await asyncio.sleep(2)
+            finally:
+                self._batch_running = False
+            return sent_count, failed_count, results
 
+        if len(targets) > 5:
+            asyncio.create_task(_run_batch())
+            return {
+                "success": True,
+                "started": True,
+                "total": len(targets),
+                "sent": 0,
+                "message": f"Запущена отправка {len(targets)} откликов в фоне (с паузой 2с). Список обновится автоматически."
+            }
+
+        sent_count, failed_count, results = await _run_batch()
         return {
             "success": sent_count > 0,
             "total": len(targets),

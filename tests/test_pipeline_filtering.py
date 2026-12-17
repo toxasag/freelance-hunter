@@ -135,6 +135,44 @@ def test_qualified_stage_hides_draft_pitch_in_ui():
     assert 'id="modalRejectOrder"' in html
     assert 'openRejectOrderModal(' in html
     assert 'quickDeleteOrder(' in html
+    assert "document.getElementById('btnBatchSendQualified')" in html
+
+
+@pytest.mark.asyncio
+async def test_approve_order_blocks_already_sent_order():
+    """Повторный вызов approve_order для уже отправленного заказа блокируется."""
+    from datetime import datetime, timezone
+    from services.approval_notifier import notifier
+
+    await init_db()
+    now = datetime.now(timezone.utc)
+    async with get_db_session() as session:
+        await session.execute(delete(Order).where(Order.author_username == "test_already_sent_u"))
+        order = Order(
+            source_channel="@test_sent_ch",
+            author_username="test_already_sent_u",
+            lead_contact="@test_already_sent_u",
+            raw_text="Разработка бота",
+            clean_text="Разработка бота",
+            score=85,
+            status="SENT",
+            lead_status="CONTACTED",
+            sent_at=now,
+            market_niche="Разработка ботов",
+            detected_at=now
+        )
+        session.add(order)
+        await session.commit()
+        oid = order.id
+
+    try:
+        res = await notifier.approve_order(oid)
+        assert res["success"] is False
+        assert "уже был отправлен" in res["error"]
+    finally:
+        async with get_db_session() as session:
+            await session.execute(delete(Order).where(Order.id == oid))
+            await session.commit()
 
 
 @pytest.mark.asyncio

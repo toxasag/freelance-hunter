@@ -7578,11 +7578,13 @@
         }
 
         async function batchSendOutreach() {
-            const btn = document.getElementById('btnBatchSend');
+            const btn = document.getElementById('btnBatchSendQualified');
+            if (btn && btn.disabled) return;
             const originalHtml = btn ? btn.innerHTML : '';
             if (btn) {
                 btn.disabled = true;
                 btn.innerHTML = `<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Отправка...</span>`;
+                if (window.lucide) lucide.createIcons();
             }
 
             try {
@@ -7593,7 +7595,7 @@
                 });
                 const data = await res.json();
                 if (data.success) {
-                    showToast(data.message || `Отправлено ${data.sent} откликов!`, 'success');
+                    showToast(data.message || `Отправлено ${data.sent || 0} откликов!`, 'success');
                     loadPipelineStats();
                     loadPipelineOrders();
                 } else {
