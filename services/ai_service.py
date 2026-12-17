@@ -27,15 +27,15 @@ GEMINI_FALLBACK_MODELS = [
     "gemma-4-26b-a4b-it",
 ]
 
-# Резервная цепочка рабочих моделей для OpenAI-совместимых провайдеров (Noir Light и др.)
+# Резервная цепочка рабочих моделей для OpenAI-совместимых провайдеров (Noir Light)
 OPENAI_FALLBACK_MODELS = [
+    "rimu-stable",                       # Сверхбыстрый роутер (0.99s)
     "qwen-plus-latest",                  # Быстрый и стабильный Qwen Plus (1.0s)
-    "Qwen/Qwen3-Omni-30B-A3B-Instruct",  # Быстрый Qwen3 Omni (1.1s)
-    "qwen-long",                         # Qwen Long (2.1s)
-    "qwen-plus",                         # Qwen Plus (3.0s)
-    "qwen-max",                          # Флагман Qwen Max (5.8s)
-    "Qwen/Qwen3.5-35B-A3B",              # Qwen 3.5 35B
-    "gpt-4o-mini"                        # Резерв для оригинального OpenAI
+    "qwen-max",                          # Флагман Qwen Max (1.4s)
+    "Qwen/Qwen3-Omni-30B-A3B-Instruct",  # Быстрый Qwen3 Omni (2.2s)
+    "ByteDance-Seed/Seed-OSS-36B-Instruct",  # Seed OSS 36B (2.4s)
+    "qwen-long",                         # Qwen Long
+    "qwen-plus",                         # Qwen Plus
 ]
 
 
