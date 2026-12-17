@@ -18,6 +18,7 @@ class ApprovalNotifier:
     def __init__(self):
         self.active_websockets: Set[Any] = set()
         self._bg_task: Optional[asyncio.Task] = None
+        self._in_flight_approve_ids: Set[int] = set()
 
     def register_ws(self, ws: Any):
         self.active_websockets.add(ws)
@@ -91,12 +92,29 @@ class ApprovalNotifier:
         """
         Фаундер одобряет заказ: рассчитывается SLA-отклик и запускается отправка.
         """
+        if order_id in self._in_flight_approve_ids:
+            return {"success": False, "error": f"Заказ #{order_id} уже отправляется прямо сейчас"}
+
+        self._in_flight_approve_ids.add(order_id)
+        try:
+            return await self._approve_order_impl(order_id, custom_pitch=custom_pitch)
+        finally:
+            self._in_flight_approve_ids.discard(order_id)
+
+    async def _approve_order_impl(self, order_id: int, custom_pitch: Optional[str] = None) -> Dict[str, Any]:
         async with get_db_session() as session:
             stmt = select(Order).where(Order.id == order_id)
             res = await session.execute(stmt)
             order = res.scalars().first()
             if not order:
                 return {"success": False, "error": "Заказ не найден"}
+
+            if order.status == "SENT" or order.sent_at is not None or order.lead_status == "CONTACTED":
+                return {
+                    "success": False,
+                    "error": f"Отклик по заказу #{order_id} уже был отправлен ранее.",
+                    "order": order.to_dict()
+                }
 
             # Защита: блокируем отправку откликов по рубрикам, отключенным в целевых нишах
             from database.models import SystemSetting
