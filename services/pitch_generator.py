@@ -1,11 +1,58 @@
 import re
 from typing import Optional, Dict, Any
 
+DEFAULT_GENERIC_CLOSING = "Готов обсудить задачу и реализовать проект."
+
 DEFAULT_OUTREACH_TEMPLATE = (
     "Здравствуйте! Увидел ваше объявление в канале {channel}:\n\n"
     "«{quote}»\n\n"
-    "Готов обсудить задачу и реализовать проект."
+    "{offer}"
 )
+
+_NICHE_FALLBACK_OFFERS = {
+    "Разработка сайтов & Web-дизайн": "Готов бесплатно подготовить прототип или дизайн первого экрана вашего сайта до оплаты, чтобы вы оценили подход.",
+    "Разработка сайтов": "Готов бесплатно подготовить прототип или дизайн первого экрана вашего сайта до оплаты, чтобы вы оценили подход.",
+    "Веб-дизайн": "Готов бесплатно сделать концепт первого экрана, чтобы вы увидели стиль и качество до старта работ.",
+    "Разработка ботов": "Готов бесплатно собрать и показать демо-прототип сценария бота, чтобы вы протестировали логику до оплаты.",
+    "Telegram Mini App": "Готов бесплатно сделать интерактивный прототип стартового экрана Mini App до старта работ.",
+    "Парсинг & Скрипты": "Готов бесплатно спарсить первые 20–30 тестовых строк в Excel/CSV для проверки полноты и формата данных.",
+    "Автоматизация": "Готов бесплатно разобрать процесс и предложить схему автоматизации с демо-примером первого шага.",
+    "AI & Нейросети": "Готов бесплатно протестировать промпт/связку на 2–3 ваших примерах и показать результат до оплаты.",
+    "Таргетированная реклама": "Готов провести бесплатный экспресс-аудит текущего кабинета и предложить 3–5 конкретных точек роста.",
+    "Контекстная реклама": "Готов бесплатно сделать аудит кампаний/посадочной и подсказать, где теряется бюджет и как снизить цену заявки.",
+    "SEO & Продвижение": "Готов бесплатно провести экспресс-аудит сайта и выделить первые 3–5 точек роста в поиске.",
+    "Менеджеры маркетплейсов": "Готов бесплатно разобрать 1–2 ваши карточки на WB/Ozon и предложить конкретные правки для роста конверсии.",
+    "Дизайн карточек & Инфографика": "Готов бесплатно сделать набросок первого слайда карточки, чтобы вы оценили подачу до оплаты.",
+    "Видеомонтаж & Reels": "Готов бесплатно смонтировать короткий тестовый фрагмент (до 15 сек) для оценки темпа и стиля.",
+    "Копирайтинг & Сценарии": "Готов бесплатно написать короткий тестовый фрагмент или структуру материала под вашу задачу.",
+}
+
+
+def build_fallback_demo_offer(raw_text: str, market_niche: Optional[str] = None) -> str:
+    """Подбирает релевантное бесплатное демо-предложение по нише и тексту заказа."""
+    if market_niche and market_niche in _NICHE_FALLBACK_OFFERS:
+        return _NICHE_FALLBACK_OFFERS[market_niche]
+
+    text_l = (raw_text or "").lower()
+
+    if any(k in text_l for k in ("mini app", "мини-апп", "webapp", "web app")):
+        return _NICHE_FALLBACK_OFFERS["Telegram Mini App"]
+    if any(k in text_l for k in ("парс", "скрап", "выгруз", "собрать базу")):
+        return _NICHE_FALLBACK_OFFERS["Парсинг & Скрипты"]
+    if any(k in text_l for k in ("бот", "telegram-бот", "тг бот", "tg бот")):
+        return _NICHE_FALLBACK_OFFERS["Разработка ботов"]
+    if any(k in text_l for k in ("директ", "контекст", "google ads", "рся")):
+        return _NICHE_FALLBACK_OFFERS["Контекстная реклама"]
+    if any(k in text_l for k in ("таргет", "vk ads", "tg ads", "telegram ads")):
+        return _NICHE_FALLBACK_OFFERS["Таргетированная реклама"]
+    if any(k in text_l for k in ("карточк", "инфографик", "wildberries", "ozon", "вб", "озон")):
+        return _NICHE_FALLBACK_OFFERS["Дизайн карточек & Инфографика"]
+    if any(k in text_l for k in ("reels", "рилс", "shorts", "шортс", "монтаж")):
+        return _NICHE_FALLBACK_OFFERS["Видеомонтаж & Reels"]
+    if any(k in text_l for k in ("лендинг", "сайт", "landing", "тильда", "tilda", "wordpress", "битрикс", "интернет-магазин", "верстк", "вёрстк", "веб-дизайн")):
+        return _NICHE_FALLBACK_OFFERS["Разработка сайтов"]
+
+    return "Готов бесплатно подготовить короткий демо-набросок или разбор первого этапа, чтобы вы оценили подход до оплаты."
 
 
 def _format_channels_list(source_channel: Optional[str]) -> list[str]:
@@ -29,14 +76,16 @@ def build_outreach_pitch(
     raw_text: str,
     source_channel: Optional[str] = None,
     template: Optional[str] = None,
-    max_quote_len: int = 250
+    max_quote_len: int = 250,
+    market_niche: Optional[str] = None,
+    custom_offer: Optional[str] = None,
 ) -> str:
     """
     Формирует отклик строго по заданному формату:
     - Приветствие
     - Указание канала (или нескольких групп, если объявление склеено из разных источников)
     - Цитата текста объявления
-    - Готовность обсудить и реализовать задачу
+    - Персонализированное предложение бесплатного демо под конкретную задачу
     """
     tpl = template or DEFAULT_OUTREACH_TEMPLATE
     channels = _format_channels_list(source_channel)
@@ -48,6 +97,8 @@ def build_outreach_pitch(
     if len(cleaned) > max_quote_len:
         cleaned = cleaned[:max_quote_len].rstrip() + "..."
 
+    offer_text = (custom_offer or "").strip() or build_fallback_demo_offer(raw_text, market_niche=market_niche)
+
     effective_tpl = tpl
     if is_multi:
         if "в канале {channel}" in effective_tpl:
@@ -55,21 +106,29 @@ def build_outreach_pitch(
         else:
             ch_str = f"разных группах ({ch_str})"
 
+    if "{offer}" not in effective_tpl:
+        if DEFAULT_GENERIC_CLOSING in effective_tpl:
+            effective_tpl = effective_tpl.replace(DEFAULT_GENERIC_CLOSING, "{offer}")
+        else:
+            effective_tpl = effective_tpl.rstrip() + "\n\n{offer}"
+
     try:
         return effective_tpl.format(
             channel=ch_str,
-            quote=cleaned
+            quote=cleaned,
+            offer=offer_text,
         )
     except Exception:
         fallback_tpl = (
             "Здравствуйте! Увидел ваше объявление в разных группах ({channel}):\n\n"
             "«{quote}»\n\n"
-            "Готов обсудить задачу и реализовать проект."
+            "{offer}"
             if is_multi else DEFAULT_OUTREACH_TEMPLATE
         )
         return fallback_tpl.format(
             channel=", ".join(channels) if channels else "Telegram",
-            quote=cleaned
+            quote=cleaned,
+            offer=offer_text,
         )
 
 

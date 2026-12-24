@@ -360,7 +360,9 @@ async def process_incoming_message(
                 raw_text=raw_text,
                 source_channel=source_channel,
                 template=outreach_cfg.get("template"),
-                max_quote_len=outreach_cfg.get("max_quote_len", 250)
+                max_quote_len=outreach_cfg.get("max_quote_len", 250),
+                market_niche=eval_result.get("market_niche"),
+                custom_offer=eval_result.get("demo_offer"),
             )
 
         # 4. Транзакционное сохранение или реактивация существующего заказа
@@ -563,6 +565,15 @@ async def retry_failed_ai_verifications(batch_limit: int = 10) -> int:
                 if active_niches and order.market_niche not in active_niches:
                     order.status = "NEW"
                 else:
+                    if res.get("demo_offer") or not order.proposed_pitch or "Готов обсудить задачу и реализовать проект." in (order.proposed_pitch or ""):
+                        order.proposed_pitch = build_outreach_pitch(
+                            raw_text=order.raw_text,
+                            source_channel=order.source_channel,
+                            template=outreach_cfg.get("template"),
+                            max_quote_len=outreach_cfg.get("max_quote_len", 250),
+                            market_niche=order.market_niche,
+                            custom_offer=res.get("demo_offer"),
+                        )
                     is_underpriced = False
                     if order.score_breakdown_json:
                         try:

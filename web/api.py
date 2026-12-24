@@ -2573,7 +2573,8 @@ async def change_order_niche_endpoint(order_id: int, payload: Dict[str, Any] = B
                 raw_text=order.raw_text,
                 source_channel=order.source_channel,
                 template=outreach_cfg.get("template"),
-                max_quote_len=outreach_cfg.get("max_quote_len", 250)
+                max_quote_len=outreach_cfg.get("max_quote_len", 250),
+                market_niche=new_niche,
             )
 
         await session.commit()
@@ -2632,7 +2633,8 @@ async def regenerate_order_pitch_endpoint(order_id: int):
             raw_text=order.raw_text,
             source_channel=order.source_channel,
             template=outreach_cfg.get("template"),
-            max_quote_len=outreach_cfg.get("max_quote_len", 250)
+            max_quote_len=outreach_cfg.get("max_quote_len", 250),
+            market_niche=order.market_niche,
         )
         order.proposed_pitch = new_pitch
         await session.commit()
@@ -2674,7 +2676,8 @@ async def backfill_order_pitches_endpoint():
                 raw_text=o.raw_text,
                 source_channel=o.source_channel,
                 template=outreach_cfg.get("template"),
-                max_quote_len=outreach_cfg.get("max_quote_len", 250)
+                max_quote_len=outreach_cfg.get("max_quote_len", 250),
+                market_niche=o.market_niche,
             )
             count += 1
         await session.commit()
