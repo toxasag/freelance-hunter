@@ -802,13 +802,23 @@ class AIService:
             "7. Рубрику «Маркетолог» выбирай ТОЛЬКО если ищут маркетолога на общую стратегию без конкретной узкой специализации выше.\n\n"
             f"{few_shot_block}\n"
             f"Текст поста:\n{text[:1500]}\n\n"
+            "ПРАВИЛО ДЛЯ demo_offer:\n"
+            "Если is_real_client_order = true, напиши 1–2 конкретных живых предложения на русском от лица исполнителя с предложением бесплатного демо/первого шага именно под эту задачу (без канцелярита и воды):\n"
+            "- Для сайтов, лендингов, дизайна/верстки: предложи бесплатно сделать прототип или дизайн первого экрана до оплаты.\n"
+            "- Для Telegram-ботов, Mini App, автоматизации: предложи бесплатно собрать и показать демо-прототип сценария или ключевой механики.\n"
+            "- Для парсинга и скриптов сбора данных: предложи бесплатно спарсить первые 20–30 тестовых строк в Excel/CSV.\n"
+            "- Для настройки рекламы, Директа, таргета, SEO: предложи бесплатный экспресс-аудит и 3–5 конкретных точек роста.\n"
+            "- Для дизайна карточек WB/Ozon, логотипов, Reels/видео: предложи бесплатный концепт первого слайда/набросок.\n"
+            "- Для прочих задач: предложи бесплатный короткий тестовый фрагмент, структуру или разбор задачи.\n"
+            "Если is_real_client_order = false, верни \"demo_offer\": \"\".\n\n"
             "Ответь СТРОГО в формате JSON без разметки и кавычек markdown:\n"
             "{\n"
             '  "is_real_client_order": true,\n'
             '  "confidence": 95,\n'
             '  "category": "client_order",\n'
             '  "market_niche": "Выбранная рубрика из списка",\n'
-            '  "reason": "Краткое объяснение на русском"\n'
+            '  "reason": "Краткое объяснение на русском",\n'
+            '  "demo_offer": "Конкретное предложение бесплатного демо под задачу"\n'
             "}"
         )
 
@@ -830,7 +840,7 @@ class AIService:
                         "contents": [{"parts": [{"text": prompt}]}],
                         "generationConfig": {
                             "temperature": 0.1,
-                            "maxOutputTokens": 300,
+                            "maxOutputTokens": 420,
                             "responseMimeType": "application/json"
                         }
                     }
@@ -846,6 +856,7 @@ class AIService:
                                 is_real = parsed.get("is_real_client_order", True)
                                 reason = parsed.get("reason") or "Проверено ИИ"
                                 niche = parsed.get("market_niche")
+                                demo_offer = (parsed.get("demo_offer") or "").strip()
 
                                 heuristic_res["ai_verified"] = is_real
                                 heuristic_res["ai_used"] = True
@@ -859,6 +870,8 @@ class AIService:
                                     heuristic_res["score_reason"] = f"[ИИ Подтверждено]: {reason}"
                                     if niche and niche in CANONICAL_TARGET_NICHES:
                                         heuristic_res["market_niche"] = niche
+                                    if demo_offer:
+                                        heuristic_res["demo_offer"] = demo_offer
 
                                 return heuristic_res
                             elif resp.status_code in [429, 500, 502, 503, 504]:
@@ -871,7 +884,7 @@ class AIService:
             raw_json, used_model = await self._call_openai_chat(
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.1,
-                max_tokens=300,
+                max_tokens=420,
                 response_format={"type": "json_object"},
                 timeout=12.0,
             )
@@ -881,6 +894,7 @@ class AIService:
                     is_real = parsed.get("is_real_client_order", True)
                     reason = parsed.get("reason") or "Проверено ИИ"
                     niche = parsed.get("market_niche")
+                    demo_offer = (parsed.get("demo_offer") or "").strip()
 
                     heuristic_res["ai_verified"] = is_real
                     heuristic_res["ai_used"] = True
@@ -894,6 +908,8 @@ class AIService:
                         heuristic_res["score_reason"] = f"[ИИ Подтверждено]: {reason}"
                         if niche and niche in CANONICAL_TARGET_NICHES:
                             heuristic_res["market_niche"] = niche
+                        if demo_offer:
+                            heuristic_res["demo_offer"] = demo_offer
 
                     if len(self._verify_cache) >= 500:
                         self._verify_cache.clear()
@@ -907,6 +923,7 @@ class AIService:
                             "score": heuristic_res["score"],
                             "score_reason": heuristic_res["score_reason"],
                             "market_niche": heuristic_res["market_niche"],
+                            "demo_offer": heuristic_res.get("demo_offer"),
                         },
                     )
                     return heuristic_res

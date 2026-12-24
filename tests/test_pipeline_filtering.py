@@ -470,3 +470,87 @@ async def test_foreign_spam_does_not_call_translate(monkeypatch):
         async with get_db_session() as session:
             await session.execute(delete(Order).where(Order.author_username == "test_uz_spam"))
             await session.commit()
+
+
+def test_build_outreach_pitch_custom_and_fallback_offers():
+    """Проверяет подстановку custom_offer и фолбэк-оферов по нише/тексту даже в старый шаблон."""
+    from services.pitch_generator import build_outreach_pitch
+
+    old_tpl = (
+        "Здравствуйте! Увидел ваше объявление в канале {channel}:\n\n"
+        "«{quote}»\n\n"
+        "Готов обсудить задачу и реализовать проект."
+    )
+
+    pitch_custom = build_outreach_pitch(
+        "Нужен лендинг для стоматологии на Тильде",
+        source_channel="@site_orders",
+        template=old_tpl,
+        market_niche="Разработка сайтов",
+        custom_offer="Готов бесплатно сделать дизайн первого экрана лендинга для вашей стоматологии до оплаты.",
+    )
+    assert "Готов обсудить задачу и реализовать проект." not in pitch_custom
+    assert "дизайн первого экрана лендинга для вашей стоматологии до оплаты" in pitch_custom
+
+    pitch_fallback = build_outreach_pitch(
+        "Нужно спарсить каталог товаров с сайта в Excel",
+        source_channel="@parse_orders",
+        template=old_tpl,
+        market_niche="Парсинг & Скрипты",
+    )
+    assert "20–30 тестовых строк" in pitch_fallback
+
+
+@pytest.mark.asyncio
+async def test_verify_order_with_ai_demo_offer_flows_into_pitch(monkeypatch):
+    """AI demo_offer из verify_order_with_ai попадает в итоговый proposed_pitch при обработке заказа."""
+    await init_db()
+    async with get_db_session() as session:
+        await session.execute(delete(Order).where(Order.author_username == "test_offer_flow"))
+        await session.execute(delete(Order).where(Order.source_channel == "@web_orders_test"))
+        stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
+        existing = (await session.execute(stmt)).scalars().first()
+        old_val = existing.value if existing else None
+        new_val = json.dumps(["Разработка сайтов & Web-дизайн"], ensure_ascii=False)
+        if existing:
+            existing.value = new_val
+        else:
+            session.add(SystemSetting(key="target_niches", value=new_val))
+        await session.commit()
+
+    ai_service._verify_cache.clear()
+    monkeypatch.setattr(ai_service, "active_provider", "openai")
+    monkeypatch.setattr(ai_service, "openai_api_key", "sk-test-key")
+    monkeypatch.setattr(ai_service.gemini_pool, "keys", [])
+
+    async def fake_call_openai_chat(**kwargs):
+        return json.dumps({
+            "is_real_client_order": True,
+            "confidence": 96,
+            "category": "client_order",
+            "market_niche": "Разработка сайтов & Web-дизайн",
+            "reason": "Заказчик ищет разработку сайта под ключ",
+            "demo_offer": "Готов бесплатно подготовить прототип первого экрана вашего сайта до оплаты.",
+        }, ensure_ascii=False), "rimu-stable"
+
+    monkeypatch.setattr(ai_service, "_call_openai_chat", fake_call_openai_chat)
+
+    try:
+        res = await process_incoming_message(
+            source_channel="@web_orders_test",
+            raw_text="Ищу разработчика сделать сайт на WordPress под ключ, бюджет 50000 руб, писать @test_offer_flow",
+            source_message_id=999302,
+            author_username="test_offer_flow",
+        )
+        assert res["status"] in ("APPROVED", "PENDING_APPROVAL", "SENT")
+        assert "прототип первого экрана вашего сайта до оплаты" in (res.get("proposed_pitch") or "")
+    finally:
+        async with get_db_session() as session:
+            await session.execute(delete(Order).where(Order.author_username == "test_offer_flow"))
+            stmt = select(SystemSetting).where(SystemSetting.key == "target_niches")
+            s = (await session.execute(stmt)).scalars().first()
+            if s and old_val is not None:
+                s.value = old_val
+            elif s and old_val is None:
+                await session.delete(s)
+            await session.commit()
